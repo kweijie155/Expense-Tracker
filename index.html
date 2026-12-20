@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Ledger">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="pocket-ledger-version" content="pocket-ledger-joint-2026-12-20">
+<meta name="pocket-ledger-version" content="pocket-ledger-joint2-2026-12-20">
 <script>
   // App lock: hide the ledger before anything paints when a PIN is set. The main script shows the keypad.
   try { if (localStorage.getItem('pocket-ledger:lock')) document.documentElement.classList.add('is-locked'); } catch (err) {}
@@ -457,8 +457,6 @@
   .breakdown.is-filtered .cat-row:hover { opacity: 1; }
   .cat-empty { padding: 12px 0; font-size: 14px; color: var(--muted); }
   .bills-line { margin-top: 4px; padding-top: 6px; border-top: 1px solid var(--line); }
-  .joint-status .link-btn { white-space: nowrap; }
-  .joint-status { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 2px 10px 8px; font-size: 13.5px; color: var(--muted); }
   /* By category: a donut of the month with the total in the middle, then the ranked list. Any two
      categories can sit side by side, so colour is never the only label: big slices print their share,
      the middle names the slice you touch, and every list row carries its swatch and name. */
@@ -1120,7 +1118,7 @@
           <span class="amount-prefix" data-sym aria-hidden="true">S$</span>
           <input id="sJoint" type="text" inputmode="decimal" placeholder="e.g. 500" aria-describedby="sJointHint sJointError">
         </div>
-        <p id="sJointHint" class="field-hint">The set amount you put into the joint account. It stays out of your everyday budget, and By category shows how much is still to go in this month.</p>
+        <p id="sJointHint" class="field-hint">The set amount you put into the joint account. It counts automatically every month from now on, stays out of your everyday budget, and shows under Everything in By category.</p>
         <p id="sJointError" class="field-error" aria-live="polite"></p>
       </div>
       <details id="sLimitsBox" class="limits-box">
@@ -1352,6 +1350,9 @@
   const isFlex = (e) => !OUTSIDE_CATS.includes(e.cat);
   const isBill = (e) => e.cat === 'bills';
   const isJoint = (e) => e.cat === 'joint';
+  // The set joint account amount counts in every month from the one it was first set in (`since`, "YYYY-MM"),
+  // up to the current month. Transfers logged by hand only count when they add up to more.
+  const jointPlanFor = (plan, key, todayKey) => (plan && plan.set > 0 && plan.since && key >= plan.since && key <= todayKey ? plan.set : 0);
   const dayOf = (e) => Number(e.date.slice(8, 10));
   const total = (list) => list.reduce((s, e) => s + e.cents, 0);
 
@@ -1898,7 +1899,7 @@
   // One month for the review column: daily totals and categories against last month.
   const byCents = (a, b) => b.cents - a.cents || a.cat.localeCompare(b.cat);
 
-  function monthReview(entries, view, today) {
+  function monthReview(entries, view, today, jointPlan = null) {
     const key = monthKey(view);
     const todayKey = monthKey({ y: today.getFullYear(), m: today.getMonth() + 1 });
     const isCurrent = key === todayKey;
@@ -1934,6 +1935,15 @@
     const cats = [...byCat.keys()].filter((c) => !OUTSIDE_CATS.includes(c)).map((c) => row(c, flexTotal)).sort(byCents);
     const bills = row('bills', 0);
     const joint = row('joint', 0);
+    const planned = jointPlanFor(jointPlan, key, todayKey);
+    if (planned > joint.cents) {
+      joint.cents = planned;
+      joint.auto = true;
+      const prevPlanned = jointPlanFor(jointPlan, prevKey, todayKey);
+      if (prevPlanned > joint.before) joint.before = prevPlanned;
+      joint.now = planned;
+      joint.change = joint.before > 0 ? (joint.now - joint.before) / joint.before : null;
+    }
     return {
       key, isCurrent, isFuture, dim, d, inMonth, flexTotal, daily, cats, prev, cutoff,
       partial: isCurrent && cutoff < prevDays,
@@ -2158,7 +2168,9 @@
   function sanitizeSettings(raw) {
     const s = raw && typeof raw === 'object' ? raw : {};
     const posInt = (v) => (Number.isSafeInteger(v) && v > 0 ? v : null);
-    return { budget: posInt(s.budget), income: posInt(s.income), joint: posInt(s.joint), limits: sanitizeLimits(s.limits) };
+    const joint = posInt(s.joint);
+    const since = joint && typeof s.jointSince === 'string' && /^\d{4}-\d{2}$/.test(s.jointSince) ? s.jointSince : null;
+    return { budget: posInt(s.budget), income: posInt(s.income), joint, jointSince: since, limits: sanitizeLimits(s.limits) };
   }
 
   // Optional monthly caps for single everyday categories, in hundredths: { food: 40000 }.
@@ -2192,7 +2204,7 @@
   }
 
   // Everyday, bills and the joint account per month for the n months ending at `end`, oldest first.
-  function monthTrend(entries, end, n = 6) {
+  function monthTrend(entries, end, n = 6, jointPlan = null) {
     const months = [];
     for (let i = n - 1; i >= 0; i--) {
       const v = shiftMonth(end, -i);
@@ -2206,6 +2218,10 @@
       else if (isJoint(e)) row.joint += e.cents;
       else row.bills += e.cents;
       row.count += 1;
+    }
+    for (const x of months) {
+      const planned = jointPlanFor(jointPlan, x.key, monthKey(end));
+      if (planned > x.joint) x.joint = planned;
     }
     // The average leaves out the month in progress and months with nothing logged.
     const done = months.slice(0, -1).filter((x) => x.count > 0);
@@ -2289,6 +2305,7 @@
       budget: pick(cur.settings.budget, backup.settings.budget),
       income: pick(cur.settings.income, backup.settings.income),
       joint: pick(cur.settings.joint, backup.settings.joint),
+      jointSince: pick(cur.settings.jointSince, backup.settings.jointSince),
       limits: pick(someLimits(cur.settings.limits), someLimits(backup.settings.limits)) || {},
     };
     return {
@@ -2413,7 +2430,7 @@
     expenses: [],
     bills: [],
     examples: false,
-    settings: { budget: null, income: null, joint: null, limits: {} },
+    settings: { budget: null, income: null, joint: null, jointSince: null, limits: {} },
     currency: 'SGD',
     searchAll: false,
     view: { y: now.getFullYear(), m: now.getMonth() + 1 },
@@ -2461,6 +2478,7 @@
   const decimals = () => (CURRENCIES[state.currency] || CURRENCIES.SGD)[1];
   const effBudget = () => (state.settings.budget != null ? state.settings.budget : state.examples ? EX.budget : null);
   const effIncome = () => (state.settings.income != null ? state.settings.income : state.examples ? EX.income : null);
+  const jointPlan = () => (state.settings.joint ? { set: state.settings.joint, since: state.settings.jointSince } : null);
   const effLimits = () => (hasLimits(state.settings.limits) ? state.settings.limits : state.examples ? EX.limits : {});
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
   const monthDate = ({ y, m }) => new Date(y, m - 1, 1);
@@ -2518,6 +2536,10 @@
     const rawEntries = parseJSON(read(KEYS.expenses));
     const rawBills = parseJSON(read(KEYS.bills));
     state.settings = sanitizeSettings(settings);
+    if (state.settings.joint && !state.settings.jointSince) {
+      state.settings.jointSince = isoDate(new Date()).slice(0, 7);
+      write(KEYS.settings, JSON.stringify(state.settings));
+    }
     state.currency = CURRENCIES[cur] ? cur : 'SGD';
     if (rawEntries === undefined) {
       // Nothing saved yet: show marked examples. They are never written to storage.
@@ -2560,7 +2582,7 @@
   function render() {
     const today = new Date();
     state.dash = dashboard({ entries: state.expenses, bills: state.bills, budget: effBudget(), income: effIncome(), joint: state.settings.joint, today });
-    state.review = monthReview(state.expenses, state.view, today);
+    state.review = monthReview(state.expenses, state.view, today, jointPlan());
     const mood = paceStatus(state.dash);
     document.body.dataset.mood = mood ? mood.level : 'steady';
     els.todayTitle.textContent = today.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'long' });
@@ -2897,7 +2919,7 @@
   // Six months to the current one. Tapping a month opens it in the review above.
   function renderTrend() {
     const t = parseISO(state.today);
-    const tr = monthTrend(state.expenses, { y: t.getFullYear(), m: t.getMonth() + 1 }, 6);
+    const tr = monthTrend(state.expenses, { y: t.getFullYear(), m: t.getMonth() + 1 }, 6, jointPlan());
     const top = Math.max(1, ...tr.months.map((x) => x.flex + x.bills + x.joint));
     const viewKey = monthKey(state.view);
     const cols = tr.months.map((x, i) => {
@@ -3056,7 +3078,7 @@
       if (cat !== 'joint' && Math.abs(now - before) >= 3000 && Math.abs(change) >= 0.25) cls += change > 0 ? ' up' : ' down';
     } else if (change != null) delta = 'Same';
     else if (!outside && before === 0) delta = 'New';
-    const entries = plural(count, 'entry', 'entries');
+    const entries = c.auto ? 'monthly amount' : plural(count, 'entry', 'entries');
     let sub = outside ? `${entries}, not in the chart` : `${shareText(share)} · ${entries}`;
     let limText = '';
     if (lim && !outside) {
@@ -3086,22 +3108,6 @@
 
   const scopeName = (scope) => (scope === 'everything' ? 'Everything' : scope === 'all' ? 'Everyday and bills' : 'Everyday spending');
 
-  // The joint account against its set amount for the month in view, with a one-tap top-up this month.
-  function jointStatus(rv) {
-    const set = state.settings.joint;
-    if (!set || rv.isFuture) return null;
-    const paid = rv.joint.cents;
-    const left = set - paid;
-    const month = rv.isCurrent ? 'this month' : `in ${monthLong(state.view)}`;
-    const text = left <= 0 ? `All ${whole(set)} paid in ${month}.${paid > set ? ` ${whole(paid - set)} extra.` : ''}` : `${whole(paid)} of ${whole(set)} paid in ${month}, ${whole(left)} to go.`;
-    return h(
-      'li',
-      { class: 'joint-status' },
-      h('span', null, text),
-      rv.isCurrent && left > 0 ? h('button', { type: 'button', class: 'link-btn', 'data-action': 'joint-pay', 'aria-label': `Log ${money(left)} paid into the joint account today` }, `Log ${money(left)}`) : null
-    );
-  }
-
   function renderBreakdown() {
     const rv = state.review;
     const scope = state.catScope;
@@ -3126,11 +3132,6 @@
     if (!items.length) items.push(h('li', { class: 'cat-empty' }, all ? `Nothing spent in ${monthLong(state.view)}.` : `No everyday spending in ${monthLong(state.view)}.`));
     if (!scopeHasBills(scope) && rv.bills.cents) items.push(h('li', { class: 'bills-line' }, catRow(rv.bills, true)));
     if (!scopeHasJoint(scope) && rv.joint.cents) items.push(h('li', { class: 'bills-line' }, catRow(rv.joint, true)));
-    const joint = jointStatus(rv);
-    if (joint) {
-      if (scopeHasJoint(scope) || !rv.joint.cents) joint.classList.add('bills-line');
-      items.push(joint);
-    }
     els.breakdown.replaceChildren(...items);
   }
 
@@ -3502,30 +3503,6 @@
     });
   }
 
-  // Logs what is still to go into the joint account this month, as one entry dated today.
-  function payJoint() {
-    const set = state.settings.joint;
-    const t = new Date();
-    const key = isoDate(t).slice(0, 7);
-    const left = set ? set - total(state.expenses.filter((e) => isJoint(e) && e.date.slice(0, 7) === key)) : 0;
-    if (left <= 0) return render();
-    leaveExamples();
-    const entry = { id: uid(), created: Date.now(), date: isoDate(t), note: 'Joint account', cat: 'joint', cents: left };
-    state.expenses.push(entry);
-    learned = null;
-    const saved = persistEntries();
-    render();
-    toast(`${money(left)} logged to the joint account.${saved ? '' : ' Storage is blocked.'}`, {
-      label: 'Undo',
-      run: () => {
-        state.expenses = state.expenses.filter((e) => e.id !== entry.id);
-        learned = null;
-        persistEntries();
-        render();
-      },
-    });
-  }
-
   function markPaid(billId) {
     const b = state.bills.find((x) => x.id === billId);
     if (!b) return;
@@ -3799,7 +3776,9 @@
     }
     const bad = firstInvalid(els.settingsForm);
     if (bad) return bad.focus();
-    state.settings = { budget, income, joint, limits };
+    // A new amount counts from this month; changing an amount keeps the month it started.
+    const jointSince = joint ? state.settings.jointSince || isoDate(new Date()).slice(0, 7) : null;
+    state.settings = { budget, income, joint, jointSince, limits };
     state.currency = code;
     const saved = persistSettings();
     closeSheet();
@@ -4326,7 +4305,6 @@
     render();
   });
   els.breakdown.addEventListener('click', (ev) => {
-    if (ev.target.closest('[data-action="joint-pay"]')) return payJoint();
     const row = ev.target.closest('.cat-row');
     if (!row) return;
     state.filter = state.filter === row.dataset.cat ? null : row.dataset.cat;
