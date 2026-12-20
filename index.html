@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Ledger">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="pocket-ledger-version" content="pocket-ledger-lock-2026-11-21">
+<meta name="pocket-ledger-version" content="pocket-ledger-joint-2026-12-20">
 <script>
   // App lock: hide the ledger before anything paints when a PIN is set. The main script shows the keypad.
   try { if (localStorage.getItem('pocket-ledger:lock')) document.documentElement.classList.add('is-locked'); } catch (err) {}
@@ -457,6 +457,8 @@
   .breakdown.is-filtered .cat-row:hover { opacity: 1; }
   .cat-empty { padding: 12px 0; font-size: 14px; color: var(--muted); }
   .bills-line { margin-top: 4px; padding-top: 6px; border-top: 1px solid var(--line); }
+  .joint-status .link-btn { white-space: nowrap; }
+  .joint-status { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 2px 10px 8px; font-size: 13.5px; color: var(--muted); }
   /* By category: a donut of the month with the total in the middle, then the ranked list. Any two
      categories can sit side by side, so colour is never the only label: big slices print their share,
      the middle names the slice you touch, and every list row carries its swatch and name. */
@@ -799,7 +801,7 @@
   .shell { padding-bottom: calc(32px + env(safe-area-inset-bottom, 0px)); }
   html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   /* Last 6 months: one column per month, everyday at the bottom and bills on top. */
-  :root { --bills-c: #c98500; }
+  :root { --bills-c: #c98500; --joint-c: #4a63b8; }
   .trend { position: relative; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; margin-top: 14px; --plot: 120px; --lab: 40px; }
   .trend-col { display: grid; grid-template-rows: var(--plot) var(--lab); width: 100%; padding: 0; border-radius: 10px; text-align: center; transition: background-color 0.15s ease; }
   .trend-col:hover { background: var(--card-2); }
@@ -808,6 +810,7 @@
   .trend-stack i { display: block; flex: none; }
   .trend-stack .f { height: var(--f); background: var(--ink-2); opacity: 0.6; }
   .trend-stack .b { height: var(--b); background: var(--bills-c); }
+  .trend-stack .j { height: var(--j); background: var(--joint-c); }
   .trend-col[aria-current="true"] .trend-stack .f { background: var(--gold); opacity: 1; }
   .trend-col[aria-current="true"] .trend-mon { color: var(--ink); font-weight: 700; }
   .trend-lab { display: grid; align-content: start; padding-top: 6px; line-height: 1.25; }
@@ -817,6 +820,7 @@
   .trend-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 10px; font-size: 12px; color: var(--muted); }
   .trend-legend b { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 3px; vertical-align: -1px; background: var(--ink-2); opacity: 0.6; }
   .trend-legend b.is-bills { background: var(--bills-c); opacity: 1; }
+  .trend-legend b.is-joint { background: var(--joint-c); opacity: 1; }
   .trend-legend b.is-avg { height: 0; border-radius: 0; border-top: 1px dashed var(--gold); background: none; opacity: 1; vertical-align: 3px; }
   body { overscroll-behavior-y: none; -webkit-tap-highlight-color: transparent; }
 </style>
@@ -973,6 +977,7 @@
         <div class="scope" role="group" aria-label="What the chart includes">
           <button id="scopeFlex" type="button" aria-pressed="true">Everyday</button>
           <button id="scopeAll" type="button" aria-pressed="false">With bills</button>
+          <button id="scopeEverything" type="button" aria-pressed="false">Everything</button>
         </div>
         <div id="donutWrap" class="donut-wrap" role="img"></div>
         <ul id="breakdown" class="breakdown"></ul>
@@ -987,6 +992,7 @@
         <div class="trend-legend" aria-hidden="true">
           <span><b></b>Everyday</span>
           <span><b class="is-bills"></b>Bills</span>
+          <span id="trendLegJoint"><b class="is-joint"></b>Joint account</span>
           <span id="trendLegAvg"><b class="is-avg"></b>Everyday average</span>
         </div>
       </section>
@@ -1107,6 +1113,15 @@
         </div>
         <p id="sBudgetHint" class="field-hint">Food, transport, shopping and other day-to-day costs. Bills are tracked separately.</p>
         <p id="sBudgetError" class="field-error" aria-live="polite"></p>
+      </div>
+      <div>
+        <label for="sJoint" class="field-label">Joint account each month <span class="font-normal text-muted">optional</span></label>
+        <div id="sJointBox" class="amount">
+          <span class="amount-prefix" data-sym aria-hidden="true">S$</span>
+          <input id="sJoint" type="text" inputmode="decimal" placeholder="e.g. 500" aria-describedby="sJointHint sJointError">
+        </div>
+        <p id="sJointHint" class="field-hint">The set amount you put into the joint account. It stays out of your everyday budget, and By category shows how much is still to go in this month.</p>
+        <p id="sJointError" class="field-error" aria-live="polite"></p>
       </div>
       <details id="sLimitsBox" class="limits-box">
         <summary><span class="field-label" style="margin: 0">Category limits <span class="font-normal text-muted">optional</span></span><span id="sLimitsMeta" class="card-meta"></span></summary>
@@ -1275,6 +1290,7 @@
     ['groceries', 'Groceries'],
     ['transport', 'Transport'],
     ['bills', 'Bills'],
+    ['joint', 'Joint account'],
     ['shopping', 'Shopping'],
     ['health', 'Health & care'],
     ['leisure', 'Leisure'],
@@ -1296,6 +1312,7 @@
     parents: 'family', kids: 'family', children: 'family', childcare: 'family',
     taxi: 'transport', auto: 'transport', car: 'transport', fuel: 'transport', commute: 'transport', transportation: 'transport',
     supermarket: 'groceries', household: 'groceries',
+    joint: 'joint', jointaccount: 'joint', 'joint-account': 'joint', ja: 'joint',
     misc: 'other', uncategorized: 'other', uncategorised: 'other', pets: 'other',
   };
 
@@ -1330,7 +1347,11 @@
     typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
       ? crypto.randomUUID()
       : Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
-  const isFlex = (e) => e.cat !== 'bills';
+  // Three groups: everyday spending, bills, and the set amount paid into the joint account each month.
+  const OUTSIDE_CATS = ['bills', 'joint'];
+  const isFlex = (e) => !OUTSIDE_CATS.includes(e.cat);
+  const isBill = (e) => e.cat === 'bills';
+  const isJoint = (e) => e.cat === 'joint';
   const dayOf = (e) => Number(e.date.slice(8, 10));
   const total = (list) => list.reduce((s, e) => s + e.cents, 0);
 
@@ -1476,6 +1497,7 @@
       amazon prime|disney plus|school fees|school fee|property tax|income tax|annual fee|great eastern|
       ntuc income|pacific light|tuas power|keppel electric|helper salary|maid levy|aircon servicing|
       house cleaning`,
+    joint: `joint account|joint acct|joint a/c|joint savings|transfer to joint|top up joint`,
     shopping: `charles & keith|love bonito|cotton on|harvey norman|best denki|gain city|apple store|
       tiktok shop|new balance|h & m|marks & spencer|phone case|new phone|phone repair|power bank|
       water bottle|school supplies`,
@@ -1773,7 +1795,7 @@
   }
 
   // Everything the Today view needs, for the current month.
-  function dashboard({ entries, bills, budget, income, today }) {
+  function dashboard({ entries, bills, budget, income, joint = null, today }) {
     const y = today.getFullYear();
     const m = today.getMonth() + 1;
     const d = today.getDate();
@@ -1810,9 +1832,12 @@
 
     const forecastFlex = Math.round(flexToDate + flexLater + (flexToDate / d) * (dim - d));
     const billRows = billStatuses(bills, entries, today);
-    const billsPaid = total(month.filter((e) => !isFlex(e)));
+    const billsPaid = total(month.filter(isBill));
     const billsDue = billRows.filter((b) => b.dueThisMonth && !b.paid).reduce((s, b) => s + b.cents, 0);
-    const forecastTotal = forecastFlex + billsPaid + billsDue;
+    const jointPaid = total(month.filter(isJoint));
+    const jointSet = joint > 0 ? joint : null;
+    const jointDue = jointSet ? Math.max(0, jointSet - jointPaid) : 0;
+    const forecastTotal = forecastFlex + billsPaid + billsDue + jointPaid + jointDue;
 
     const flexDays = new Set(flex.map((e) => e.date));
     let noSpendDays = 0;
@@ -1826,7 +1851,7 @@
       income: income > 0 ? income : null,
       flexBefore, flexToday, flexLater, flexToDate,
       prev, cutoff, partial: cutoff < prevDays, prevToDate, change, mover,
-      forecastFlex, billRows, billsPaid, billsDue, forecastTotal,
+      forecastFlex, billRows, billsPaid, billsDue, jointSet, jointPaid, jointDue, forecastTotal,
       savings: income > 0 ? (income - forecastTotal) / income : null,
       noSpendDays, loggedDays,
       allowance: null, leftToday: null, leftMonth: null, tomorrow: null, expected: null, pace: null,
@@ -1906,20 +1931,27 @@
       const now = cmpByCat.get(cat) || 0;
       return { cat, cents, count: countByCat.get(cat) || 0, share: base ? cents / base : 0, before, now, change: before > 0 ? (now - before) / before : null };
     };
-    const cats = [...byCat.keys()].filter((c) => c !== 'bills').map((c) => row(c, flexTotal)).sort(byCents);
+    const cats = [...byCat.keys()].filter((c) => !OUTSIDE_CATS.includes(c)).map((c) => row(c, flexTotal)).sort(byCents);
     const bills = row('bills', 0);
+    const joint = row('joint', 0);
     return {
       key, isCurrent, isFuture, dim, d, inMonth, flexTotal, daily, cats, prev, cutoff,
       partial: isCurrent && cutoff < prevDays,
       billsTotal: bills.cents,
       bills,
+      jointTotal: joint.cents,
+      joint,
     };
   }
 
-  // The month by category: everyday spending, or everything with bills as one more category.
+  // The month by category: everyday spending, everyday with bills, or everything (bills and the joint account too).
+  const SCOPES = ['everyday', 'all', 'everything'];
+  const scopeHasBills = (scope) => scope === 'all' || scope === 'everything';
+  const scopeHasJoint = (scope) => scope === 'everything';
   function categorySummary(rv, scope) {
     const rows = rv.cats.map((c) => ({ ...c }));
-    if (scope === 'all' && rv.bills.cents) rows.push({ ...rv.bills });
+    if (scopeHasBills(scope) && rv.bills.cents) rows.push({ ...rv.bills });
+    if (scopeHasJoint(scope) && rv.joint.cents) rows.push({ ...rv.joint });
     const sum = rows.reduce((s, r) => s + r.cents, 0);
     for (const r of rows) r.share = sum ? r.cents / sum : 0;
     rows.sort(byCents);
@@ -1957,7 +1989,7 @@
     // Amounts always carry two decimals, so cents survive in currencies shown without them.
     const rows = [...list]
       .sort((a, b) => a.date.localeCompare(b.date) || a.created - b.created)
-      .map((e) => [e.date, safe(e.note), CAT_LABEL[e.cat] || 'Other', isFlex(e) ? 'Everyday' : 'Bill', (e.cents / 100).toFixed(2), code]);
+      .map((e) => [e.date, safe(e.note), CAT_LABEL[e.cat] || 'Other', isFlex(e) ? 'Everyday' : isJoint(e) ? 'Joint account' : 'Bill', (e.cents / 100).toFixed(2), code]);
     const lines = [['Date', 'Description', 'Category', 'Type', 'Amount', 'Currency'], ...rows].map((r) => r.map(cell).join(','));
     return '﻿' + lines.join('\r\n') + '\r\n'; // BOM so Excel reads UTF-8
   }
@@ -2126,11 +2158,11 @@
   function sanitizeSettings(raw) {
     const s = raw && typeof raw === 'object' ? raw : {};
     const posInt = (v) => (Number.isSafeInteger(v) && v > 0 ? v : null);
-    return { budget: posInt(s.budget), income: posInt(s.income), limits: sanitizeLimits(s.limits) };
+    return { budget: posInt(s.budget), income: posInt(s.income), joint: posInt(s.joint), limits: sanitizeLimits(s.limits) };
   }
 
   // Optional monthly caps for single everyday categories, in hundredths: { food: 40000 }.
-  const LIMIT_CATS = CATEGORIES.map(([id]) => id).filter((id) => id !== 'bills');
+  const LIMIT_CATS = CATEGORIES.map(([id]) => id).filter((id) => !OUTSIDE_CATS.includes(id));
   function sanitizeLimits(raw) {
     const out = {};
     if (!raw || typeof raw !== 'object') return out;
@@ -2159,18 +2191,19 @@
     });
   }
 
-  // Everyday and bills per month for the n months ending at `end`, oldest first.
+  // Everyday, bills and the joint account per month for the n months ending at `end`, oldest first.
   function monthTrend(entries, end, n = 6) {
     const months = [];
     for (let i = n - 1; i >= 0; i--) {
       const v = shiftMonth(end, -i);
-      months.push({ y: v.y, m: v.m, key: monthKey(v), flex: 0, bills: 0, count: 0 });
+      months.push({ y: v.y, m: v.m, key: monthKey(v), flex: 0, bills: 0, joint: 0, count: 0 });
     }
     const at = new Map(months.map((x) => [x.key, x]));
     for (const e of entries) {
       const row = at.get(e.date.slice(0, 7));
       if (!row) continue;
       if (isFlex(e)) row.flex += e.cents;
+      else if (isJoint(e)) row.joint += e.cents;
       else row.bills += e.cents;
       row.count += 1;
     }
@@ -2255,6 +2288,7 @@
     const settings = {
       budget: pick(cur.settings.budget, backup.settings.budget),
       income: pick(cur.settings.income, backup.settings.income),
+      joint: pick(cur.settings.joint, backup.settings.joint),
       limits: pick(someLimits(cur.settings.limits), someLimits(backup.settings.limits)) || {},
     };
     return {
@@ -2265,6 +2299,7 @@
       currency: fresh && backup.currency ? backup.currency : cur.currency,
       added: { entries: expenses.length, bills: bills.length },
       filled: ['budget', 'income'].filter((k) => settings[k] !== cur.settings[k]),
+      jointFilled: settings.joint != null && settings.joint !== cur.settings.joint,
       limitsFilled: settings.limits !== cur.settings.limits && hasLimits(settings.limits),
       already,
       otherCurrency: !fresh && backup.currency && backup.currency !== cur.currency ? backup.currency : null,
@@ -2357,11 +2392,11 @@
     'ringToday', 'ringMonth', 'ringSaving', 'ringTick', 'ringDetail',
     'focusDot', 'focusText', 'focusAction', 'contribMeta', 'contribs', 'contribMore', 'addBill', 'billsSummary', 'billsList',
     'prevMonth', 'nextMonth', 'thisMonth', 'monthLabel', 'chartTotal', 'chartNote', 'legPace', 'legFc', 'chart',
-    'catMeta', 'scopeFlex', 'scopeAll', 'donutWrap', 'breakdown', 'trend', 'trendMeta', 'trendLegAvg', 'entryCount', 'filterChip', 'search', 'searchAll', 'exampleNote', 'clearExamples', 'ledger', 'ledgerHint', 'storageNote',
+    'catMeta', 'scopeFlex', 'scopeAll', 'scopeEverything', 'donutWrap', 'breakdown', 'trend', 'trendMeta', 'trendLegAvg', 'trendLegJoint', 'entryCount', 'filterChip', 'search', 'searchAll', 'exampleNote', 'clearExamples', 'ledger', 'ledgerHint', 'storageNote',
     'sheet', 'sheetTitle',
     'entryForm', 'eAmountBox', 'eAmount', 'eAmountError', 'eNote', 'eCats', 'eDate', 'eDateError', 'eBillNote', 'eDelete',
     'billForm', 'bName', 'bNameError', 'bAmountBox', 'bAmount', 'bAmountError', 'bDay', 'bDayError', 'bMonthWrap', 'bMonth', 'bDelete',
-    'settingsForm', 'sBudgetBox', 'sBudget', 'sBudgetError', 'sLimitsBox', 'sLimitsMeta', 'sLimits', 'sLimitsError', 'sIncomeBox', 'sIncome', 'sIncomeError', 'sCurrency', 'sBackup', 'sExport', 'sImport', 'sPaste', 'sClear', 'sStorage', 'sVersion', 'sSyncWrap', 'sSync', 'sSyncStatus',
+    'settingsForm', 'sBudgetBox', 'sBudget', 'sBudgetError', 'sLimitsBox', 'sLimitsMeta', 'sLimits', 'sLimitsError', 'sIncomeBox', 'sIncome', 'sIncomeError', 'sJointBox', 'sJoint', 'sJointError', 'sCurrency', 'sBackup', 'sExport', 'sImport', 'sPaste', 'sClear', 'sStorage', 'sVersion', 'sSyncWrap', 'sSync', 'sSyncStatus',
     'pasteForm', 'pLabel', 'pText', 'pHint', 'pError', 'pImport', 'pSelect',
     'syncForm', 'gSetup', 'gScriptUrl', 'gUrl', 'gError', 'gConnect', 'gCopy', 'gLinked', 'gStatus', 'gNow', 'gOpen', 'gRestore', 'gOff',
     'toast', 'toastMsg', 'toastAction',
@@ -2378,7 +2413,7 @@
     expenses: [],
     bills: [],
     examples: false,
-    settings: { budget: null, income: null, limits: {} },
+    settings: { budget: null, income: null, joint: null, limits: {} },
     currency: 'SGD',
     searchAll: false,
     view: { y: now.getFullYear(), m: now.getMonth() + 1 },
@@ -2524,7 +2559,7 @@
   /* ---------- Rendering ---------- */
   function render() {
     const today = new Date();
-    state.dash = dashboard({ entries: state.expenses, bills: state.bills, budget: effBudget(), income: effIncome(), today });
+    state.dash = dashboard({ entries: state.expenses, bills: state.bills, budget: effBudget(), income: effIncome(), joint: state.settings.joint, today });
     state.review = monthReview(state.expenses, state.view, today);
     const mood = paceStatus(state.dash);
     document.body.dataset.mood = mood ? mood.level : 'steady';
@@ -2660,7 +2695,7 @@
     } else {
       const left = ds.income - ds.forecastTotal;
       kids.push(
-        p(`Take-home ${whole(ds.income)}, less a forecast ${whole(ds.forecastTotal)} of spending (${whole(ds.forecastFlex)} everyday and ${whole(ds.billsPaid + ds.billsDue)} in bills), leaves about `, b(whole(left)), left < 0 ? ' short.' : '.'),
+        p(`Take-home ${whole(ds.income)}, less a forecast ${whole(ds.forecastTotal)} of spending (${joinAnd([`${whole(ds.forecastFlex)} everyday`, `${whole(ds.billsPaid + ds.billsDue)} in bills`, ds.jointPaid + ds.jointDue ? `${whole(ds.jointPaid + ds.jointDue)} to the joint account` : ''].filter(Boolean))}), leaves about `, b(whole(left)), left < 0 ? ' short.' : '.'),
         p(`That is a savings rate of `, b(`${Math.round(ds.savings * 100)}%`), '. A common benchmark is 20% of take-home pay.')
       );
     }
@@ -2863,14 +2898,14 @@
   function renderTrend() {
     const t = parseISO(state.today);
     const tr = monthTrend(state.expenses, { y: t.getFullYear(), m: t.getMonth() + 1 }, 6);
-    const top = Math.max(1, ...tr.months.map((x) => x.flex + x.bills));
+    const top = Math.max(1, ...tr.months.map((x) => x.flex + x.bills + x.joint));
     const viewKey = monthKey(state.view);
     const cols = tr.months.map((x, i) => {
-      const sum = x.flex + x.bills;
+      const sum = x.flex + x.bills + x.joint;
       const current = i === tr.months.length - 1;
       const name = current ? `${monthLong(x)} so far` : monthYear(x);
       const aria = sum
-        ? `${name}: ${money(x.flex)} everyday${x.bills ? ` and ${money(x.bills)} bills` : ''}. Open this month`
+        ? `${name}: ${joinAnd([`${money(x.flex)} everyday`, x.bills ? `${money(x.bills)} bills` : '', x.joint ? `${money(x.joint)} to the joint account` : ''].filter(Boolean))}. Open this month`
         : `${name}: nothing logged. Open this month`;
       return h(
         'button',
@@ -2880,9 +2915,10 @@
           { class: 'trend-plot', 'aria-hidden': 'true' },
           h(
             'span',
-            { class: 'trend-stack', style: `--h: ${((sum / top) * 100).toFixed(2)}%; --f: ${sum ? ((x.flex / sum) * 100).toFixed(2) : 0}%; --b: ${sum ? ((x.bills / sum) * 100).toFixed(2) : 0}%` },
+            { class: 'trend-stack', style: `--h: ${((sum / top) * 100).toFixed(2)}%; --f: ${sum ? ((x.flex / sum) * 100).toFixed(2) : 0}%; --b: ${sum ? ((x.bills / sum) * 100).toFixed(2) : 0}%; --j: ${sum ? ((x.joint / sum) * 100).toFixed(2) : 0}%` },
             h('i', { class: 'f' }),
-            h('i', { class: 'b' })
+            h('i', { class: 'b' }),
+            h('i', { class: 'j' })
           )
         ),
         h('span', { class: 'trend-lab', 'aria-hidden': 'true' }, h('span', { class: 'trend-mon' }, monthShort(x)), h('span', { class: 'trend-amt' }, sum ? `${sym()}${compactWhole(sum)}` : '–'))
@@ -2891,6 +2927,7 @@
     if (tr.avgFlex) cols.push(h('span', { class: 'trend-avg', style: `--a: ${(tr.avgFlex / top).toFixed(4)}`, 'aria-hidden': 'true' }));
     els.trend.replaceChildren(...cols);
     els.trendLegAvg.hidden = !tr.avgFlex;
+    els.trendLegJoint.hidden = !tr.months.some((x) => x.joint);
     els.trendMeta.textContent = tr.avgFlex ? `Everyday avg ${whole(tr.avgFlex)}` : '';
     els.trendMeta.title = tr.avgFlex ? `Average everyday spending over the last ${plural(tr.avgOver, 'full month', 'full months')} with entries` : '';
   }
@@ -2993,7 +3030,7 @@
 
   // Category colours: the validated reference palette (dark steps), fixed per category so a colour always
   // means the same thing. Grey is for Other.
-  const CAT_COLOR = { food: '#d95926', groceries: '#008300', transport: '#3987e5', shopping: '#d55181', health: '#199e70', leisure: '#9085e9', travel: '#0094b8', family: '#9a6b3f', gifts: '#d1343b', other: '#898781', bills: '#c98500' };
+  const CAT_COLOR = { food: '#d95926', groceries: '#008300', transport: '#3987e5', shopping: '#d55181', health: '#199e70', leisure: '#9085e9', travel: '#0094b8', family: '#9a6b3f', gifts: '#d1343b', other: '#898781', bills: '#c98500', joint: '#4a63b8' };
   const catName = (cat) => CAT_LABEL[cat] || 'Other';
   const shareText = (s) => (s > 0 && s < 0.005 ? '<1%' : `${Math.round(s * 100)}%`);
   // White or near-black, whichever reads better on the fill.
@@ -3015,7 +3052,8 @@
     if (change != null && Math.abs(change) >= 0.005) {
       delta = arrowPct(change);
       // Colour only the moves worth acting on (at least 30 and at least 25%), the same rule as the focus card.
-      if (Math.abs(now - before) >= 3000 && Math.abs(change) >= 0.25) cls += change > 0 ? ' up' : ' down';
+      // The joint account is a set amount going in, not spending, so its moves stay neutral.
+      if (cat !== 'joint' && Math.abs(now - before) >= 3000 && Math.abs(change) >= 0.25) cls += change > 0 ? ' up' : ' down';
     } else if (change != null) delta = 'Same';
     else if (!outside && before === 0) delta = 'New';
     const entries = plural(count, 'entry', 'entries');
@@ -3025,7 +3063,7 @@
       limText = lim.left < 0 ? `${whole(-lim.left)} over ${whole(lim.limit)} limit` : `${whole(lim.left)} left of ${whole(lim.limit)}`;
       sub = [count ? `${shareText(share)} · ` : '', h('span', { class: `lv-${lim.level}` }, limText)];
     }
-    const of = state.catScope === 'all' ? 'all spending' : 'everyday spending';
+    const of = scopeName(state.catScope).toLowerCase();
     return h(
       'button',
       {
@@ -3046,13 +3084,33 @@
     );
   }
 
+  const scopeName = (scope) => (scope === 'everything' ? 'Everything' : scope === 'all' ? 'Everyday and bills' : 'Everyday spending');
+
+  // The joint account against its set amount for the month in view, with a one-tap top-up this month.
+  function jointStatus(rv) {
+    const set = state.settings.joint;
+    if (!set || rv.isFuture) return null;
+    const paid = rv.joint.cents;
+    const left = set - paid;
+    const month = rv.isCurrent ? 'this month' : `in ${monthLong(state.view)}`;
+    const text = left <= 0 ? `All ${whole(set)} paid in ${month}.${paid > set ? ` ${whole(paid - set)} extra.` : ''}` : `${whole(paid)} of ${whole(set)} paid in ${month}, ${whole(left)} to go.`;
+    return h(
+      'li',
+      { class: 'joint-status' },
+      h('span', null, text),
+      rv.isCurrent && left > 0 ? h('button', { type: 'button', class: 'link-btn', 'data-action': 'joint-pay', 'aria-label': `Log ${money(left)} paid into the joint account today` }, `Log ${money(left)}`) : null
+    );
+  }
+
   function renderBreakdown() {
     const rv = state.review;
-    const all = state.catScope === 'all';
-    const sum = categorySummary(rv, state.catScope);
+    const scope = state.catScope;
+    const all = scope !== 'everyday';
+    const sum = categorySummary(rv, scope);
     els.catMeta.textContent = `vs ${rv.partial ? range(rv.cutoff, rv.prev) : monthLong(rv.prev)}`;
-    els.scopeFlex.setAttribute('aria-pressed', String(!all));
-    els.scopeAll.setAttribute('aria-pressed', String(all));
+    els.scopeFlex.setAttribute('aria-pressed', String(scope === 'everyday'));
+    els.scopeAll.setAttribute('aria-pressed', String(scope === 'all'));
+    els.scopeEverything.setAttribute('aria-pressed', String(scope === 'everything'));
     els.breakdown.classList.toggle('is-filtered', Boolean(state.filter));
     renderDonut(sum);
     const t = parseISO(state.today);
@@ -3066,7 +3124,13 @@
       items.push(h('li', null, catRow({ cat: r.cat, cents: 0, share: 0, change: null, before: 1, now: 0, count: 0 }, false, r)));
     }
     if (!items.length) items.push(h('li', { class: 'cat-empty' }, all ? `Nothing spent in ${monthLong(state.view)}.` : `No everyday spending in ${monthLong(state.view)}.`));
-    if (!all && rv.bills.cents) items.push(h('li', { class: 'bills-line' }, catRow(rv.bills, true)));
+    if (!scopeHasBills(scope) && rv.bills.cents) items.push(h('li', { class: 'bills-line' }, catRow(rv.bills, true)));
+    if (!scopeHasJoint(scope) && rv.joint.cents) items.push(h('li', { class: 'bills-line' }, catRow(rv.joint, true)));
+    const joint = jointStatus(rv);
+    if (joint) {
+      if (scopeHasJoint(scope) || !rv.joint.cents) joint.classList.add('bills-line');
+      items.push(joint);
+    }
     els.breakdown.replaceChildren(...items);
   }
 
@@ -3111,7 +3175,7 @@
     }
     const center = h('div', { class: 'donut-center' }, h('span', { class: 'donut-kicker' }), h('span', { class: 'donut-value' }), h('span', { class: 'donut-sub' }));
     els.donutWrap.replaceChildren(svg, center);
-    const of = state.catScope === 'all' ? 'All spending' : 'Everyday spending';
+    const of = scopeName(state.catScope);
     els.donutWrap.setAttribute('aria-label', sum.rows.length ? `${of} in ${monthLong(state.view)} by category: ${sum.rows.map((r) => `${catName(r.cat)} ${shareText(r.share)}`).join(', ')}.` : `${of} in ${monthLong(state.view)}: nothing yet.`);
     donutSum = sum;
     setCenter(focus);
@@ -3131,13 +3195,13 @@
       value.textContent = big(row.cents);
       sub.textContent = `${shareText(row.share)} · ${plural(row.count, 'entry', 'entries')}`;
     } else {
-      kicker.textContent = `${state.catScope === 'all' ? 'All spending' : 'Everyday'} · ${monthShort(state.view)}`;
+      kicker.textContent = `${state.catScope === 'everything' ? 'Everything' : state.catScope === 'all' ? 'With bills' : 'Everyday'} · ${monthShort(state.view)}`;
       value.textContent = big(donutSum.total);
       sub.textContent = donutSum.total ? plural(donutSum.count, 'entry', 'entries') : 'Nothing yet';
     }
   }
   function setScope(scope) {
-    state.catScope = scope === 'all' ? 'all' : 'everyday';
+    state.catScope = SCOPES.includes(scope) ? scope : 'everyday';
     write(PREFS_KEY, JSON.stringify({ catScope: state.catScope }));
     renderBreakdown();
   }
@@ -3331,7 +3395,7 @@
 
   function logEntries(items) {
     const cleared = leaveExamples();
-    if (cleared) state.dash = dashboard({ entries: state.expenses, bills: state.bills, budget: effBudget(), income: effIncome(), today: new Date() });
+    if (cleared) state.dash = dashboard({ entries: state.expenses, bills: state.bills, budget: effBudget(), income: effIncome(), joint: state.settings.joint, today: new Date() });
     const stamp = Date.now();
     const added = items.map((it, k) => {
       const e = { id: uid(), created: stamp + k, date: it.date, note: it.note, cat: it.cat, cents: it.cents };
@@ -3432,6 +3496,30 @@
       label: 'Undo',
       run: () => {
         restoreCats(moved);
+        persistEntries();
+        render();
+      },
+    });
+  }
+
+  // Logs what is still to go into the joint account this month, as one entry dated today.
+  function payJoint() {
+    const set = state.settings.joint;
+    const t = new Date();
+    const key = isoDate(t).slice(0, 7);
+    const left = set ? set - total(state.expenses.filter((e) => isJoint(e) && e.date.slice(0, 7) === key)) : 0;
+    if (left <= 0) return render();
+    leaveExamples();
+    const entry = { id: uid(), created: Date.now(), date: isoDate(t), note: 'Joint account', cat: 'joint', cents: left };
+    state.expenses.push(entry);
+    learned = null;
+    const saved = persistEntries();
+    render();
+    toast(`${money(left)} logged to the joint account.${saved ? '' : ' Storage is blocked.'}`, {
+      label: 'Undo',
+      run: () => {
+        state.expenses = state.expenses.filter((e) => e.id !== entry.id);
+        learned = null;
         persistEntries();
         render();
       },
@@ -3653,6 +3741,7 @@
     clearErrors(els.settingsForm);
     els.sBudget.value = state.settings.budget != null ? amountForInput(state.settings.budget) : '';
     els.sIncome.value = state.settings.income != null ? amountForInput(state.settings.income) : '';
+    els.sJoint.value = state.settings.joint != null ? amountForInput(state.settings.joint) : '';
     els.sBudget.placeholder = state.examples && state.settings.budget == null ? `${plain(EX.budget)} in the examples` : 'e.g. 1,200';
     els.sIncome.placeholder = state.examples && state.settings.income == null ? `${plain(EX.income)} in the examples` : 'After tax and CPF';
     els.sCurrency.value = state.currency;
@@ -3691,10 +3780,13 @@
     const dec = CURRENCIES[code][1];
     const bRaw = els.sBudget.value.trim();
     const iRaw = els.sIncome.value.trim();
+    const jRaw = els.sJoint.value.trim();
+    const joint = jRaw ? parseAmount(jRaw, dec) : null;
     const budget = bRaw ? parseAmount(bRaw, dec) : null;
     const income = iRaw ? parseAmount(iRaw, dec) : null;
     if (bRaw && budget == null) fieldError(els.sBudget, els.sBudgetBox, els.sBudgetError, 'Enter an amount above 0, or leave it blank.');
     if (iRaw && income == null) fieldError(els.sIncome, els.sIncomeBox, els.sIncomeError, 'Enter an amount above 0, or leave it blank.');
+    if (jRaw && joint == null) fieldError(els.sJoint, els.sJointBox, els.sJointError, 'Enter an amount above 0, or leave it blank.');
     const limits = {};
     for (const input of els.sLimits.querySelectorAll('input[data-limit]')) {
       const raw = input.value.trim();
@@ -3707,7 +3799,7 @@
     }
     const bad = firstInvalid(els.settingsForm);
     if (bad) return bad.focus();
-    state.settings = { budget, income, limits };
+    state.settings = { budget, income, joint, limits };
     state.currency = code;
     const saved = persistSettings();
     closeSheet();
@@ -3851,7 +3943,7 @@
     const parsed = parseBackup(text);
     if (parsed.error) return parsed.error;
     const b = parsed.backup;
-    if (!b.expenses.length && !b.bills.length && b.settings.budget == null && b.settings.income == null && !hasLimits(b.settings.limits)) return 'That backup has nothing in it.';
+    if (!b.expenses.length && !b.bills.length && b.settings.budget == null && b.settings.income == null && b.settings.joint == null && !hasLimits(b.settings.limits)) return 'That backup has nothing in it.';
     const before = snapshot();
     const plan = planRestore(state, b);
     state.examples = false;
@@ -3872,6 +3964,7 @@
     if (plan.filled.length === 2) parts.push('your budget and take-home pay');
     else if (plan.filled[0] === 'budget') parts.push('your budget');
     else if (plan.filled[0] === 'income') parts.push('your take-home pay');
+    if (plan.jointFilled) parts.push('your joint account amount');
     if (plan.limitsFilled) parts.push('your category limits');
     let msg = parts.length ? `Restored ${joinAnd(parts)}.` : 'Nothing new to restore.';
     if (plan.already) msg += ` ${plural(plan.already, 'entry was', 'entries were')} already here.`;
@@ -4233,6 +4326,7 @@
     render();
   });
   els.breakdown.addEventListener('click', (ev) => {
+    if (ev.target.closest('[data-action="joint-pay"]')) return payJoint();
     const row = ev.target.closest('.cat-row');
     if (!row) return;
     state.filter = state.filter === row.dataset.cat ? null : row.dataset.cat;
@@ -4648,6 +4742,7 @@
 
   els.scopeFlex.addEventListener('click', () => setScope('everyday'));
   els.scopeAll.addEventListener('click', () => setScope('all'));
+  els.scopeEverything.addEventListener('click', () => setScope('everything'));
   els.donutWrap.addEventListener('click', (ev) => {
     const slice = ev.target.closest && ev.target.closest('.slice');
     if (!slice) return;
@@ -5066,7 +5161,7 @@
   else document.documentElement.classList.remove('is-locked');
 
   loadState();
-  state.catScope = (parseJSON(read(PREFS_KEY)) || {}).catScope === 'all' ? 'all' : 'everyday';
+  state.catScope = SCOPES.includes((parseJSON(read(PREFS_KEY)) || {}).catScope) ? parseJSON(read(PREFS_KEY)).catScope : 'everyday';
   sheetLoad();
   syncSymbols();
   // Entries left in Other by an import or an older version get sorted once their description is known.
@@ -5129,6 +5224,7 @@ var CATS = [
   ['gifts', 'Gifts', '#d1343b'],
   ['other', 'Other', '#898781'],
   ['bills', 'Bills', '#c98500'],
+  ['joint', 'Joint account', '#4a63b8'],
 ];
 var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 var BACKUP_TAB = '_pocket_ledger_backup';
@@ -5248,7 +5344,7 @@ function writeEntries(ss, backup) {
     if (a.date !== b.date) return a.date < b.date ? 1 : -1;
     return (Number(b.created) || 0) - (Number(a.created) || 0);
   }).map(function (e) {
-    return [day(e.date), text(e.note), catName(e.cat), e.cat === 'bills' ? 'Bill' : 'Everyday', money(e.cents), backup.currency || 'SGD', text(billName[e.billId] || ''), String(e.id || '')];
+    return [day(e.date), text(e.note), catName(e.cat), e.cat === 'bills' ? 'Bill' : e.cat === 'joint' ? 'Joint account' : 'Everyday', money(e.cents), backup.currency || 'SGD', text(billName[e.billId] || ''), String(e.id || '')];
   });
   sh.clearContents();
   sh.getRange(1, 1, 1, 8).setValues([['Date', 'Description', 'Category', 'Type', 'Amount', 'Currency', 'Recurring bill', 'Entry ID']]).setFontWeight('bold');
@@ -5311,8 +5407,8 @@ function writeSummary(ss, backup, syncedAt) {
   sh.getRange(5, 3, CATS.length + 1, 1).setNumberFormat('0%');
 
   // Every month, newest first.
-  var everyday = CATS.filter(function (c) { return c[0] !== 'bills'; });
-  var head = ['Month'].concat(everyday.map(function (c) { return c[1]; }), ['Everyday', 'Bills', 'Total']);
+  var everyday = CATS.filter(function (c) { return c[0] !== 'bills' && c[0] !== 'joint'; });
+  var head = ['Month'].concat(everyday.map(function (c) { return c[1]; }), ['Everyday', 'Bills', 'Joint account', 'Total']);
   var top = CATS.length + 8;
   var rows = Object.keys(byMonth).sort().reverse().map(function (m) {
     var r = byMonth[m];
@@ -5322,7 +5418,8 @@ function writeSummary(ss, backup, syncedAt) {
       return money(r[c[0]] || 0);
     });
     var bills = r.bills || 0;
-    return [monthStart(m)].concat(cells, [money(flex), money(bills), money(flex + bills)]);
+    var joint = r.joint || 0;
+    return [monthStart(m)].concat(cells, [money(flex), money(bills), money(joint), money(flex + bills + joint)]);
   });
   sh.getRange(top, 1).setValue('By month').setFontWeight('bold');
   sh.getRange(top + 1, 1, 1, head.length).setValues([head]).setFontWeight('bold');
@@ -5333,6 +5430,11 @@ function writeSummary(ss, backup, syncedAt) {
   }
 
   // A donut of this month, in the app's colours. Made once; it follows the numbers above on every sync.
+  // A chart made before a category was added covers too few rows, so it is made again.
+  sh.getCharts().forEach(function (ch) {
+    var r = ch.getRanges()[0];
+    if (!r || r.getRow() !== 5 || r.getNumRows() !== CATS.length) sh.removeChart(ch);
+  });
   if (!sh.getCharts().length) {
     var slices = {};
     CATS.forEach(function (c, i) { slices[i] = { color: c[2] }; });
