@@ -36,6 +36,7 @@ var CATS = [
   ['gifts', 'Gifts', '#d1343b'],
   ['other', 'Other', '#898781'],
   ['bills', 'Bills', '#c98500'],
+  ['joint', 'Joint account', '#4a63b8'],
 ];
 var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 var BACKUP_TAB = '_pocket_ledger_backup';
@@ -155,7 +156,7 @@ function writeEntries(ss, backup) {
     if (a.date !== b.date) return a.date < b.date ? 1 : -1;
     return (Number(b.created) || 0) - (Number(a.created) || 0);
   }).map(function (e) {
-    return [day(e.date), text(e.note), catName(e.cat), e.cat === 'bills' ? 'Bill' : 'Everyday', money(e.cents), backup.currency || 'SGD', text(billName[e.billId] || ''), String(e.id || '')];
+    return [day(e.date), text(e.note), catName(e.cat), e.cat === 'bills' ? 'Bill' : e.cat === 'joint' ? 'Joint account' : 'Everyday', money(e.cents), backup.currency || 'SGD', text(billName[e.billId] || ''), String(e.id || '')];
   });
   sh.clearContents();
   sh.getRange(1, 1, 1, 8).setValues([['Date', 'Description', 'Category', 'Type', 'Amount', 'Currency', 'Recurring bill', 'Entry ID']]).setFontWeight('bold');
@@ -218,8 +219,8 @@ function writeSummary(ss, backup, syncedAt) {
   sh.getRange(5, 3, CATS.length + 1, 1).setNumberFormat('0%');
 
   // Every month, newest first.
-  var everyday = CATS.filter(function (c) { return c[0] !== 'bills'; });
-  var head = ['Month'].concat(everyday.map(function (c) { return c[1]; }), ['Everyday', 'Bills', 'Total']);
+  var everyday = CATS.filter(function (c) { return c[0] !== 'bills' && c[0] !== 'joint'; });
+  var head = ['Month'].concat(everyday.map(function (c) { return c[1]; }), ['Everyday', 'Bills', 'Joint account', 'Total']);
   var top = CATS.length + 8;
   var rows = Object.keys(byMonth).sort().reverse().map(function (m) {
     var r = byMonth[m];
@@ -229,7 +230,8 @@ function writeSummary(ss, backup, syncedAt) {
       return money(r[c[0]] || 0);
     });
     var bills = r.bills || 0;
-    return [monthStart(m)].concat(cells, [money(flex), money(bills), money(flex + bills)]);
+    var joint = r.joint || 0;
+    return [monthStart(m)].concat(cells, [money(flex), money(bills), money(joint), money(flex + bills + joint)]);
   });
   sh.getRange(top, 1).setValue('By month').setFontWeight('bold');
   sh.getRange(top + 1, 1, 1, head.length).setValues([head]).setFontWeight('bold');
@@ -240,6 +242,11 @@ function writeSummary(ss, backup, syncedAt) {
   }
 
   // A donut of this month, in the app's colours. Made once; it follows the numbers above on every sync.
+  // A chart made before a category was added covers too few rows, so it is made again.
+  sh.getCharts().forEach(function (ch) {
+    var r = ch.getRanges()[0];
+    if (!r || r.getRow() !== 5 || r.getNumRows() !== CATS.length) sh.removeChart(ch);
+  });
   if (!sh.getCharts().length) {
     var slices = {};
     CATS.forEach(function (c, i) { slices[i] = { color: c[2] }; });
