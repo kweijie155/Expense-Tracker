@@ -116,11 +116,12 @@ Keep these unless the owner says otherwise.
 - **Status-bar strip:** a solid strip behind the iOS status bar appears once the page scrolls (`body.is-scrolled`), because the app uses `black-translucent`.
 
 ### Rings and This month so far (Today tab)
-- **A percentage sits next to the word under each amount** (Dec 2026, the owner's request): "12% left", "17% over", "22% bills". The amount stays the big figure.
-  - Today and This month: the share of the allowance or budget, the same as the arc. No budget: no percentage, just "spent".
-  - With bills: the bills' share of the figure above it, so amber against grey. No bills paid: "spent".
-  - 100% only when nothing is spent, and more than 100% over shows no percentage. The word is never dropped, because a bare 12% could be read as used.
-  - Turned down: the percentage as the big figure (hides the money, wraps at 320 px) and a tag on the ring (cuts a gap in a ring that should look full).
+- **The rings lead with a percentage** (Dec 2026, the owner picked this over the percentage under the amount and over a tag on the ring), with the amount under it: "12%, S$299 left", "17%, S$5 over", "22%, of S$2,806".
+  - Today and This month: the share of the allowance or budget, the same as the arc. The word (left, over) is never dropped, because a bare 12% could be read as used.
+  - With bills: the bills' share of everything spent, so amber against grey. "605 bills" under it is that share as an amount.
+  - No budget: all three lead with the amount and "spent". So does Today when its allowance is nothing or passed ten times over, and With bills before any bill is paid.
+  - 100% only when nothing is spent.
+  - The small line is 12 px in all three, so "S$2,500 left" stays inside its ring. Under 380 px it drops the S$ (a test measures the room).
 - **The With bills ring** is everyday spending (grey) plus bills paid (amber), the same colours as Last 6 months. The full ring is that plus the bills still due, so the open end is what is still to come (a bill logged with a later date counts as still to come). It needs no budget and no pay.
   - The savings rate moved into this ring's details, with the "Add take-home pay" link.
   - With no budget, the first two rings' details offer "Set a budget".

@@ -127,6 +127,8 @@
   .gauge-status { gap: var(--space-1); font-size: 11.5px; letter-spacing: -0.01em; }
   .gauge-status i { width: 6px; height: 6px; }
   .gauge-unit { font-size: 11.5px; letter-spacing: -0.02em; }
+  .gauge-unit.has-sum { font-size: 11.5px; letter-spacing: -0.02em; }
+  .gauge-cur { display: none; } /* 2,500 left: no room for the S$ */
   .gauge-value.is-long { font-size: var(--type-lead); }
   .gauge-value.is-long .gauge-sym { font-size: 0.55em; margin-right: 0.04em; }
 }
@@ -145,11 +147,15 @@
 .gauge-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 14%; text-align: center; }
 .gauge-value { display: flex; align-items: flex-start; font-size: clamp(18px, 5.4vw, 23px); font-weight: 300; line-height: 1; letter-spacing: -0.02em; color: var(--ink); white-space: nowrap; }
 .gauge-value.is-long { font-size: clamp(16px, 4.9vw, 23px); } /* five figures or more: clear of the ring at 320px */
+/* The % is as quiet as the S$ it takes the place of. */
+.gauge-pct { margin: 0.1em 0 0 0.06em; font-size: 0.6em; font-weight: 500; letter-spacing: 0; color: var(--muted); }
 .gauge-sym { margin: 0.12em 0.08em 0 0; font-size: 0.5em; font-weight: 500; letter-spacing: 0; color: var(--muted); }
 .gauge-unit { margin-top: 5px; font-size: var(--type-label); line-height: 1.2; color: var(--muted); }
 .gauge-unit { white-space: nowrap; font-variant-numeric: tabular-nums; }
-.gauge-unit b { font-weight: 600; color: var(--ink-2); }
-.gauge-unit.is-over b { color: inherit; }
+.gauge-sum { color: var(--ink-2); }
+.gauge-sum b { font-weight: inherit; }
+.gauge-unit.is-over .gauge-sum { color: inherit; }
+.gauge-unit.has-sum { font-size: 12px; letter-spacing: -0.03em; } /* one size for all three, so S$2,500 left stays inside its ring */
 .gauge-unit.is-over { color: var(--alert); font-weight: 600; }
 .gauge-label { font-size: 13px; font-weight: 600; color: var(--ink); }
 .gauge-detail {

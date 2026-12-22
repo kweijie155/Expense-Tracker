@@ -4,7 +4,7 @@ import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { ROOT, serve, launch, openApp, inView, plainSeed, emptySeed, iso } from './helpers.mjs';
+import { ROOT, serve, launch, openApp, inView, plainSeed, emptySeed, overSeed, iso } from './helpers.mjs';
 
 let srv;
 let browser;
@@ -57,7 +57,6 @@ test('the third ring is this month with bills, split into everyday and bills', a
     const off = (sel) => page.locator(sel).evaluate((el) => 100 - parseFloat(getComputedStyle(el).strokeDashoffset));
     assert.ok(Math.abs((await off('#ringBills .is-bills')) - 96.3) < 1, 'spent so far');
     assert.ok(Math.abs((await off('#ringBills .is-everyday')) - 51.7) < 1, 'the everyday part');
-    assert.equal(await text(page, '#ringBills .gauge-unit'), '46% bills');
     await page.locator('#ringBills').tap();
     assert.match(await text(page, '#ringDetail'), /S\$1,953\.55 everyday and S\$1,687\.00 in bills/);
     assert.match(await text(page, '#ringDetail'), /S\$138\.40 in bills still to come/);
@@ -346,27 +345,32 @@ test('the home-screen app is called PL and has its own icon set', async () => {
   assert.match(fs.readFileSync(path.join(ROOT, 'icons', 'icon.svg'), 'utf8'), /<title>PL<\/title>/);
 });
 
-test('the rings say what share is left, and only when there is something to compare with', async () => {
-  const units = (page) => page.locator('.gauge-unit').evaluateAll((l) => l.map((el) => el.textContent));
+test('the rings lead with the share, and with the amount when there is nothing to compare with', async () => {
+  const rings = (page) => page.locator('.gauge-center').evaluateAll((l) => l.map((el) => [...el.children].map((c) => c.textContent.replace(/\s+/g, ' ')).join(' / ')));
   await withApp({ seed: budgetSeed() }, async (page) => {
     await ringsStill(page);
-    assert.deepEqual(await units(page), ['100% left', '12% left', 'spent']);
+    assert.deepEqual(await rings(page), ['100% / S$30 left', '12% / S$299 left', 'S$2,201 / spent']);
     assert.match(await page.locator('#ringMonth').getAttribute('aria-label'), /S\$299 left, 12% of a S\$2,500 everyday budget/);
   });
-  for (const [spent, want] of [[10, '99% left'], [1400, '53% left'], [2980, '<1% left'], [3500, '17% over'], [7800, 'over']]) {
+  for (const [spent, want] of [[10, '99% / S$30 left'], [1400, '53% / S$16 left'], [2980, '<1% / S$0 left'], [3500, '17% / S$5 over'], [7800, '161% / S$48 over'], [40000, 'S$370 / over']]) {
     await withApp({ seed: budgetSeed(spent) }, async (page) => {
       await ringsStill(page);
-      assert.equal((await units(page))[0], want, `${spent} cents spent today`);
+      assert.equal((await rings(page))[0], want, `${spent} cents spent today`);
     });
   }
+  await withApp({ seed: plainSeed({ settings: { budget: 250000 } }) }, async (page) => {
+    await ringsStill(page);
+    assert.equal((await rings(page))[2], '46% / of S$3,641');
+    assert.match(await text(page, '#ringBills .gauge-status'), /1,687 bills/);
+  });
   await withApp({}, async (page) => {
     await ringsStill(page);
-    assert.deepEqual(await units(page), ['spent', 'spent', '46% bills'], 'no budget, nothing to be a share of');
+    assert.deepEqual(await rings(page), ['S$68 / spent', 'S$1,954 / spent', 'S$3,641 / spent'], 'no budget, nothing to be a share of');
   });
 });
 
 test('the figures in the rings stay clear of the rings on every width', async () => {
-  for (const width of [320, 375, 402]) for (const seed of [budgetSeed(), budgetSeed(3500), plainSeed()]) {
+  for (const width of [320, 375, 390, 402]) for (const seed of [budgetSeed(7800), overSeed(), plainSeed(), plainSeed({ settings: { budget: 1050000 } })]) {
     await withApp({ seed, width }, async (page) => {
       await ringsStill(page);
       const room = await page.locator('.gauge').evaluateAll((list) => list.map((g) => {
@@ -392,8 +396,8 @@ test('the rings sweep round once per opening, not with reduced motion', async ()
     setup: (p) => p.addInitScript(() => {
       window.steps = [];
       document.addEventListener('DOMContentLoaded', () => {
-        const unit = document.querySelector('#ringMonth .gauge-unit');
-        new MutationObserver(() => window.steps.push(unit.textContent)).observe(unit, { childList: true, subtree: true, characterData: true });
+        const value = document.querySelector('#ringMonth .gauge-value');
+        new MutationObserver(() => window.steps.push(value.textContent)).observe(value, { childList: true, subtree: true, characterData: true });
       });
     }),
   }, async (page) => {
@@ -412,11 +416,12 @@ test('the rings sweep round once per opening, not with reduced motion', async ()
     // Logging while nothing plays shows the new share at once.
     await page.fill('#quickInput', 'lunch 14');
     await page.press('#quickInput', 'Enter');
-    assert.equal(await text(page, '#ringToday .gauge-unit'), '53% left');
+    assert.equal(await text(page, '#ringToday .gauge-value'), '53 %');
+    assert.equal(await text(page, '#ringToday .gauge-unit'), 'S$16 left');
   });
   await withApp({ seed: budgetSeed(), reduced: true }, async (page) => {
     assert.equal(await page.locator('#gauges.is-cued, #gauges.is-playing').count(), 0);
-    assert.equal(await text(page, '#ringMonth .gauge-unit'), '12% left');
+    assert.equal(await text(page, '#ringMonth .gauge-value'), '12 %');
   });
 });
 });

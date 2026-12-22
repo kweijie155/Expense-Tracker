@@ -26,17 +26,25 @@ const pctText = (share) => (share > 0.99 && share < 1 ? '99%' : shareText(share)
 // draws: how a ring looks part of the way through its entrance (1 = at rest).
 const draws = new Map();
 function setRingText(btn, opt, arcs) {
+  // The share leads, with the amount under it. Nothing to be a share of: the amount leads.
   const value = btn.querySelector('.gauge-value');
-  const amount = h('span', null);
-  value.replaceChildren(symSpan(), amount);
-  value.classList.toggle('is-long', compactWhole(opt.cents).length > 4);
   const unit = btn.querySelector('.gauge-unit');
-  const pct = opt.pct == null ? null : h('b', null);
-  unit.replaceChildren(...(pct ? [pct, ' '] : []), opt.unit);
+  const lead = h('span', null);
+  const amount = opt.pct == null ? lead : h('b', null);
+  if (opt.pct == null) {
+    value.replaceChildren(symSpan(), lead);
+    unit.replaceChildren(opt.unit);
+  } else {
+    value.replaceChildren(lead, h('span', { class: 'gauge-pct' }, '%'));
+    const sum = h('span', { class: 'gauge-sum' }, h('span', { class: 'gauge-cur' }, sym()), amount);
+    unit.replaceChildren(...(opt.unit === 'of' ? ['of ', sum] : [sum, ` ${opt.unit}`]));
+  }
+  value.classList.toggle('is-long', opt.pct == null && compactWhole(opt.cents).length > 4);
+  unit.classList.toggle('has-sum', opt.pct != null);
   draws.set(btn, (part) => {
     arcs(part);
     amount.textContent = compactWhole(opt.cents * part);
-    if (pct) pct.textContent = pctText(opt.pct * part);
+    if (opt.pct != null) lead.textContent = pctText(opt.pct * part).slice(0, -1);
   });
   draws.get(btn)(1);
   unit.classList.toggle('is-over', Boolean(opt.over));
@@ -53,9 +61,8 @@ const ringsIn = entrance(els.gauges, {
   paint: (t) => [...draws.values()].forEach((draw, i) => draw(eased(t, i * 110, 1000))),
 });
 
-// What is left (or over) against its whole. More than twice the allowance gets no percentage: "161% over" of S$30 says
-// less than the amount does.
-const ratio = (left, all) => (all > 0 && left > -all ? Math.abs(left) / all : null);
+// What is left (or over) against its whole. Four figures of per cent don't fit, and say nothing the amount doesn't.
+const ratio = (left, all) => (all > 0 && left > -9.99 * all ? Math.abs(left) / all : null);
 const share = (left, all) => (ratio(left, all) == null ? '' : `, ${pctText(ratio(left, all))}`);
 
 // This month's bills: gone out by today, and still to come (due, or logged with a later date).
@@ -107,8 +114,9 @@ export function renderRings() {
   const both = ds.flexToDate > 0 && paid > 0;
   setRingText(els.ringBills, {
     cents: spent,
-    pct: paid ? paid / spent : null,
-    unit: paid ? 'bills' : 'spent',
+    // Beside two rings that lead with an amount (no budget), so does this one.
+    pct: ds.budget && paid ? paid / spent : null,
+    unit: ds.budget && paid ? 'of' : 'spent',
     status: paid ? { level: 'bills', word: `${compactWhole(paid)} bills` } : { level: 'none', word: due ? 'None paid yet' : 'No bills' },
     aria: `With bills: ${whole(spent)} this month. ${whole(ds.flexToDate)} everyday, ${whole(paid)} in bills${paid ? ` (${pctText(paid / spent)})` : ''}.${due ? ` ${whole(due)} in bills still to come.` : ''}`,
   }, (part) => {
