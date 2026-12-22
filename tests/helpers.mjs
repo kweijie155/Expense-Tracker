@@ -1,0 +1,94 @@
+// Shared test helpers: load the app's pure logic, serve the app, and open it in a phone-sized browser.
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+
+export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const require = createRequire(import.meta.url);
+
+// Everything between the LOGIC START and LOGIC END markers in index.html is pure (no DOM), so it runs in Node.
+export function loadLogic() {
+  const src = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const a = src.indexOf('/* LOGIC START');
+  const b = src.indexOf('/* LOGIC END */');
+  if (a < 0 || b < 0) throw new Error('LOGIC markers not found in index.html');
+  const code = src.slice(a, b);
+  const names = [...new Set([...code.matchAll(/^ {2}(?:function|const|let) ([A-Za-z_$][\w$]*)/gm)].map((m) => m[1]))];
+  return new Function(`${code}\nreturn { ${names.join(', ')} };`)();
+}
+
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.txt': 'text/plain' };
+
+export function serve() {
+  const server = http.createServer((req, res) => {
+    const url = new URL(req.url, 'http://x');
+    const rel = decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname);
+    const file = path.join(ROOT, rel);
+    if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
+      res.writeHead(404);
+      return res.end();
+    }
+    res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream' });
+    fs.createReadStream(file).pipe(res);
+  });
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({ server, url: `http://127.0.0.1:${server.address().port}/` })));
+}
+
+// 10am on Monday 21 December 2026 in Singapore: the demo data is built from "today".
+export const NOW = new Date('2026-12-21T10:00:00+08:00');
+
+export async function launch() {
+  const { chromium } = require('playwright');
+  return chromium.launch();
+}
+
+// A fresh phone-sized page. seed: localStorage values written before the app starts.
+export async function openApp(browser, base, { width = 390, height = 844, seed = null, reduced = false, blockStorage = false } = {}) {
+  const ctx = await browser.newContext({
+    viewport: { width, height },
+    isMobile: true,
+    hasTouch: true,
+    timezoneId: 'Asia/Singapore',
+    serviceWorkers: 'block',
+    reducedMotion: reduced ? 'reduce' : 'no-preference',
+  });
+  const page = await ctx.newPage();
+  page.errors = [];
+  page.on('pageerror', (e) => page.errors.push(e.message));
+  await page.clock.setFixedTime(NOW);
+  await page.addInitScript(({ seed, blockStorage }) => {
+    if (blockStorage) {
+      Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('blocked', 'SecurityError'); } });
+      return;
+    }
+    if (seed && !sessionStorage.getItem('seeded')) {
+      for (const [k, v] of Object.entries(seed)) localStorage.setItem(k, v);
+      sessionStorage.setItem('seeded', '1');
+    }
+  }, { seed, blockStorage });
+  await page.goto(base, { waitUntil: 'load' });
+  await page.evaluate(() => document.fonts.ready);
+  return { ctx, page };
+}
+
+export const inView = (page, sel) =>
+  page.locator(sel).first().evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return r.height > 0 && r.bottom > 0 && r.top < innerHeight;
+  });
+
+export const iso = (y, m, d) => `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+
+// Over budget: S$78 a day for 21 days against a S$1,200 budget.
+export function overSeed() {
+  const entries = [];
+  for (let d = 1; d <= 21; d++) entries.push({ id: `o${d}`, created: d, date: iso(2026, 12, d), note: d % 2 ? 'Dinner out' : 'Grab ride', cat: d % 2 ? 'food' : 'transport', cents: 7800 });
+  return {
+    'pocket-ledger:expenses': JSON.stringify(entries),
+    'pocket-ledger:bills': '[]',
+    'pocket-ledger:settings': JSON.stringify({ budget: 120000, income: 420000, limits: {} }),
+  };
+}
+export const emptySeed = () => ({ 'pocket-ledger:expenses': '[]', 'pocket-ledger:bills': '[]', 'pocket-ledger:settings': JSON.stringify({ limits: {} }) });
