@@ -1,0 +1,15 @@
+/* Reduced motion. */
+/* Reduced motion: nothing slides, scales or shakes, and the rings and bars jump to their values. Short
+   fades (120ms) stay, so a sheet or a confirmation still reads as appearing rather than flashing in. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-property: opacity, color, background-color, border-color, fill, stroke !important;
+    transition-duration: 0.12s !important;
+    scroll-behavior: auto !important;
+  }
+  .sheet-panel, .sheet-scrim, .quick-done, .gauge-detail, .toast { animation: fade-in 0.12s ease-out !important; }
+  .sheet.is-closing .sheet-panel, .sheet.is-closing .sheet-scrim { animation: fade-out 0.12s ease-in forwards !important; }
+  .repeat:active, .tab:active svg, .tab-log:active span, .quick-add:active, .btn:active, .lock-key:active, .lock-key.is-press { transform: none !important; }
+}

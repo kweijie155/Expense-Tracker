@@ -1,0 +1,120 @@
+// Pocket Ledger: starts the app. Everything else is imported from here.
+import { plural } from './domain/text.js';
+import { applySortOther, KEYS, loadState, onSaved, persistEntries, restoreCats } from './storage/ledger.js';
+import { loadPrefs, prefs } from './storage/prefs.js';
+import { state } from './state.js';
+import { startLock } from './security/app-lock.js';
+import { els, mqNarrow } from './ui/dom.js';
+import { drawFooter } from './ui/footer.js';
+import { syncSymbols } from './ui/forms.js';
+import { render, renderFooter, setPainters } from './ui/redraw.js';
+import { checkToday, drawReview, drawScreen } from './ui/screen.js';
+import { disarmClear } from './ui/settings-form.js';
+import { closeSheet, onSheetClose } from './ui/sheet.js';
+import { renderSheet, sheet, SHEET_KEY, sheetLoad, sheetPush, sheetSoon, startSync } from './ui/sync-panel.js';
+import { toast } from './ui/toast.js';
+import { chartHide, renderChart } from './charts/month-chart.js';
+import { renderSofar, sofar, sofarCue, sofarTry } from './charts/so-far.js';
+import './offline.js';
+
+setPainters({ screen: drawScreen, review: drawReview, footer: drawFooter });
+onSaved(sheetSoon);
+onSheetClose(disarmClear);
+
+document.addEventListener('pointerdown', (ev) => {
+  if (chartHide && !els.chart.contains(ev.target)) chartHide();
+  if (sofar.hide && !els.sofarChart.contains(ev.target)) sofar.hide();
+}, { passive: true });
+
+// Once the page scrolls, the strip behind the status bar fades in so the clock stays readable.
+let scrolledShown = false;
+window.addEventListener('scroll', () => {
+  const on = window.scrollY > 8;
+  if (on === scrolledShown) return;
+  scrolledShown = on;
+  document.body.classList.toggle('is-scrolled', on);
+}, { passive: true });
+mqNarrow.addEventListener('change', render);
+
+// Another tab changed the saved data: reload it.
+window.addEventListener('storage', (ev) => {
+  if (ev.key === SHEET_KEY) {
+    sheetLoad();
+    renderSheet();
+    renderFooter();
+    return;
+  }
+  if (ev.key !== null && !Object.values(KEYS).includes(ev.key)) return;
+  loadState();
+  if (state.editingId && !state.expenses.some((e) => e.id === state.editingId)) closeSheet();
+  syncSymbols();
+  render();
+});
+
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) checkToday();
+  // Back after a while counts as opening the app again, so the Today chart draws once more.
+  if (document.hidden) sofar.hiddenAt = Date.now();
+  else if (sofar.hiddenAt && Date.now() - sofar.hiddenAt > 5 * 60000) sofarCue();
+  else sofarTry();
+});
+window.addEventListener('pageshow', checkToday);
+window.addEventListener('focus', checkToday);
+setInterval(() => {
+  if (!document.hidden) checkToday();
+}, 60000);
+
+// The installed app announces a new version once it has taken over (see the phone build's start-up script).
+// Nothing reloads by itself, so a half-filled sheet is never lost.
+window.addEventListener('pocket-ledger:update', () => {
+  toast('Update ready.', { label: 'Reload', run: () => location.reload() }, 20000);
+});
+
+startSync();
+
+let resizeFrame = 0;
+let lastWidth = window.innerWidth;
+window.addEventListener('resize', () => {
+  if (window.innerWidth === lastWidth) return;
+  lastWidth = window.innerWidth;
+  cancelAnimationFrame(resizeFrame);
+  resizeFrame = requestAnimationFrame(() => {
+    renderChart();
+    renderSofar();
+  });
+});
+
+startLock();
+
+loadState();
+loadPrefs();
+state.catScope = prefs.catScope;
+sheetLoad();
+syncSymbols();
+// Entries left in Other by an import or an older version get sorted once their description is known.
+const sortedAtLoad = state.examples ? [] : applySortOther();
+if (sortedAtLoad.length) persistEntries();
+render();
+if (sortedAtLoad.length) {
+  toast(`Sorted ${plural(sortedAtLoad.length, 'entry', 'entries')} out of Other.`, {
+    label: 'Undo',
+    run: () => {
+      restoreCats(sortedAtLoad, true);
+      persistEntries();
+      render();
+      toast('Kept in Other.');
+    },
+  });
+}
+renderSheet();
+// Changes made just before the app last closed go out now.
+if (sheet.config && sheet.config.pending && !state.examples) setTimeout(() => sheetPush(), 1500);
+requestAnimationFrame(() => document.body.classList.add('ready'));
+if (window.IntersectionObserver) {
+  new IntersectionObserver((seen) => {
+    sofar.seen = seen[seen.length - 1].isIntersecting;
+    sofarTry();
+  }, { threshold: 0.5, rootMargin: '0px 0px -60px 0px' }).observe(els.sofarCard);
+  sofarCue();
+}
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => renderChart());

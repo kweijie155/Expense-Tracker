@@ -1,0 +1,10 @@
+{
+  "name": "pocket-ledger",
+  "private": true,
+  "description": "Offline expense tracker. Runs as plain files: nothing here is needed to use or host the app, only to test it.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "test:logic": "node --test tests/logic.test.mjs"
+  }
+}

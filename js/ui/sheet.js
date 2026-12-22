@@ -1,0 +1,164 @@
+// The sheet that holds every form: opening, closing, dragging, Back, and the keyboard.
+import { state } from '../state.js';
+import { els, mqReduce, mqSheetCard } from './dom.js';
+import { render } from './redraw.js';
+
+// An open sheet adds one step to the browser history, so Back (or an edge swipe) closes the sheet
+// instead of leaving the app. Closing it any other way takes that step back out again.
+let sheetReturn = null;
+let sheetCloseTimer = 0;
+let sheetPushed = false;
+export const sheetIsOpen = () => !els.sheet.hidden && !els.sheet.classList.contains('is-closing');
+const onSheetEntry = () => Boolean(history.state && history.state.plSheet);
+export function openSheet(form, title, focusEl) {
+  if (!sheetIsOpen()) {
+    clearTimeout(sheetCloseTimer);
+    const reopening = !els.sheet.hidden;
+    els.sheet.classList.remove('is-closing');
+    resetPanel();
+    if (reopening) void els.sheetPanel.offsetWidth; // play the rise again
+    sheetReturn = document.activeElement;
+    if (!sheetPushed) {
+      try {
+        history.pushState({ plSheet: true }, '');
+        sheetPushed = true;
+      } catch (err) {}
+    }
+  }
+  for (const f of [els.entryForm, els.billForm, els.settingsForm, els.pasteForm, els.syncForm]) f.hidden = f !== form;
+  els.sheetTitle.textContent = title;
+  els.sheet.hidden = false;
+  els.sheetPanel.scrollTop = 0;
+  document.body.classList.add('sheet-open');
+  fitKeyboard();
+  requestAnimationFrame(() => (focusEl || els.sheetTitle).focus({ preventScroll: true }));
+}
+// Run when a sheet closes, for forms that need to tidy up.
+const closeHooks = [];
+export const onSheetClose = (fn) => closeHooks.push(fn);
+export function closeSheet(opts = {}) {
+  if (!sheetIsOpen()) return;
+  document.body.classList.remove('sheet-open');
+  state.editingId = null;
+  state.editingBillId = null;
+  for (const fn of closeHooks) fn();
+  if (!opts.fromHistory && sheetPushed && onSheetEntry()) history.back();
+  sheetPushed = false;
+  // Out faster than in: the sheet drops away in 200ms (a fade where motion is reduced).
+  els.sheetPanel.style.animation = '';
+  els.sheet.classList.add('is-closing');
+  clearTimeout(sheetCloseTimer);
+  sheetCloseTimer = setTimeout(() => {
+    els.sheet.hidden = true;
+    els.sheet.classList.remove('is-closing');
+    resetPanel();
+  }, mqReduce.matches ? 120 : 200);
+  if (sheetReturn && document.contains(sheetReturn)) sheetReturn.focus({ preventScroll: true });
+  sheetReturn = null;
+}
+function resetPanel() {
+  const p = els.sheetPanel;
+  p.style.animation = '';
+  p.style.transform = '';
+  p.style.removeProperty('--drag');
+  p.classList.remove('is-settling');
+}
+// Once the rise has played, drags move the panel directly.
+els.sheetPanel.addEventListener('animationend', (ev) => {
+  if (ev.target === els.sheetPanel && !els.sheet.classList.contains('is-closing')) els.sheetPanel.style.animation = 'none';
+});
+window.addEventListener('popstate', () => {
+  if (sheetIsOpen() && !onSheetEntry()) {
+    sheetPushed = false;
+    closeSheet({ fromHistory: true });
+    render();
+  }
+});
+// The page never moves when a sheet's history step is added or taken away: the app keeps each
+// tab's scroll position itself, so the browser must not restore an old one on Back.
+if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+// A reload while a sheet was open leaves its history step behind; it means nothing now.
+if (onSheetEntry()) {
+  try { history.replaceState(null, ''); } catch (err) {}
+}
+
+// Drag the handle (or anywhere on the title row) down to close, as on iOS. A short drag springs back.
+let drag = null;
+els.sheetTop.addEventListener('pointerdown', (ev) => {
+  if (mqSheetCard.matches || ev.button > 0 || ev.target.closest('button, a, input, select, textarea')) return;
+  const t = performance.now();
+  drag = { id: ev.pointerId, y0: ev.clientY, dy: 0, lastY: ev.clientY, lastT: t, v: 0 };
+  try { els.sheetTop.setPointerCapture(ev.pointerId); } catch (err) {}
+  els.sheetPanel.style.animation = 'none';
+  els.sheetPanel.classList.remove('is-settling');
+});
+els.sheetTop.addEventListener('pointermove', (ev) => {
+  if (!drag || ev.pointerId !== drag.id) return;
+  const raw = ev.clientY - drag.y0;
+  drag.dy = raw >= 0 ? raw : -Math.min(24, Math.sqrt(-raw) * 2); // pulling up only gives a little
+  const t = performance.now();
+  if (t > drag.lastT) drag.v = (ev.clientY - drag.lastY) / (t - drag.lastT);
+  drag.lastY = ev.clientY;
+  drag.lastT = t;
+  els.sheetPanel.style.transform = `translateY(${drag.dy}px)`;
+});
+const endDrag = (ev) => {
+  if (!drag || ev.pointerId !== drag.id) return;
+  const { dy, v } = drag;
+  drag = null;
+  // Far enough (110px), or a real flick downward: close from where the finger let go.
+  if (dy > 110 || (dy > 60 && v > 0.5)) {
+    els.sheetPanel.style.setProperty('--drag', `${dy}px`);
+    els.sheetPanel.style.transform = '';
+    closeSheet();
+    render();
+  } else {
+    els.sheetPanel.classList.add('is-settling');
+    els.sheetPanel.style.transform = '';
+  }
+};
+els.sheetTop.addEventListener('pointerup', endDrag);
+els.sheetTop.addEventListener('pointercancel', endDrag);
+
+// iOS lays the keyboard over the page, so a phone sheet is fitted to the part of the screen still
+// showing (visualViewport), with its pinned buttons just above the keys.
+const vv = window.visualViewport;
+function fitKeyboard() {
+  if (!vv || els.sheet.hidden) return;
+  const zoomed = Math.abs(vv.scale - 1) > 0.01;
+  const top = zoomed ? 0 : Math.max(0, vv.offsetTop);
+  const bottom = zoomed ? 0 : Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+  els.sheet.style.setProperty('--vv-top', `${Math.round(top)}px`);
+  els.sheet.style.setProperty('--vv-bottom', `${Math.round(bottom)}px`);
+}
+if (vv) {
+  vv.addEventListener('resize', fitKeyboard);
+  vv.addEventListener('scroll', fitKeyboard);
+}
+
+els.sheet.addEventListener('click', (ev) => {
+  if (ev.target.closest('[data-close]')) {
+    closeSheet();
+    render();
+  }
+});
+els.sheet.addEventListener('keydown', (ev) => {
+  if (ev.key === 'Escape') {
+    ev.preventDefault();
+    closeSheet();
+    render();
+    return;
+  }
+  if (ev.key !== 'Tab') return;
+  const items = [...els.sheet.querySelectorAll('button, input, select, textarea, [tabindex]:not([tabindex="-1"])')].filter((el) => !el.disabled && el.getClientRects().length);
+  if (!items.length) return;
+  const first = items[0];
+  const lastItem = items[items.length - 1];
+  if (ev.shiftKey && document.activeElement === first) {
+    ev.preventDefault();
+    lastItem.focus();
+  } else if (!ev.shiftKey && document.activeElement === lastItem) {
+    ev.preventDefault();
+    first.focus();
+  }
+});

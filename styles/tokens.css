@@ -1,0 +1,48 @@
+/* Design tokens: colour, type and the sizes more than one component shares. */
+:root {
+  color-scheme: dark;
+  /* Palette: Oura-style night mode. Near-black canvas, soft white ink, one champagne accent,
+     and desaturated status hues that carry meaning: good, steady, watch, alert. */
+  --bg: #060708;
+  --card: #0e1012;
+  --card-2: #15181b;
+  --line: #1c2023;
+  --rule: #2a3034;
+  --track: #20262a;
+  --ink: #f3f1ec;
+  --ink-2: #babebe;
+  --muted: #878d8f;
+  --faint: #62696c;
+  --gold: #d8c487;
+  --gold-hover: #e7d7a4;
+  --gold-soft: rgba(216, 196, 135, 0.12);
+  --gold-line: rgba(216, 196, 135, 0.42);
+  --on-gold: #15130c;
+  --good: #8fd18a;
+  --steady: #86b9d9;
+  --watch: #e2ae72;
+  --alert: #e68c91;
+  --glow-good: rgba(143, 209, 138, 0.14);
+  --glow-steady: rgba(134, 185, 217, 0.13);
+  --glow-watch: rgba(226, 174, 114, 0.14);
+  --glow-alert: rgba(230, 140, 145, 0.14);
+  --scrim: rgba(0, 0, 0, 0.64);
+  /* Field outlines: 3:1 against the card, so a text box is visible without relying on its fill. */
+  --field-line: #5a6165;
+  /* Phone tab bar height, before the home-indicator inset. */
+  --tab-h: 58px;
+  --shadow: rgba(0, 0, 0, 0.55);
+  /* Type: Manrope throughout. Light weights for headline figures, tabular figures for columns. */
+  --font-ui: "Manrope", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  /* Everyday, bills and shared costs, where a chart splits them. */
+  --everyday-c: #8a8f90;
+  --bills-c: #c98500;
+  --joint-c: #4a63b8;
+  /* Day by day: one blue ramp, dark for a little and light for a lot. Each step clears 3:1 against the
+     card, and the day number on it clears 4.5:1. */
+  --heat-1: #1b64be;
+  --heat-2: #338ced;
+  --heat-3: #84b9f3;
+  --heat-4: #b6d5f8;
+  --on-heat: #060708;
+}

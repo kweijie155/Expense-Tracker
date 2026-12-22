@@ -1,28 +1,33 @@
-// Pure logic from index.html (between LOGIC START and LOGIC END). Run: node --test tests/*.test.mjs
+// The rules of the app, without the page. Run: npm run test:logic
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { loadLogic } from './helpers.mjs';
+import { repeatingBills } from '../js/domain/bills.js';
+import { learnCategories } from '../js/domain/categorize.js';
+import { heatLevels } from '../js/domain/chart-math.js';
+import { makeExamples } from '../js/domain/examples.js';
+import { bigOneOffs, dashboard, dayTotals, monthRecap, monthReview, monthTrend, paceStatus, todayStatus } from '../js/domain/insights.js';
+import { compactWhole, formatMoney, formatPct, formatWhole, parseAmount } from '../js/domain/money.js';
+import { parseQuick, quickPickApplies } from '../js/domain/quick-entry.js';
 
-const L = loadLogic();
-const engine = L.learnCategories([]);
+const engine = learnCategories([]);
 const TODAY = new Date(2026, 11, 21);
 
 test('amounts parse to hundredths', () => {
-  assert.equal(L.parseAmount('12.5'), 1250);
-  assert.equal(L.parseAmount('1,234.56'), 123456);
-  assert.equal(L.parseAmount('S$7'), 700);
-  assert.equal(L.parseAmount('12,5'), 1250);
-  assert.equal(L.parseAmount('125.000', 0), 12500000);
-  assert.equal(L.parseAmount('abc'), null);
-  assert.equal(L.parseAmount('0'), null);
+  assert.equal(parseAmount('12.5'), 1250);
+  assert.equal(parseAmount('1,234.56'), 123456);
+  assert.equal(parseAmount('S$7'), 700);
+  assert.equal(parseAmount('12,5'), 1250);
+  assert.equal(parseAmount('125.000', 0), 12500000);
+  assert.equal(parseAmount('abc'), null);
+  assert.equal(parseAmount('0'), null);
 });
 
 test('money formats', () => {
-  assert.equal(L.formatMoney(123456, 'SGD'), 'S$1,234.56');
-  assert.equal(L.formatMoney(250000, 'IDR'), 'Rp2,500');
-  assert.equal(L.formatWhole(-7800, 'SGD'), 'S$78');
-  assert.equal(L.compactWhole(20200000), '202k');
-  assert.equal(L.formatPct(0.029), '2.9%');
+  assert.equal(formatMoney(123456, 'SGD'), 'S$1,234.56');
+  assert.equal(formatMoney(250000, 'IDR'), 'Rp2,500');
+  assert.equal(formatWhole(-7800, 'SGD'), 'S$78');
+  assert.equal(compactWhole(20200000), '202k');
+  assert.equal(formatPct(0.029), '2.9%');
 });
 
 test('quick add reads amount, words, category and date', () => {
@@ -35,53 +40,53 @@ test('quick add reads amount, words, category and date', () => {
     ['zzqx 12', 1200, 'Zzqx', 'other', null],
   ];
   for (const [text, cents, note, cat, when] of cases) {
-    const p = L.parseQuick(text, engine, 2);
+    const p = parseQuick(text, engine, 2);
     assert.deepEqual([p.cents, p.note, p.cat, p.when], [cents, note, cat, when], text);
   }
 });
 
 test('a picked quick-add category or date stays with the entry it was picked for', () => {
   // Typing more of the same description keeps the pick.
-  assert.equal(L.quickPickApplies('Chicken', 'Chicken rice'), true);
-  assert.equal(L.quickPickApplies('Chicken rice', 'Chicken rice'), true);
+  assert.equal(quickPickApplies('Chicken', 'Chicken rice'), true);
+  assert.equal(quickPickApplies('Chicken rice', 'Chicken rice'), true);
   // Trimming it back keeps it too.
-  assert.equal(L.quickPickApplies('Chicken rice', 'Chicken'), true);
+  assert.equal(quickPickApplies('Chicken rice', 'Chicken'), true);
   // Case and punctuation don't matter.
-  assert.equal(L.quickPickApplies('kopi-o', 'Kopi O'), true);
+  assert.equal(quickPickApplies('kopi-o', 'Kopi O'), true);
   // A different description is a different entry: the pick is dropped.
-  assert.equal(L.quickPickApplies('Kopi', 'Chicken rice'), false);
-  assert.equal(L.quickPickApplies('Zzqx', 'Lunch'), false);
+  assert.equal(quickPickApplies('Kopi', 'Chicken rice'), false);
+  assert.equal(quickPickApplies('Zzqx', 'Lunch'), false);
   // Picked before any words were typed (only an amount): it belongs to this entry until the field is cleared.
-  assert.equal(L.quickPickApplies('', 'Lunch'), true);
+  assert.equal(quickPickApplies('', 'Lunch'), true);
 });
 
 test('demo data: two months of entries and six bills', () => {
-  const ex = L.makeExamples(TODAY);
+  const ex = makeExamples(TODAY);
   assert.equal(ex.bills.length, 6);
   assert.ok(ex.entries.length > 100);
-  const ds = L.dashboard({ entries: ex.entries, bills: ex.bills, budget: 120000, income: 420000, today: TODAY });
+  const ds = dashboard({ entries: ex.entries, bills: ex.bills, budget: 120000, income: 420000, today: TODAY });
   assert.equal(Math.round(ds.allowance), 3742);
   assert.equal(ds.leftMonth, 40125);
-  assert.deepEqual(L.paceStatus(ds), { level: 'good', word: 'On track' });
-  assert.deepEqual(L.todayStatus(ds), { level: 'good', word: 'On track' });
+  assert.deepEqual(paceStatus(ds), { level: 'good', word: 'On track' });
+  assert.deepEqual(todayStatus(ds), { level: 'good', word: 'On track' });
 });
 
 test('over budget reads as Pay attention', () => {
   const entries = [];
   for (let d = 1; d <= 21; d++) entries.push({ id: `o${d}`, created: d, date: `2026-12-${String(d).padStart(2, '0')}`, note: 'Dinner', cat: 'food', cents: 7800 });
-  const ds = L.dashboard({ entries, bills: [], budget: 120000, income: 420000, today: TODAY });
+  const ds = dashboard({ entries, bills: [], budget: 120000, income: 420000, today: TODAY });
   assert.ok(ds.leftMonth < 0);
   assert.ok(ds.leftToday < 0);
-  assert.equal(L.paceStatus(ds).level, 'alert');
-  assert.equal(L.todayStatus(ds).level, 'alert');
+  assert.equal(paceStatus(ds).level, 'alert');
+  assert.equal(todayStatus(ds).level, 'alert');
 });
 
 test('month review and six-month trend', () => {
-  const ex = L.makeExamples(TODAY);
-  const rv = L.monthReview(ex.entries, { y: 2026, m: 12 }, TODAY);
+  const ex = makeExamples(TODAY);
+  const rv = monthReview(ex.entries, { y: 2026, m: 12 }, TODAY);
   assert.equal(rv.isCurrent, true);
   assert.equal(rv.dim, 31);
-  const tr = L.monthTrend(ex.entries, { y: 2026, m: 12 }, 6, null);
+  const tr = monthTrend(ex.entries, { y: 2026, m: 12 }, 6, null);
   assert.equal(tr.months.length, 6);
   assert.equal(tr.months[5].key, '2026-12');
 });
@@ -92,19 +97,19 @@ const E = (id, date, note, cat, cents, extra = {}) => ({ id, created: 0, date, n
 test('heatmap levels: steps of the daily budget, or of the days themselves without one', () => {
   // S$310 over 31 days is S$10 a day: half, one and two days' worth mark the steps.
   const daily = [0, 400, 500, 900, 1000, 1500, 2000, 2500];
-  const withBudget = L.heatLevels(daily, 31000, 31);
+  const withBudget = heatLevels(daily, 31000, 31);
   assert.deepEqual(withBudget.cuts, [500, 1000, 2000]);
   assert.deepEqual(withBudget.levels, [0, 1, 1, 2, 2, 3, 3, 4]);
   // Without one, one huge day (the rent) must not flatten all the others into the first step.
-  const rent = L.heatLevels([160000, 0, 180, 5200, 860, 3990, 8815, 180], null, 31);
+  const rent = heatLevels([160000, 0, 180, 5200, 860, 3990, 8815, 180], null, 31);
   assert.equal(rent.levels[0], 4);
   assert.ok(new Set(rent.levels).size >= 4, `all four steps in use: ${rent.levels}`);
   assert.ok(rent.cuts[0] < rent.cuts[1] && rent.cuts[1] < rent.cuts[2], 'steps always climb');
   assert.ok(rent.levels[2] < rent.levels[5] && rent.levels[5] < rent.levels[6], 'more spending is never a lower step');
   // Too few different days for that: quarters of the busiest one.
-  assert.deepEqual(L.heatLevels([0, 100, 1000, 0], null, 30), { cuts: [250, 500, 750], levels: [0, 1, 4, 0] });
-  assert.deepEqual(L.heatLevels([0, 160000], null, 30).levels, [0, 4]);
-  assert.deepEqual(L.heatLevels([0, 0], null, 30).levels, [0, 0]);
+  assert.deepEqual(heatLevels([0, 100, 1000, 0], null, 30), { cuts: [250, 500, 750], levels: [0, 1, 4, 0] });
+  assert.deepEqual(heatLevels([0, 160000], null, 30).levels, [0, 4]);
+  assert.deepEqual(heatLevels([0, 0], null, 30).levels, [0, 0]);
 });
 
 test('day totals follow the category switch, or one category', () => {
@@ -112,9 +117,9 @@ test('day totals follow the category switch, or one category', () => {
     E('a', '2026-12-01', 'Rent', 'bills', 160000), E('b', '2026-12-01', 'Kopi', 'food', 180), E('c', '2026-12-02', 'Grab', 'transport', 1420),
     E('d', '2026-12-03', 'To joint', 'joint', 50000), E('e', '2026-12-03', 'Lunch', 'food', 650), E('f', '2026-11-03', 'Lunch', 'food', 999),
   ];
-  const rv = L.monthReview(list, { y: 2026, m: 12 }, new Date(2026, 11, 22));
-  const first3 = (scope, cat) => L.dayTotals(rv, scope, cat).slice(0, 3);
-  assert.equal(L.dayTotals(rv, 'everyday').length, 31);
+  const rv = monthReview(list, { y: 2026, m: 12 }, new Date(2026, 11, 22));
+  const first3 = (scope, cat) => dayTotals(rv, scope, cat).slice(0, 3);
+  assert.equal(dayTotals(rv, 'everyday').length, 31);
   assert.deepEqual(first3('everyday'), [180, 1420, 650]);
   assert.deepEqual(first3('all'), [160180, 1420, 650]);
   assert.deepEqual(first3('everything'), [160180, 1420, 50650]);
@@ -127,7 +132,7 @@ test('dashboard: running totals for this month and the same days last month', ()
     E('a', '2026-12-01', 'Kopi', 'food', 200), E('b', '2026-12-03', 'Lunch', 'food', 800), E('c', '2026-12-04', 'Later', 'food', 5000), E('r', '2026-12-01', 'Rent', 'bills', 160000),
     E('d', '2026-11-02', 'Lunch', 'food', 500), E('e', '2026-11-03', 'Shirt', 'shopping', 4000), E('f', '2026-11-04', 'Past the cut-off', 'food', 9000),
   ];
-  const at = (d, m = 12) => L.dashboard({ entries: list, bills: [], budget: null, income: null, today: new Date(2026, m - 1, d) });
+  const at = (d, m = 12) => dashboard({ entries: list, bills: [], budget: null, income: null, today: new Date(2026, m - 1, d) });
   const ds = at(3);
   assert.deepEqual(ds.path, [200, 200, 1000]);
   assert.deepEqual(ds.prevPath, [0, 500, 4500]);
@@ -152,21 +157,21 @@ test('big one-offs: large, everyday, and not logged in any other month', () => {
     E('rent', '2026-12-01', 'New rent', 'bills', 160000),
     E('gym1', '2026-12-02', 'Gym class', 'health', 9000), E('gym2', '2026-12-09', 'Gym class', 'health', 9000), E('gym3', '2026-12-16', 'Gym class', 'health', 9000),
   );
-  const r = L.bigOneOffs(list, { y: 2026, m: 12 });
+  const r = bigOneOffs(list, { y: 2026, m: 12 });
   assert.deepEqual(r.items.map((e) => e.id), ['flight', 'hotel1', 'hotel2', 'jacket'], 'biggest first; no regulars, bills, habits or small things');
   assert.equal(r.total, 142900);
   assert.ok(r.share > 0.7 && r.share < 0.85, `share of everyday spending: ${r.share}`);
   // Looking back, something that carried on in the next month was not a one-off after all.
   const later = [...list, E('jacket2', '2027-01-04', 'winter jacket', 'shopping', 900)];
-  assert.ok(!L.bigOneOffs(later, { y: 2026, m: 12 }).items.some((e) => e.id === 'jacket'));
-  assert.deepEqual(L.bigOneOffs([], { y: 2026, m: 12 }), { items: [], more: 0, total: 0, share: 0 });
+  assert.ok(!bigOneOffs(later, { y: 2026, m: 12 }).items.some((e) => e.id === 'jacket'));
+  assert.deepEqual(bigOneOffs([], { y: 2026, m: 12 }), { items: [], more: 0, total: 0, share: 0 });
   // A long list keeps the five biggest and says how many are left out.
-  const many = L.bigOneOffs([...list, E('m1', '2026-12-03', 'Lamp', 'shopping', 12000), E('m2', '2026-12-04', 'Kettle', 'shopping', 11000)], { y: 2026, m: 12 });
+  const many = bigOneOffs([...list, E('m1', '2026-12-03', 'Lamp', 'shopping', 12000), E('m2', '2026-12-04', 'Kettle', 'shopping', 11000)], { y: 2026, m: 12 });
   assert.equal(many.items.length, 5);
   assert.equal(many.more, 1);
   // On the 1st, one ordinary buy is not "big" just because it is all there is so far.
   const first = [...list.filter((e) => e.date < '2026-12-01'), E('x', '2026-11-15', 'Sofa', 'shopping', 90000), E('t', '2026-12-01', 'Taxi to airport', 'transport', 3200)];
-  assert.deepEqual(L.bigOneOffs(first, { y: 2026, m: 12 }).items, []);
+  assert.deepEqual(bigOneOffs(first, { y: 2026, m: 12 }).items, []);
 });
 
 test('month recap: totals against budget and last month, top categories, bills and days', () => {
@@ -181,7 +186,7 @@ test('month recap: totals against budget and last month, top categories, bills a
     E('h', '2026-10-06', 'Taxi', 'transport', 2000),
     E('i', '2026-12-01', 'Lunch', 'food', 999),
   ];
-  const r = L.monthRecap(entries, { y: 2026, m: 11 }, { budget: 10000, income: 300000, today: TODAY });
+  const r = monthRecap(entries, { y: 2026, m: 11 }, { budget: 10000, income: 300000, today: TODAY });
   assert.equal(r.flex, 6500);
   assert.equal(r.budgetLeft, 3500);
   assert.equal(r.prevFlex, 6000);
@@ -194,7 +199,7 @@ test('month recap: totals against budget and last month, top categories, bills a
   assert.deepEqual([r.busiest.date, r.busiest.cents], ['2026-11-14', 3500]);
   assert.equal(r.noSpendDays, 27);
   assert.equal(r.count, 6);
-  assert.equal(L.monthRecap(entries, { y: 2026, m: 9 }, { budget: 10000, today: TODAY }), null, 'nothing logged: no recap');
+  assert.equal(monthRecap(entries, { y: 2026, m: 9 }, { budget: 10000, today: TODAY }), null, 'nothing logged: no recap');
 });
 
 test('repeating expenses: one a month, same amount, about the same day, still going', () => {
@@ -211,24 +216,24 @@ test('repeating expenses: one a month, same amount, about the same day, still go
   for (let d = 1; d <= 21; d++) entries.push(E(`k${d}`, `2026-12-${String(d).padStart(2, '0')}`, 'Kopi', 'food', 180));
   for (let d = 1; d <= 30; d++) entries.push(E(`kn${d}`, `2026-11-${String(d).padStart(2, '0')}`, 'Kopi', 'food', 180));
   const bills = [{ id: 'phone', name: 'Phone plan', cents: 3000, day: 8, freq: 'monthly', month: null }];
-  const found = L.repeatingBills(entries, bills, TODAY);
+  const found = repeatingBills(entries, bills, TODAY);
   assert.deepEqual(found.map((x) => x.name), ['Electricity', 'Spotify', 'Netflix']);
   const sp = found.find((x) => x.name === 'Spotify');
   assert.deepEqual([sp.cents, sp.day, sp.months, sp.ids.length], [1098, 5, 3, 3]);
   assert.equal(found[0].cents, 12000, 'the latest amount for a bill that varies');
-  assert.deepEqual(L.repeatingBills(entries, bills, TODAY, ['netflix', 'electricity']).map((x) => x.name), ['Spotify']);
+  assert.deepEqual(repeatingBills(entries, bills, TODAY, ['netflix', 'electricity']).map((x) => x.name), ['Spotify']);
 });
 
 test('repeatingBills: a long-running one brings its whole history, not just the last six months', () => {
   const months = [[2026, 3], [2026, 4], [2026, 5], [2026, 6], [2026, 7], [2026, 8], [2026, 9], [2026, 10], [2026, 11], [2026, 12]];
   const entries = months.map(([y, m], i) => E(`s${i}`, `${y}-${String(m).padStart(2, '0')}-05`, 'Spotify', 'leisure', i < 3 ? 990 : 1098));
-  const [sg] = L.repeatingBills(entries, [], new Date(2026, 11, 21));
+  const [sg] = repeatingBills(entries, [], new Date(2026, 11, 21));
   assert.equal(sg.months, 10);
   assert.deepEqual([...sg.ids].sort(), entries.map((e) => e.id).sort());
 });
 
 test('monthRecap: days before the very first entry are not no-spend days', () => {
   const entries = [E('a', '2026-11-21', 'Lunch', 'food', 1000), E('b', '2026-11-25', 'Lunch', 'food', 1000)];
-  const r = L.monthRecap(entries, { y: 2026, m: 11 }, { today: new Date(2026, 11, 21) });
+  const r = monthRecap(entries, { y: 2026, m: 11 }, { today: new Date(2026, 11, 21) });
   assert.deepEqual([r.noSpendDays, r.trackedDays], [8, 10]);
 });

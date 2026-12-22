@@ -1,4 +1,4 @@
-// Shared test helpers: load the app's pure logic, serve the app, and open it in a phone-sized browser.
+// Shared test helpers: serve the app, and open it in a phone-sized browser.
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -8,18 +8,7 @@ import { fileURLToPath } from 'node:url';
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 
-// Everything between the LOGIC START and LOGIC END markers in index.html is pure (no DOM), so it runs in Node.
-export function loadLogic() {
-  const src = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-  const a = src.indexOf('/* LOGIC START');
-  const b = src.indexOf('/* LOGIC END */');
-  if (a < 0 || b < 0) throw new Error('LOGIC markers not found in index.html');
-  const code = src.slice(a, b);
-  const names = [...new Set([...code.matchAll(/^ {2}(?:function|const|let) ([A-Za-z_$][\w$]*)/gm)].map((m) => m[1]))];
-  return new Function(`${code}\nreturn { ${names.join(', ')} };`)();
-}
-
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.txt': 'text/plain' };
+const TYPES = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.txt': 'text/plain' };
 
 export function serve() {
   const server = http.createServer((req, res) => {
