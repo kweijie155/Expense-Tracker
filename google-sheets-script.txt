@@ -1,5 +1,5 @@
 /**
- * Pocket Ledger: Google Sheets sync
+ * Pocket Ledger: Google Sheets sync (script version 2)
  *
  * Set up once, on a computer:
  *   1. In this Google Sheet, choose Extensions > Apps Script.
@@ -9,16 +9,20 @@
  *   4. Allow access when Google asks. Google warns that it hasn't verified the app, because you made it
  *      yourself: click Advanced, then Go to (the project name), then Allow.
  *   5. Copy the Web app URL (it ends in /exec) into Pocket Ledger: Settings > Google Sheets.
+ *   6. Back in this sheet, reload the page, then choose Pocket Ledger > Link a phone. Type the code it shows
+ *      into Pocket Ledger. The code works once, for 15 minutes.
  *
- * What it does: your phone sends a full copy of your ledger a few seconds after each change. This script
- * rewrites the Entries, Bills and Summary tabs from it, and keeps the copy in a hidden tab so a new phone
- * can restore everything. It can only see this one spreadsheet.
+ * What it does: your phone sends a full copy of your ledger a few seconds after each change. The copy is checked,
+ * kept in a hidden tab, and the Entries, Bills and Summary tabs are redrawn from it. Earlier copies are kept too:
+ * the last 5, and the last one of each of the 10 days before that. It can only see this one spreadsheet.
  *
- * Only the phone that connects first is accepted. To move to a new phone, open this sheet and choose
- * Pocket Ledger > Link a new phone, then connect from the new phone.
+ * Only a phone linked with a code from this sheet is accepted. The sheet keeps a fingerprint of the phone's key, not
+ * the key. To stop accepting it, choose Pocket Ledger > Unlink the phone.
  *
- * Updating this script later: Deploy > Manage deployments > Edit (pencil) > Version: New version > Deploy.
- * That keeps the same web app URL. A new deployment would get a new URL.
+ * Updating from an earlier version of this script: update the Pocket Ledger app first (open it, and check the version
+ * in Settings). Then paste this file over the old code, click Save, and choose Deploy > Manage deployments > Edit
+ * (pencil) > Version: New version > Deploy. That keeps the same web app URL, and the linked phone stays linked.
+ * A new deployment would get a new URL.
  *
  * @OnlyCurrentDoc
  */
@@ -42,7 +46,56 @@ var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'A
 var BACKUP_TAB = '_pocket_ledger_backup';
 var CHUNK = 45000; // a cell holds 50,000 characters
 
+var HISTORY_TAB = '_pocket_ledger_history';
+var PROTOCOL = 2;
+var MAX_CHARS = 8000000; // far beyond a lifetime of entries
+var KEEP_LAST = 5;
+var KEEP_DAYS = 10;
+var LINK_MINUTES = 15;
+var LINK_TRIES = 5;
+
+/**
+ * Requests are JSON: { v: 2, action, code, ... }. Everything about a request is checked before anything is changed.
+ *   version                                   which version this script is. The only one that needs no key.
+ *   pair    { pin }                           link this phone, with the one-time code from the sheet's menu
+ *   hello                                     what the sheet holds
+ *   push    { requestId, baseRev, sum, data } a new copy. Refused when the sheet has moved on from baseRev.
+ *   status  { requestId }                     whether that push was saved, for a phone that never got the answer
+ *   pull    { copy }                          the current copy, or an earlier one
+ *   copies                                    the earlier copies
+ *   redraw                                    draw the tabs again from the saved copy
+ */
 function doPost(e) {
+  var body = (e && e.postData && e.postData.contents) || '';
+  if (body.length > MAX_CHARS) return reply({ ok: false, error: 'too-large' });
+  var req;
+  try {
+    req = JSON.parse(body);
+  } catch (err) {
+    return reply({ ok: false, error: 'bad-request' });
+  }
+  if (!req || typeof req !== 'object' || typeof req.action !== 'string') return reply({ ok: false, error: 'bad-request' });
+  if (req.action === 'version') return reply({ ok: true, protocol: PROTOCOL });
+  // Copies of the app from before version 2 can't tell when they are out of date, so they aren't accepted.
+  if (req.v === undefined && ['hello', 'pull', 'push'].indexOf(req.action) >= 0) return reply({ ok: false, error: 'old-app', protocol: PROTOCOL });
+  if (req.v !== PROTOCOL) return reply({ ok: false, error: 'version', protocol: PROTOCOL });
+  if (['pair', 'hello', 'push', 'status', 'pull', 'copies', 'redraw'].indexOf(req.action) < 0) return reply({ ok: false, error: 'bad-request' });
+  if (typeof req.code !== 'string' || !/^[A-Za-z0-9_-]{24,200}$/.test(req.code)) return reply({ ok: false, error: 'bad-request' });
+  if (req.action === 'pair' && !/^\d{6}$/.test(String(req.pin))) return reply({ ok: false, error: 'pair-wrong' });
+  if ((req.action === 'push' || req.action === 'status') && !/^[A-Za-z0-9_-]{8,64}$/.test(String(req.requestId))) return reply({ ok: false, error: 'bad-request' });
+  if (req.action === 'pull' && req.copy != null && !/^[A-Za-z0-9-]{8,64}$/.test(String(req.copy))) return reply({ ok: false, error: 'bad-request' });
+  var sent = null;
+  if (req.action === 'push') {
+    if (typeof req.baseRev !== 'number' || req.baseRev < 0 || req.baseRev % 1 !== 0 || typeof req.data !== 'string' || digest(req.data) !== req.sum) return reply({ ok: false, error: 'bad-request' });
+    try {
+      sent = JSON.parse(req.data);
+    } catch (err) {
+      return reply({ ok: false, error: 'bad-request' });
+    }
+    var wrong = findWrong(sent);
+    if (wrong) return reply({ ok: false, error: 'bad-data', at: wrong });
+  }
+
   var lock = LockService.getScriptLock();
   try {
     lock.waitLock(25000);
@@ -50,24 +103,19 @@ function doPost(e) {
     return reply({ ok: false, error: 'busy' });
   }
   try {
-    var req;
-    try {
-      req = JSON.parse((e && e.postData && e.postData.contents) || '');
-    } catch (err) {
-      return reply({ ok: false, error: 'bad-request' });
-    }
-    if (!req || typeof req.code !== 'string' || req.code.length < 20 || req.code.length > 200) return reply({ ok: false, error: 'bad-request' });
     var props = PropertiesService.getScriptProperties();
-    var linked = props.getProperty('phoneCode');
-    if (linked && linked !== req.code) return reply({ ok: false, error: 'other-device' });
-    if (!linked) props.setProperty('phoneCode', req.code);
+    var refused = req.action === 'pair' ? pair(props, req) : checkLink(props, req.code);
+    if (refused) return reply({ ok: false, error: refused });
     var ss = SpreadsheetApp.getActiveSpreadsheet();
-    if (req.action === 'hello') return reply({ ok: true, sheet: ss.getName(), url: ss.getUrl(), stored: storedInfo(ss) });
-    if (req.action === 'pull') return reply({ ok: true, backup: readBackup(ss) });
-    if (req.action === 'push') return reply(push(ss, req.backup, req.force === true));
-    return reply({ ok: false, error: 'bad-request' });
+    if (req.action === 'push') return reply(push(ss, props, req, sent));
+    if (req.action === 'pull') return reply(pull(ss, props, req.copy));
+    if (req.action === 'copies') return reply({ ok: true, copies: listCopies(ss, props) });
+    if (req.action === 'redraw') return reply(redraw(ss, props));
+    var head = readHead(ss, props);
+    if (req.action === 'status') return reply({ ok: true, rev: head.rev, done: savedAs(head, req.requestId) });
+    return reply({ ok: true, protocol: PROTOCOL, sheet: ss.getName(), url: ss.getUrl(), rev: head.rev, stored: stored(head) });
   } catch (err) {
-    return reply({ ok: false, error: 'script-error', detail: String((err && err.message) || err).slice(0, 300) });
+    return reply({ ok: false, error: 'script-error' }); // never what went wrong: a message can quote the data
   } finally {
     lock.releaseLock();
   }
@@ -78,35 +126,317 @@ function doGet() {
   return ContentService.createTextOutput("Pocket Ledger sync is set up. Paste this page's address into Pocket Ledger: Settings > Google Sheets.");
 }
 
-function onOpen() {
-  SpreadsheetApp.getUi().createMenu('Pocket Ledger').addItem('Link a new phone', 'linkNewPhone').addToUi();
-}
-
-function linkNewPhone() {
-  PropertiesService.getScriptProperties().deleteProperty('phoneCode');
-  SpreadsheetApp.getUi().alert('Done. Connect from Pocket Ledger on the new phone now: the next phone to connect is the one this sheet accepts.');
-}
-
 function reply(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }
 
-function push(ss, backup, force) {
-  if (!backup || backup.app !== 'pocket-ledger' || backup.kind !== 'backup' || !Array.isArray(backup.expenses) || !Array.isArray(backup.bills)) {
-    return { ok: false, error: 'bad-request' };
+function digest(s) {
+  return Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(s), Utilities.Charset.UTF_8));
+}
+
+/* ---------- Which phone is accepted ---------- */
+
+function onOpen() {
+  SpreadsheetApp.getUi().createMenu('Pocket Ledger')
+    .addItem('Link a phone', 'linkPhone')
+    .addItem('Unlink the phone', 'unlinkPhone')
+    .addItem('Redraw the tabs', 'redrawTabs')
+    .addToUi();
+}
+
+// Only someone who can open this sheet can start linking, so a stranger with the web app address can't claim it.
+function linkPhone() {
+  var pin = ('000000' + (parseInt(Utilities.getUuid().replace(/-/g, '').slice(0, 10), 16) % 1000000)).slice(-6);
+  PropertiesService.getScriptProperties().setProperty('linking', JSON.stringify({ pin: digest(pin), until: Date.now() + LINK_MINUTES * 60000, tries: 0 }));
+  SpreadsheetApp.getUi().alert('Type this code in Pocket Ledger, under Settings > Google Sheets:\n\n' + pin.slice(0, 3) + ' ' + pin.slice(3) + '\n\nIt works once, for ' + LINK_MINUTES + ' minutes. A phone that is linked now stops syncing once the new one connects.');
+}
+
+function unlinkPhone() {
+  var props = PropertiesService.getScriptProperties();
+  ['linkedPhone', 'phoneCode', 'linking'].forEach(function (k) { props.deleteProperty(k); });
+  SpreadsheetApp.getUi().alert('Done. No phone can sync with this sheet until you choose Pocket Ledger > Link a phone. Your data here is untouched.');
+}
+
+// Returns why this phone isn't accepted, or null.
+function checkLink(props, code) {
+  var linked = props.getProperty('linkedPhone');
+  if (linked) return linked === digest(code) ? null : 'other-device';
+  var old = props.getProperty('phoneCode'); // script version 1 kept the phone's key itself
+  if (!old) return 'not-linked';
+  if (old !== code) return 'other-device';
+  props.setProperty('linkedPhone', digest(code));
+  props.deleteProperty('phoneCode');
+  return null;
+}
+
+function pair(props, req) {
+  var open = null;
+  try {
+    open = JSON.parse(props.getProperty('linking') || 'null');
+  } catch (err) {
+    open = null;
   }
-  var stored = storedInfo(ss);
+  if (!open || !(open.until > Date.now()) || open.tries >= LINK_TRIES) return 'pair-closed';
+  if (open.pin !== digest(String(req.pin))) {
+    open.tries += 1;
+    props.setProperty('linking', JSON.stringify(open));
+    return open.tries >= LINK_TRIES ? 'pair-closed' : 'pair-wrong';
+  }
+  props.setProperty('linkedPhone', digest(req.code));
+  props.deleteProperty('phoneCode');
+  props.deleteProperty('linking');
+  return null;
+}
+
+/* ---------- Checking what the phone sent ---------- */
+
+// Where the first thing that isn't right is, such as "expenses[12].date", or null. Never says what the value was.
+function findWrong(b) {
+  if (!b || b.app !== 'pocket-ledger' || b.kind !== 'backup' || b.version !== 1) return 'kind';
+  if (!/^[A-Z]{3}$/.test(String(b.currency))) return 'currency';
+  if (!Array.isArray(b.expenses) || b.expenses.length > 100000) return 'expenses';
+  if (!Array.isArray(b.bills) || b.bills.length > 2000) return 'bills';
+  if (!b.settings || typeof b.settings !== 'object' || Array.isArray(b.settings)) return 'settings';
+  var str = function (v, max) { return typeof v === 'string' && v.length > 0 && v.length <= max; };
+  var amount = function (v) { return typeof v === 'number' && v % 1 === 0 && v > 0 && v < 1e14; };
+  var optional = function (v, max) { return v === undefined || v === null || (typeof v === 'string' && v.length <= max); };
+  var ids = {};
+  var i;
+  for (i = 0; i < b.expenses.length; i++) {
+    var e = b.expenses[i];
+    var at = 'expenses[' + i + ']';
+    if (!e || typeof e !== 'object') return at;
+    if (!str(e.id, 100) || ids['e' + e.id]) return at + '.id';
+    ids['e' + e.id] = true;
+    if (!isDay(e.date)) return at + '.date';
+    if (!amount(e.cents)) return at + '.cents';
+    if (!str(e.note, 200)) return at + '.note';
+    if (!str(e.cat, 30)) return at + '.cat';
+    if (!optional(e.billId, 100)) return at + '.billId';
+    if (!optional(e.billFor, 10)) return at + '.billFor';
+  }
+  for (i = 0; i < b.bills.length; i++) {
+    var x = b.bills[i];
+    var on = 'bills[' + i + ']';
+    if (!x || typeof x !== 'object') return on;
+    if (!str(x.id, 100) || ids['b' + x.id]) return on + '.id';
+    ids['b' + x.id] = true;
+    if (!str(x.name, 100)) return on + '.name';
+    if (!amount(x.cents)) return on + '.cents';
+    if (!(x.day >= 1 && x.day <= 31 && x.day % 1 === 0)) return on + '.day';
+    if (x.freq !== 'monthly' && x.freq !== 'yearly') return on + '.freq';
+    if (x.freq === 'yearly' && !(x.month >= 1 && x.month <= 12 && x.month % 1 === 0)) return on + '.month';
+  }
+  var keys = ['budget', 'income', 'joint'];
+  for (i = 0; i < keys.length; i++) if (b.settings[keys[i]] != null && !amount(b.settings[keys[i]])) return 'settings.' + keys[i];
+  return null;
+}
+
+function isDay(iso) {
+  var p = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso));
+  if (!p) return false;
+  var d = new Date(Number(p[1]), Number(p[2]) - 1, Number(p[3]), 12);
+  return d.getMonth() === Number(p[2]) - 1 && d.getDate() === Number(p[3]);
+}
+
+/* ---------- Saving a copy ---------- */
+
+// The new copy is written next to the old ones and read back before it counts. What makes it count is one property,
+// "head", so a sync that breaks off half way leaves the sheet at the copy it had. The tabs are only drawn from it:
+// they can fail on their own, and be drawn again.
+function push(ss, props, req, backup) {
+  var head = readHead(ss, props);
+  var before = savedAs(head, req.requestId);
+  if (before != null) return { ok: true, rev: before, repeated: true, sheet: ss.getName(), tabs: head.tabs === head.rev };
+  if (req.baseRev !== head.rev) return { ok: false, error: 'conflict', rev: head.rev, stored: stored(head) };
+  var has = head.entries > 0 || head.bills > 0;
   // An empty phone (a reinstall, or cleared storage) never wipes a sheet that has entries.
-  if (!force && !backup.expenses.length && !backup.bills.length && (stored.entries > 0 || stored.bills > 0)) {
-    return { ok: false, error: 'would-erase', stored: stored };
+  if (req.force !== true && has && !backup.expenses.length && !backup.bills.length) return { ok: false, error: 'would-erase', rev: head.rev, stored: stored(head) };
+  if (head.old && has && !keepOldCopy(ss, head, req.force === true)) return { ok: false, error: 'stored-damaged', rev: head.rev, stored: stored(head) };
+
+  var next = { rev: head.rev + 1, id: Utilities.getUuid(), sum: req.sum, entries: backup.expenses.length, bills: backup.bills.length, syncedAt: new Date().toISOString() };
+  addCopy(ss, next, req.data);
+  next.tabs = head.tabs || 0;
+  next.requests = [{ id: req.requestId, rev: next.rev }].concat(head.requests || []).slice(0, 10);
+  props.setProperty('head', JSON.stringify(next));
+
+  try {
+    pruneCopies(ss, next);
+  } catch (err) {} // only tidying: the next sync tries again
+  return { ok: true, rev: next.rev, sheet: ss.getName(), syncedAt: next.syncedAt, tabs: drawTabs(ss, props, next, backup, req.data) };
+}
+
+function savedAs(head, requestId) {
+  var list = head.requests || [];
+  for (var i = 0; i < list.length; i++) if (list[i].id === requestId) return list[i].rev;
+  return null;
+}
+
+function stored(head) {
+  return { entries: head.entries, bills: head.bills, syncedAt: head.syncedAt || null };
+}
+
+// What the sheet holds now. Without the property (a copied spreadsheet has none) the newest kept copy counts, and
+// before the first sync with this version, the copy that script version 1 left.
+function readHead(ss, props) {
+  try {
+    var head = JSON.parse(props.getProperty('head') || 'null');
+    if (head && typeof head.rev === 'number') return head;
+  } catch (err) {}
+  var newest = null;
+  copyRows(ss).forEach(function (c) { if (!newest || c.rev >= newest.rev) newest = c; });
+  if (newest) return { rev: newest.rev, id: newest.id, sum: newest.sum, entries: newest.entries, bills: newest.bills, syncedAt: newest.syncedAt, tabs: 0, requests: [] };
+  var m = oldMeta(ss);
+  return { rev: 0, old: Boolean(m), entries: (m && m.entries) || 0, bills: (m && m.bills) || 0, syncedAt: (m && m.syncedAt) || null, tabs: 0, requests: [] };
+}
+
+function pull(ss, props, copyId) {
+  var head = readHead(ss, props);
+  if (!copyId && head.rev === 0 && !head.old) return { ok: true, rev: 0, data: null };
+  var data = copyId ? readCopy(ss, copyId) : currentData(ss, head);
+  if (data == null) return { ok: false, error: copyId ? 'copy-gone' : 'stored-damaged', rev: head.rev };
+  return { ok: true, rev: head.rev, data: data, sum: digest(data) };
+}
+
+// The current copy as text, or null when it can't be read whole.
+function currentData(ss, head) {
+  if (head.id) return readCopy(ss, head.id) || readBackupTab(ss, head.sum);
+  return readBackupTab(ss, null);
+}
+
+function redraw(ss, props) {
+  var head = readHead(ss, props);
+  var data = head.id ? currentData(ss, head) : null;
+  if (data == null) return { ok: false, error: 'stored-damaged', rev: head.rev };
+  return { ok: true, rev: head.rev, tabs: drawTabs(ss, props, head, JSON.parse(data), data) };
+}
+
+function redrawTabs() {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(25000);
+  var r;
+  try {
+    r = redraw(SpreadsheetApp.getActiveSpreadsheet(), PropertiesService.getScriptProperties());
+  } finally {
+    lock.releaseLock();
   }
-  var syncedAt = new Date();
-  // The hidden copy first: if anything below fails, a restore still has everything.
-  writeBackup(ss, backup, syncedAt);
-  writeEntries(ss, backup);
-  writeBills(ss, backup);
-  writeSummary(ss, backup, syncedAt);
-  return { ok: true, sheet: ss.getName(), entries: backup.expenses.length, syncedAt: syncedAt.toISOString() };
+  SpreadsheetApp.getUi().alert(r.ok && r.tabs ? 'Done. The tabs show the last copy your phone sent.' : "The tabs couldn't be drawn. Your phone's copy is still kept: sync again from the phone.");
+}
+
+// True when every tab was drawn. The copy itself is already safe by now.
+function drawTabs(ss, props, head, backup, data) {
+  try {
+    writeBackupTab(ss, head, data);
+    writeEntries(ss, backup);
+    writeBills(ss, backup);
+    writeSummary(ss, backup, new Date(head.syncedAt));
+    head.tabs = head.rev;
+    props.setProperty('head', JSON.stringify(head));
+    return true;
+  } catch (err) {
+    return false;
+  }
+}
+
+/* ---------- The kept copies: one row each, details first, then the text in pieces ---------- */
+
+function pieces(s) {
+  var out = [];
+  var i = 0;
+  while (i < s.length) {
+    var end = Math.min(i + CHUNK, s.length);
+    var code = s.charCodeAt(end - 1);
+    if (end < s.length && code >= 0xd800 && code <= 0xdbff) end -= 1; // never split an emoji in two
+    out.push('PL|' + s.slice(i, end));
+    i = end;
+  }
+  return out;
+}
+function joined(cells) {
+  return cells.map(function (c) { return String(c).replace(/^PL\|/, ''); }).join('');
+}
+
+function hiddenTab(ss, name) {
+  var sh = ss.getSheetByName(name) || ss.insertSheet(name);
+  if (!sh.isSheetHidden()) sh.hideSheet();
+  return sh;
+}
+
+// A new tab has 1,000 rows and 26 columns, and writing outside them fails.
+function makeRoom(sh, rows, cols) {
+  if (sh.getMaxRows() < rows) sh.insertRowsAfter(sh.getMaxRows(), rows - sh.getMaxRows());
+  if (sh.getMaxColumns() < cols) sh.insertColumnsAfter(sh.getMaxColumns(), cols - sh.getMaxColumns());
+}
+
+function addCopy(ss, meta, data) {
+  var sh = hiddenTab(ss, HISTORY_TAB);
+  var parts = pieces(data);
+  meta.parts = parts.length;
+  var row = sh.getLastRow() + 1;
+  makeRoom(sh, row, parts.length + 1);
+  try {
+    sh.getRange(row, 1, 1, parts.length + 1).setValues([['PL-COPY|' + JSON.stringify(meta)].concat(parts)]);
+    SpreadsheetApp.flush();
+    if (digest(joined(sh.getRange(row, 2, 1, parts.length).getValues()[0])) !== meta.sum) throw new Error('The copy did not read back the same.');
+  } catch (err) {
+    try {
+      sh.getRange(row, 1, 1, parts.length + 1).clearContent();
+    } catch (again) {}
+    throw err;
+  }
+}
+
+function copyRows(ss) {
+  var sh = ss.getSheetByName(HISTORY_TAB);
+  var last = sh ? sh.getLastRow() : 0;
+  if (!last) return [];
+  var out = [];
+  sh.getRange(1, 1, last, 1).getValues().forEach(function (r, i) {
+    var cell = String(r[0]);
+    if (cell.indexOf('PL-COPY|') !== 0) return;
+    try {
+      var m = JSON.parse(cell.slice(8));
+      if (typeof m.rev === 'number' && m.id && m.parts > 0) {
+        m.row = i + 1;
+        out.push(m);
+      }
+    } catch (err) {}
+  });
+  return out;
+}
+
+function readCopy(ss, id) {
+  var found = copyRows(ss).filter(function (c) { return c.id === id; })[0];
+  if (!found) return null;
+  var data = joined(ss.getSheetByName(HISTORY_TAB).getRange(found.row, 2, 1, found.parts).getValues()[0]);
+  return digest(data) === found.sum ? data : null;
+}
+
+function listCopies(ss, props) {
+  var head = readHead(ss, props);
+  return copyRows(ss).filter(function (c) { return c.rev <= head.rev; }).sort(function (a, b) { return b.rev - a.rev || (a.syncedAt < b.syncedAt ? 1 : -1); })
+    .map(function (c) { return { id: c.id, syncedAt: c.syncedAt, entries: c.entries, bills: c.bills, current: c.id === head.id }; });
+}
+
+// Keeps the current copy, the last few, and the last one of each of the days before. A copy from a sync that broke off
+// before it counted goes too.
+function pruneCopies(ss, head) {
+  var zone = ss.getSpreadsheetTimeZone();
+  var all = copyRows(ss).sort(function (a, b) { return a.syncedAt < b.syncedAt ? 1 : a.syncedAt > b.syncedAt ? -1 : b.rev - a.rev; });
+  var days = {};
+  var count = 0;
+  var kept = 0;
+  var drop = [];
+  all.forEach(function (c) {
+    if (c.id === head.id) { kept += 1; return; }
+    if (c.rev >= head.rev) { drop.push(c.row); return; }
+    if (kept < KEEP_LAST) { kept += 1; days[Utilities.formatDate(new Date(c.syncedAt), zone, 'yyyy-MM-dd')] = true; return; }
+    var d = Utilities.formatDate(new Date(c.syncedAt), zone, 'yyyy-MM-dd');
+    if (!days[d] && count < KEEP_DAYS) { days[d] = true; count += 1; return; }
+    drop.push(c.row);
+  });
+  var sh = ss.getSheetByName(HISTORY_TAB);
+  drop.sort(function (a, b) { return b - a; }).forEach(function (row) { sh.deleteRow(row); });
 }
 
 /* ---------- Tabs ---------- */
@@ -158,6 +488,7 @@ function writeEntries(ss, backup) {
   }).map(function (e) {
     return [day(e.date), text(e.note), catName(e.cat), e.cat === 'bills' ? 'Bill' : e.cat === 'joint' ? 'Joint account' : 'Everyday', money(e.cents), backup.currency || 'SGD', text(billName[e.billId] || ''), String(e.id || '')];
   });
+  makeRoom(sh, rows.length + 1, 8);
   sh.clearContents();
   sh.getRange(1, 1, 1, 8).setValues([['Date', 'Description', 'Category', 'Type', 'Amount', 'Currency', 'Recurring bill', 'Entry ID']]).setFontWeight('bold');
   if (rows.length) {
@@ -178,6 +509,7 @@ function writeBills(ss, backup) {
     var repeats = b.freq === 'yearly' && b.month ? 'Yearly in ' + MONTHS[b.month - 1] : 'Monthly';
     return [text(b.name), money(b.cents), b.day, repeats, lastPaid[b.id] ? day(lastPaid[b.id]) : ''];
   });
+  makeRoom(sh, rows.length + 1, 5);
   sh.clearContents();
   sh.getRange(1, 1, 1, 5).setValues([['Bill', 'Amount', 'Due day', 'Repeats', 'Last paid']]).setFontWeight('bold');
   if (rows.length) {
@@ -201,6 +533,7 @@ function writeSummary(ss, backup, syncedAt) {
   var monthTotal = 0;
   CATS.forEach(function (c) { monthTotal += thisMonth[c[0]] || 0; });
 
+  makeRoom(sh, CATS.length + 9 + Object.keys(byMonth).length, CATS.length + 3);
   sh.clearContents();
   sh.getRange(1, 1).setValue('Pocket Ledger').setFontWeight('bold').setFontSize(14);
   sh.getRange(2, 1, 1, 2).setValues([['Last synced', syncedAt]]);
@@ -262,46 +595,52 @@ function writeSummary(ss, backup, syncedAt) {
   }
 }
 
-/* ---------- The hidden copy a new phone restores from ---------- */
+/* ---------- The hidden copy in the form script version 1 reads, so going back to it still works ---------- */
 
-function writeBackup(ss, backup, syncedAt) {
-  var sh = ss.getSheetByName(BACKUP_TAB) || ss.insertSheet(BACKUP_TAB);
-  var json = JSON.stringify(backup);
-  var parts = [];
-  var i = 0;
-  while (i < json.length) {
-    var end = Math.min(i + CHUNK, json.length);
-    var code = json.charCodeAt(end - 1);
-    if (end < json.length && code >= 0xd800 && code <= 0xdbff) end -= 1; // never split an emoji in two
-    parts.push(['PL|' + json.slice(i, end)]);
-    i = end;
-  }
-  var meta = { entries: backup.expenses.length, bills: backup.bills.length, syncedAt: syncedAt.toISOString(), parts: parts.length };
+function writeBackupTab(ss, head, data) {
+  var sh = hiddenTab(ss, BACKUP_TAB);
+  var parts = pieces(data).map(function (p) { return [p]; });
+  var meta = { entries: head.entries, bills: head.bills, syncedAt: head.syncedAt, parts: parts.length, rev: head.rev, sum: head.sum };
+  makeRoom(sh, parts.length + 1, 1);
   sh.clearContents();
+  sh.getRange(2, 1, parts.length, 1).setValues(parts);
   sh.getRange(1, 1).setValue('PL-META|' + JSON.stringify(meta));
-  if (parts.length) sh.getRange(2, 1, parts.length, 1).setValues(parts);
-  if (!sh.isSheetHidden()) sh.hideSheet();
 }
 
-function storedMeta(ss) {
+function oldMeta(ss) {
   var sh = ss.getSheetByName(BACKUP_TAB);
-  var head = sh ? String(sh.getRange(1, 1).getValue()) : '';
-  if (head.indexOf('PL-META|') !== 0) return null;
+  var cell = sh ? String(sh.getRange(1, 1).getValue()) : '';
+  if (cell.indexOf('PL-META|') !== 0) return null;
   try {
-    return JSON.parse(head.slice(8));
+    return JSON.parse(cell.slice(8));
+  } catch (err) {
+    return { entries: 1, bills: 0, syncedAt: null, parts: 0 }; // something is there, even though it can't be read
+  }
+}
+
+// sum: what it has to add up to. Version 1 kept none, so then it only has to be whole.
+function readBackupTab(ss, sum) {
+  var m = oldMeta(ss);
+  if (!m || !m.parts) return null;
+  var data = joined(ss.getSheetByName(BACKUP_TAB).getRange(2, 1, m.parts, 1).getValues().map(function (r) { return r[0]; }));
+  if (sum) return digest(data) === sum ? data : null;
+  try {
+    JSON.parse(data);
+    return data;
   } catch (err) {
     return null;
   }
 }
 
-function storedInfo(ss) {
-  var m = storedMeta(ss);
-  return m ? { entries: m.entries || 0, bills: m.bills || 0, syncedAt: m.syncedAt || null } : { entries: 0, bills: 0, syncedAt: null };
-}
-
-function readBackup(ss) {
-  var m = storedMeta(ss);
-  if (!m || !m.parts) return null;
-  var vals = ss.getSheetByName(BACKUP_TAB).getRange(2, 1, m.parts, 1).getValues();
-  return JSON.parse(vals.map(function (r) { return String(r[0]).replace(/^PL\|/, ''); }).join(''));
+// The first sync with this version keeps what version 1 had. If that can't be read, its tab is set aside as it is, and
+// only when the owner has chosen to replace it.
+function keepOldCopy(ss, head, force) {
+  var data = readBackupTab(ss, null);
+  if (data != null) {
+    addCopy(ss, { rev: 0, id: Utilities.getUuid(), sum: digest(data), entries: head.entries, bills: head.bills, syncedAt: head.syncedAt || new Date(0).toISOString() }, data);
+    return true;
+  }
+  if (!force) return false;
+  ss.getSheetByName(BACKUP_TAB).setName(BACKUP_TAB + '_damaged_' + Date.now());
+  return true;
 }

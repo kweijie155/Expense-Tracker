@@ -15,6 +15,9 @@ export const saving = { readable: true, durable: true, why: null };
 
 const saveListeners = [];
 export const onSaved = (fn) => saveListeners.push(fn);
+// Told just before a repaired or restored ledger takes the place of a damaged one.
+const recoverListeners = [];
+export const onRecovering = (fn) => recoverListeners.push(fn);
 
 function show(ledger) {
   state.examples = !ledger.started;
@@ -90,6 +93,12 @@ export function replaceLedger(ledger) {
 export function refresh() {
   if (saving.durable || state.recovery) loadState();
   else persist();
+}
+// True when another window had saved something this one hadn't heard of yet, and it is on screen here now.
+export function catchUp() {
+  if (state.recovery || !store.moved()) return false;
+  refresh();
+  return true;
 }
 // A change that couldn't be saved is tried again when there may be room for it.
 export function saveAgain() {
@@ -175,6 +184,7 @@ export const damagedCopy = () => store.damagedCopy();
 export const setAsideCopies = () => store.setAside();
 // The end of recovery: carry on with this ledger. Returns why not when the damaged one couldn't be set aside first.
 export function carryOnWith(ledger, kept) {
+  for (const fn of recoverListeners) fn();
   const r = store.replaceDamaged(ledger, { kept });
   if (!r.ok) return r.why;
   loadState();

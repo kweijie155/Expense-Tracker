@@ -14,7 +14,7 @@ import { clearErrors, fieldError, firstInvalid, syncSymbols } from './forms.js';
 import { notSaved } from './format.js';
 import { render } from './redraw.js';
 import { closeSheet, openSheet } from './sheet.js';
-import { sheet, sheetSave } from './sync-panel.js';
+import { sync } from './sync-panel.js';
 import { toast } from './toast.js';
 
 const BUDGET_HINT = 'Food, transport, shopping and other day-to-day costs. Bills are tracked separately.';
@@ -152,12 +152,11 @@ function onClear() {
   if (performance.now() - armedAt < 1000) return;
   const before = snapshot();
   // A fresh start must never overwrite the sheet's copy, so sync is switched off with it (Undo brings it back).
-  const sheetBefore = sheet.config ? { ...sheet.config } : null;
+  const sheetBefore = sync.disconnect();
   // Names you said aren't bills are your data too.
   const { recapSeen, notBills } = prefs;
   Object.assign(prefs, { recapSeen: '', notBills: [] });
   savePrefs();
-  if (sheetBefore) sheetSave(null);
   eraseAll();
   state.filter = null;
   state.search = '';
@@ -168,7 +167,7 @@ function onClear() {
   toast(sheetBefore ? 'All data deleted. Your Google Sheet keeps its copy.' : 'All data deleted. Showing the examples again.', {
     label: 'Undo',
     run: () => {
-      if (sheetBefore) sheetSave(sheetBefore);
+      sync.reconnect(sheetBefore);
       Object.assign(prefs, { recapSeen, notBills });
       savePrefs();
       const saved = putSnapshot(before);

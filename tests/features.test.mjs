@@ -1,6 +1,6 @@
 // Calendar heatmap, month-end recap, repeating expenses offered as bills, and Face ID unlock.
 // Phone-sized Chromium via Playwright. Run: node --test tests/*.test.mjs
-import test, { before, after } from 'node:test';
+import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { serve, launch, openApp, inView, iso, ledger } from './helpers.mjs';
 
@@ -28,6 +28,8 @@ const pause = (page, ms = 400) => page.waitForTimeout(ms);
 // The saved ledger is one record; preferences and the like keep their own keys.
 const stored = async (page, key) => (['expenses', 'bills', 'settings', 'currency'].includes(key) ? (await ledger(page))[key] : page.evaluate((k) => JSON.parse(localStorage.getItem(`pocket-ledger:${k}`)), key));
 
+// Every test opens its own phone, so two can run next to each other.
+describe('calendar, recap, repeating expenses and Face ID', { concurrency: 2 }, () => {
 // ---- Calendar heatmap ----
 
 test('Day by day: the month as a calendar, each day shaded by what was spent', async () => {
@@ -461,4 +463,5 @@ test('a Face ID iPhone with Display Zoom is still called Face ID', async () => {
     await setPin(page);
     assert.equal(await page.locator('#sLockBio').innerText(), 'Use Face ID too');
   });
+});
 });

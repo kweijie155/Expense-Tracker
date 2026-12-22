@@ -9,7 +9,7 @@ import { offerFile } from './export.js';
 import { syncSymbols } from './forms.js';
 import { restoreFile } from './import.js';
 import { render } from './redraw.js';
-import { sheet, sheetRestore } from './sync-panel.js';
+import { sheetRestore, sync } from './sync-panel.js';
 import { toast } from './toast.js';
 
 let armed = 0;
@@ -42,7 +42,7 @@ export function drawRecovery() {
   els.recoveryUse.hidden = newer || !(n + b);
   els.recoveryUse.textContent = `Carry on with ${can}`;
   els.recoveryFile.closest('label').hidden = newer;
-  els.recoverySheet.hidden = newer || !sheet.config;
+  els.recoverySheet.hidden = newer || !sync.linked;
   els.recoveryEmpty.closest('.danger-zone').hidden = newer;
 }
 

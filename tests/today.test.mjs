@@ -1,6 +1,6 @@
 // The Today tab's rings and "This month so far" card, the calendar's category switch, big one-offs, and the app's
 // name and icon. Phone-sized Chromium via Playwright. Run: node --test tests/*.test.mjs
-import test, { before, after } from 'node:test';
+import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -32,6 +32,8 @@ const pause = (page, ms = 400) => page.waitForTimeout(ms);
 const text = async (page, sel) => (await page.locator(sel).innerText()).replace(/\s+/g, ' ').trim();
 const settled = (page) => page.waitForFunction(() => !document.querySelector('#sofarCard.is-cued, #sofarCard.is-playing'), null, { timeout: 4000 });
 
+// Every test opens its own phone, so two can run next to each other.
+describe('today and month', { concurrency: 2 }, () => {
 test('the third ring is this month with bills, split into everyday and bills', async () => {
   await withApp({}, async (page) => {
     await pause(page, 900);
@@ -326,4 +328,5 @@ test('the home-screen app is called PL and has its own icon set', async () => {
   assert.deepEqual(size('icon-512.png'), { w: 512, h: 512, alpha: false });
   assert.deepEqual(size('icon-maskable-512.png'), { w: 512, h: 512, alpha: false });
   assert.match(fs.readFileSync(path.join(ROOT, 'icons', 'icon.svg'), 'utf8'), /<title>PL<\/title>/);
+});
 });

@@ -94,7 +94,8 @@ h1, h2, h3 { text-wrap: balance; }
 @media (hover: hover) { .btn-ghost:hover { background: var(--card-2); } }
 .btn-quiet { border: 1px solid var(--rule); color: var(--alert); font-weight: 500; }
 @media (hover: hover) { .btn-quiet:hover { background: var(--card-2); } }
-.btn-quiet.is-armed { background: var(--alert); border-color: var(--alert); color: var(--on-gold); }
+.btn:disabled { opacity: 0.5; }
+.btn-quiet.is-armed, .btn-ghost.is-armed { background: var(--alert); border-color: var(--alert); color: var(--on-gold); }
 .icon-btn {
   display: inline-grid;
   place-items: center;

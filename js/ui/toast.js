@@ -21,7 +21,7 @@ export function toast(message, action, ms) {
   els.toast.style.animation = '';
   toastTimer = setTimeout(hideToast, ms || (action ? 7000 : 3600));
 }
-function hideToast() {
+export function hideToast() {
   clearTimeout(toastTimer);
   els.toast.hidden = true;
 }

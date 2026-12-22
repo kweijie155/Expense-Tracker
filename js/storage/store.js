@@ -168,6 +168,15 @@ export function createStore({ area, now = () => Date.now(), newId = uid }) {
     seen = text;
   }
 
+  // Whether another window has saved since this one last read or wrote.
+  function moved() {
+    try {
+      return seen != null && get(LEDGER_KEY) !== seen;
+    } catch (err) {
+      return false;
+    }
+  }
+
   // The four outcomes: { kind: 'first' | 'ok' | 'damaged' | 'newer' | 'blocked', ledger, rev, lost }.
   function load() {
     damage = null;
@@ -322,5 +331,5 @@ export function createStore({ area, now = () => Date.now(), newId = uid }) {
     return true;
   }
 
-  return { load, save, replaceDamaged, damagedCopy, setAside, erase, keys: [LEDGER_KEY, ...Object.values(OLD_KEYS)] };
+  return { load, save, moved, replaceDamaged, damagedCopy, setAside, erase, keys: [LEDGER_KEY, ...Object.values(OLD_KEYS)] };
 }

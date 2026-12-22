@@ -51,6 +51,7 @@ const SHELL = [
   'js/storage/ledger.js',
   'js/storage/prefs.js',
   'js/storage/store.js',
+  'js/sync/engine.js',
   'js/sync/sheets-client.js',
   'js/ui/bill-form.js',
   'js/ui/bills-card.js',

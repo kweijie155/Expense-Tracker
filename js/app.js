@@ -7,18 +7,18 @@ import { startLock } from './security/app-lock.js';
 import { els, mqNarrow } from './ui/dom.js';
 import { drawFooter } from './ui/footer.js';
 import { syncSymbols } from './ui/forms.js';
-import { render, renderFooter, setPainters } from './ui/redraw.js';
+import { render, setPainters } from './ui/redraw.js';
 import { checkToday, drawReview, drawScreen } from './ui/screen.js';
 import { disarmClear } from './ui/settings-form.js';
 import { closeSheet, onSheetClose } from './ui/sheet.js';
-import { renderSheet, sheet, SHEET_KEY, sheetLoad, sheetPush, sheetSoon, startSync } from './ui/sync-panel.js';
+import { renderSheet, startSync, sync, SYNC_KEYS } from './ui/sync-panel.js';
 import { toast } from './ui/toast.js';
 import { chartHide, renderChart } from './charts/month-chart.js';
 import { renderSofar, sofar, sofarCue, sofarTry } from './charts/so-far.js';
 import './offline.js';
 
 setPainters({ screen: drawScreen, review: drawReview, footer: drawFooter });
-onSaved(sheetSoon);
+onSaved(() => sync.soon());
 onSheetClose(disarmClear);
 
 document.addEventListener('pointerdown', (ev) => {
@@ -38,17 +38,13 @@ mqNarrow.addEventListener('change', render);
 
 // Another tab changed the saved data: reload it.
 window.addEventListener('storage', (ev) => {
-  if (ev.key === SHEET_KEY) {
-    sheetLoad();
-    renderSheet();
-    renderFooter();
-    return;
-  }
-  if (ev.key !== null && !LEDGER_KEYS.includes(ev.key)) return;
+  if (SYNC_KEYS.includes(ev.key)) return sync.reload();
+  if (ev.key !== null && !LEDGER_KEYS.includes(ev.key)) return undefined;
   refresh();
   if (state.editingId && !state.expenses.some((e) => e.id === state.editingId)) closeSheet();
   syncSymbols();
   render();
+  return undefined;
 });
 
 document.addEventListener('visibilitychange', () => {
@@ -92,7 +88,7 @@ startLock();
 loadState();
 loadPrefs();
 state.catScope = prefs.catScope;
-sheetLoad();
+sync.load();
 syncSymbols();
 // Entries left in Other by an import or an older version get sorted once their description is known.
 const sortedAtLoad = state.examples ? [] : applySortOther();
@@ -111,7 +107,7 @@ if (sortedAtLoad.length) {
 }
 renderSheet();
 // Changes made just before the app last closed go out now.
-if (sheet.config && sheet.config.pending && !state.examples) setTimeout(() => sheetPush(), 1500);
+setTimeout(() => sync.wake(), 1500);
 requestAnimationFrame(() => document.body.classList.add('ready'));
 if (window.IntersectionObserver) {
   new IntersectionObserver((seen) => {

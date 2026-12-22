@@ -234,3 +234,12 @@ input[type="date"]::-webkit-calendar-picker-indicator { opacity: 0.55; cursor: p
 .import-signs .chip span { width: 100%; height: auto; min-height: 44px; padding: 10px 14px; flex-direction: column; align-items: flex-start; justify-content: center; border-radius: 16px; text-align: left; white-space: normal; line-height: 1.35; }
 .import-signs small { display: block; margin-top: 2px; font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
 .import-signs small:empty { display: none; }
+
+/* Google Sheets sync: what it needs decided, and the earlier copies. */
+.sync-hold { display: grid; gap: 12px; margin-top: 14px; padding: 14px; border: 1px solid var(--rule); border-radius: 16px; font-size: 14px; line-height: 1.5; color: var(--ink); }
+.sync-choices { display: grid; gap: 8px; }
+.sync-choices .btn { height: auto; min-height: 44px; padding-block: 10px; line-height: 1.35; white-space: normal; }
+.sync-copies { margin-top: 12px; }
+.sync-copies li { border-top: 1px solid var(--line); }
+.sync-copies button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 48px; text-align: left; font-size: 14px; color: var(--ink); border-radius: 8px; }
+.sync-copies button span:last-child { color: var(--muted); font-variant-numeric: tabular-nums; }

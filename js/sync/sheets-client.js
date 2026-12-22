@@ -1,4 +1,5 @@
-// Talking to the owner's own Google Apps Script.
+// Talking to the owner's own Google Apps Script. The phone's key only ever travels in the body of a request to that
+// address: never in a link, a backup, an export or an error.
 import { read, write } from '../storage/browser-storage.js';
 
 // A deployed Apps Script web app: https://script.google.com/macros/s/<id>/exec
@@ -7,37 +8,40 @@ const SHEET_URL = /^https:\/\/script\.google\.com\/(?:a\/macros\/[A-Za-z0-9.-]+|
 export const sheetUrlOk = (url) => SHEET_URL.test(String(url || '').trim());
 
 const DEVICE_KEY = 'pocket-ledger:device';
+const KEY = /^[A-Za-z0-9_-]{24,200}$/;
 
-// This phone's code. The sheet accepts the first phone that connects; the code is kept across
-// disconnects, so reconnecting to the same sheet just works.
+// This phone's key. The sheet links it once, and it is kept across disconnects, so reconnecting to the same sheet just
+// works. Null when it can't be kept: a key that is lost on closing would only lock the owner out.
 export function deviceCode() {
   let code = read(DEVICE_KEY);
-  if (typeof code !== 'string' || code.length < 20) {
-    const bytes = new Uint8Array(24);
-    crypto.getRandomValues(bytes);
-    code = btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-    write(DEVICE_KEY, code);
-  }
-  return code;
+  if (typeof code === 'string' && KEY.test(code)) return code;
+  const bytes = new Uint8Array(24);
+  crypto.getRandomValues(bytes);
+  code = btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return write(DEVICE_KEY, code) ? code : null;
 }
-export async function callSheet(cfg, action, extra) {
-  const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
-  const timer = ctrl ? setTimeout(() => ctrl.abort(), 30000) : 0;
-  let res;
-  try {
-    // A plain-text body keeps this a simple request, which Apps Script answers without a CORS preflight.
-    res = await fetch(cfg.url, { method: 'POST', body: JSON.stringify({ action, code: cfg.code, ...(extra || {}) }), signal: ctrl ? ctrl.signal : undefined });
-  } catch (err) {
-    throw Object.assign(new Error('unreachable'), { code: navigator.onLine === false ? 'offline' : 'unreachable' });
-  } finally {
-    clearTimeout(timer);
-  }
+
+// One request. Gives the script's answer, or throws { code, data }: the script's own reason, or offline, timeout or
+// unreachable when no usable answer came back (the request may have arrived all the same).
+export async function callSheet(url, body, signal) {
+  const fail = (code, data) => Object.assign(new Error(code), { code, data: data || null });
+  const ctrl = new AbortController();
+  let late = false;
+  // The script itself waits up to 25 seconds for its turn.
+  const timer = setTimeout(() => { late = true; ctrl.abort(); }, 45000);
+  const stop = () => ctrl.abort();
+  if (signal) signal.addEventListener('abort', stop);
   let data = null;
   try {
+    // A plain-text body keeps this a simple request, which Apps Script answers without a CORS preflight.
+    const res = await fetch(url, { method: 'POST', body: JSON.stringify(body), signal: ctrl.signal, credentials: 'omit', referrerPolicy: 'no-referrer' });
     data = await res.json();
   } catch (err) {
-    data = null;
+    throw fail(late ? 'timeout' : navigator.onLine === false ? 'offline' : 'unreachable');
+  } finally {
+    clearTimeout(timer);
+    if (signal) signal.removeEventListener('abort', stop);
   }
-  if (!data || data.ok !== true) throw Object.assign(new Error('sheet'), { code: (data && typeof data.error === 'string' && data.error) || 'unreachable', data });
+  if (!data || data.ok !== true) throw fail((data && typeof data.error === 'string' && data.error) || 'unreachable', data);
   return data;
 }

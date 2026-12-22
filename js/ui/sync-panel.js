@@ -1,248 +1,328 @@
-// Google Sheets sync: when to send, what to say about it, and its sheet.
+// Google Sheets sync on screen: linking, what is and isn't synced yet, and what to do when the two sides disagree.
 import { makeBackup } from '../domain/backup.js';
+import { uid } from '../domain/ids.js';
 import { plural } from '../domain/text.js';
 import { forget, parseJSON, read, write } from '../storage/browser-storage.js';
+import { catchUp, onRecovering, saving } from '../storage/ledger.js';
 import { state } from '../state.js';
+import { createSync, OLD_SYNC_KEY, SYNC_KEY } from '../sync/engine.js';
 import { callSheet, deviceCode, sheetUrlOk } from '../sync/sheets-client.js';
-import { buildVersion, els } from './dom.js';
+import { buildVersion, els, h } from './dom.js';
 import { copyText } from './export.js';
 import { ago } from './format.js';
 import { clearErrors, fieldError } from './forms.js';
 import { restoreBackup } from './import.js';
-import { renderFooter } from './redraw.js';
+import { render, renderFooter } from './redraw.js';
 import { closeSheet, openSheet, sheetIsOpen } from './sheet.js';
-import { toast } from './toast.js';
+import { hideToast, toast } from './toast.js';
 
-// The claude.ai copy can't reach other sites, so sync lives in the phone build. A few seconds after each
-// change, a full copy goes to a script the owner deployed on their own Google Sheet; nothing else sees it.
-export const SHEET_KEY = 'pocket-ledger:sheet';
+// A copy of the page opened from somewhere else can't reach other sites, so sync only shows in the published app.
+const available = Boolean(buildVersion);
+export const SYNC_KEYS = [SYNC_KEY, OLD_SYNC_KEY];
 
-const sheetAvailable = Boolean(buildVersion);
-export const sheet = { config: null, busy: false, again: false, timer: 0, error: null, paused: false, warned: false };
-export function sheetLoad() {
-  const raw = sheetAvailable ? parseJSON(read(SHEET_KEY)) : null;
-  sheet.config = raw && typeof raw === 'object' && sheetUrlOk(raw.url) && typeof raw.code === 'string' && raw.code.length >= 20 ? raw : null;
-}
-export function sheetSave(cfg) {
-  sheet.config = cfg;
-  if (cfg) write(SHEET_KEY, JSON.stringify(cfg));
-  else {
-    clearTimeout(sheet.timer);
-    forget([SHEET_KEY]);
-  }
-}
-
-function sheetProblem(err) {
-  const code = err && err.code;
-  if (code === 'offline') return "You're offline. It syncs when you're back online.";
-  if (code === 'busy') return 'The sheet was busy. It tries again with your next change.';
-  if (code === 'other-device') return 'This sheet is linked to another phone. In the sheet, choose Pocket Ledger > Link a new phone, then try again.';
-  if (code === 'would-erase') {
-    const n = (err.data && err.data.stored && err.data.stored.entries) || 0;
-    return `The sheet has ${plural(n, 'entry', 'entries')} and this phone has none, so nothing was sent. Restore from the sheet first.`;
-  }
-  if (code === 'bad-request' || code === 'script-error') return "The sheet's script had a problem. Paste the whole script again, then deploy a new version.";
-  return "Couldn't reach your sheet. Check the web app URL, and that Who has access is set to Anyone.";
-}
-// Every saved change lands here: a few seconds of quiet, then one sync with everything.
-export function sheetSoon() {
-  if (!sheet.config || state.examples || state.recovery) return;
-  if (!sheet.config.pending) {
-    sheet.config.pending = true;
-    write(SHEET_KEY, JSON.stringify(sheet.config));
-  }
-  clearTimeout(sheet.timer);
-  if (!sheet.paused) sheet.timer = setTimeout(() => sheetPush(), 2500);
-  renderSheet();
-}
-export async function sheetPush(manual = false) {
-  if (!sheet.config || state.examples || state.recovery) return false;
-  if (sheet.busy) {
-    sheet.again = true;
-    return false;
-  }
-  clearTimeout(sheet.timer);
-  sheet.busy = true;
-  renderSheet();
-  const cfg = sheet.config;
-  const backup = makeBackup({ expenses: state.expenses, bills: state.bills, settings: state.settings, currency: state.currency, today: new Date() });
-  let ok = false;
-  try {
-    const r = await callSheet(cfg, 'push', { backup });
-    if (sheet.config === cfg) {
-      cfg.last = Date.now();
-      cfg.pending = false;
-      if (typeof r.sheet === 'string' && r.sheet) cfg.name = r.sheet.slice(0, 120);
-      sheetSave(cfg);
-    }
-    sheet.error = null;
-    sheet.paused = false;
-    sheet.warned = false;
-    ok = true;
-  } catch (err) {
-    if (sheet.config === cfg) {
-      sheet.error = err;
-      sheet.paused = err.code === 'other-device' || err.code === 'would-erase';
-      // Say so once, not on every change. Being offline is expected, so it only shows in the status line.
-      // With the Google Sheets sheet open, its status line already says it: no second message.
-      const inSync = sheetIsOpen() && !els.syncForm.hidden;
-      if (!inSync && (manual || (!sheet.warned && err.code !== 'offline' && err.code !== 'busy'))) {
-        sheet.warned = true;
-        toast(`Not synced. ${sheetProblem(err)}`, err.code === 'would-erase' ? { label: 'Restore', run: sheetRestore } : undefined, 9000);
-      }
-    }
-  } finally {
-    sheet.busy = false;
-    if (sheet.again) {
-      sheet.again = false;
-      sheetSoon();
-    }
+export const sync = createSync({
+  call: callSheet,
+  urlOk: sheetUrlOk,
+  deviceCode,
+  newId: uid,
+  store: { get: (k) => (available ? parseJSON(read(k)) : null), set: (k, v) => write(k, JSON.stringify(v)), remove: (k) => forget([k]) },
+  // Only what is saved on this phone is ever sent. Never the examples, and never while a damaged ledger is waiting.
+  ledger: () => ({
+    ready: !state.examples && !state.recovery && saving.durable,
+    rev: state.rev,
+    text: () => JSON.stringify(makeBackup({ expenses: state.expenses, bills: state.bills, settings: state.settings, currency: state.currency, today: new Date() })),
+  }),
+  // Two windows of the app take turns, and each starts from what the other one saved.
+  withLock: (fn) => {
+    const go = () => {
+      if (catchUp()) render();
+      return fn();
+    };
+    return navigator.locks ? navigator.locks.request(SYNC_KEY, { ifAvailable: true }, (lock) => (lock ? go() : undefined)) : go();
+  },
+  onChange: () => {
     renderSheet();
     renderFooter();
-  }
-  return ok;
+    tell();
+  },
+});
+// A repaired ledger may hold less than the sheet does, so it is never sent by itself.
+onRecovering(() => sync.hold('recovered'));
+
+const had = (v) => (v.held ? plural(v.held.entries || 0, 'entry', 'entries') : 'its own copy');
+const HOLD_TEXT = {
+  restore: (v) => `The sheet already has ${had(v)}, and they aren't on this phone yet. Nothing has been sent, so both copies are as they were.`,
+  conflict: (v) => `The sheet has changed since this phone last synced: it now has ${had(v)}. Nothing was sent, so both copies are as they were.`,
+  behind: () => "The ledger on this phone is older than the one it last synced. Nothing was sent, so both copies are as they were.",
+  recovered: () => 'The ledger on this phone was damaged, so it may have less than the sheet does. Nothing has been sent since.',
+  'would-erase': (v) => `The sheet has ${had(v)} and this phone has none, so nothing was sent.`,
+  'stored-damaged': () => "The sheet's own copy can't be read. Look through its earlier copies, or send what's on this phone.",
+  'other-device': () => 'This sheet is now linked to another phone. To use it from this one again, choose Pocket Ledger > Link a phone in the sheet.',
+  'not-linked': () => 'The sheet no longer accepts this phone. To link it again, choose Pocket Ledger > Link a phone in the sheet.',
+  'bad-data': () => "The sheet's script didn't accept something in this ledger. Your entries are safe on this phone. Check that the script in the sheet is the latest one.",
+  'too-large': () => 'This ledger is too large for the sheet. Your entries are safe on this phone.',
+  'bad-request': () => "The sheet's script didn't understand the app. Paste the latest script over it, then deploy a new version.",
+  'old-app': () => 'The sheet has a newer script than this copy of the app. Close the app and open it again to update it.',
+  version: () => 'The sheet has a newer script than this copy of the app. Close the app and open it again to update it.',
+};
+// What a request that failed means, in words.
+export function sheetProblem(err) {
+  const code = err && err.code;
+  if (code === 'offline') return "You're offline.";
+  if (code === 'busy') return 'The sheet was busy.';
+  if (code === 'timeout') return 'The sheet took too long to answer.';
+  if (code === 'script-error') return "The sheet's script had a problem.";
+  if (code === 'copy-gone') return 'That copy is no longer in the sheet.';
+  if (code === 'no-key') return 'This browser is blocking storage, so the link to the sheet can\'t be kept.';
+  if (code === 'old-script') return 'That sheet runs the earlier setup script. Copy the new script into it and deploy a new version, then connect.';
+  if (HOLD_TEXT[code]) return HOLD_TEXT[code]({ held: err.data && err.data.stored });
+  return "Couldn't reach your sheet. Check the web app URL, and that Who has access is set to Anyone.";
 }
 
-function sheetStatus() {
-  const cfg = sheet.config;
-  if (!cfg) return 'Not set up. Keep a live copy of your entries in your own Google Sheet.';
-  const name = `“${cfg.name || 'your sheet'}”`;
-  if (sheet.busy) return `Syncing to ${name}...`;
-  if (sheet.error) return `Not synced. ${sheetProblem(sheet.error)}`;
+function statusText(v) {
+  if (!v) return 'Not set up. Keep a live copy of your entries in your own Google Sheet.';
+  const name = `“${v.name}”`;
+  if (v.busy) return `Syncing to ${name}...`;
+  if (v.hold) return `Not syncing to ${name} until you choose what to do.`;
   if (state.examples) return `Connected to ${name}. Your first entry will sync.`;
-  if (cfg.pending) return `Connected to ${name}. Changes are waiting to sync.`;
-  return cfg.last ? `Synced to ${name} ${ago(cfg.last)}.` : `Connected to ${name}.`;
+  if (!saving.durable) return `Not synced: your latest change isn't saved on this phone yet.`;
+  if (v.error && v.pending) return `Saved on this phone, not in ${name} yet. ${sheetProblem(v.error)}${v.retrying ? ' It tries again by itself.' : ' It tries again with your next change.'}`;
+  if (v.pending) return `Saved on this phone. Waiting to sync to ${name}.`;
+  return v.last ? `Synced to ${name} ${ago(v.last)}.${v.tabsDue ? " Your copy is safe, but the sheet's tabs couldn't be redrawn yet." : ''}` : `Connected to ${name}.`;
 }
 export function sheetNote() {
-  if (!sheet.config || state.examples) return '';
-  if (sheet.error || sheet.config.pending) return ' Google Sheets: not synced yet.';
-  return sheet.config.last ? ` Synced to Google Sheets ${ago(sheet.config.last)}.` : '';
+  const v = sync.view();
+  if (!v || state.examples) return '';
+  if (v.hold) return ' Google Sheets: not syncing, see Settings.';
+  if (v.pending || !v.last) return ' Google Sheets: not synced yet.';
+  return ` Synced to Google Sheets ${ago(v.last)}.`;
 }
+
+// Something that needs the owner is said once, wherever they are. What sorts itself out only shows in the status line.
+let told = '';
+function tell() {
+  const v = sync.view();
+  const now = !v ? '' : v.hold ? v.hold : v.error && !v.retrying && v.pending && !v.busy ? v.error.code : v.pending ? told : '';
+  const fresh = now && now !== told;
+  told = now;
+  if (!fresh || now === 'offline' || now === 'recovered' || now === 'restore' || (sheetIsOpen() && !els.syncForm.hidden)) return;
+  toast(`Not synced to Google Sheets. ${v.hold ? 'It needs you to choose something.' : sheetProblem(v.error)}`, { label: 'Open', run: openSync }, 9000);
+}
+
+const RELINK = ['other-device', 'not-linked'];
+const BRING = ['restore', 'conflict', 'behind', 'recovered', 'would-erase'];
+const KEEP = [...BRING, 'stored-damaged'];
 export function renderSheet() {
-  els.sSyncWrap.hidden = !sheetAvailable;
-  if (!sheetAvailable) return;
-  const linked = Boolean(sheet.config);
-  const status = sheetStatus();
+  els.sSyncWrap.hidden = !available;
+  if (!available) return;
+  const v = sync.view();
+  const status = statusText(v);
   els.sSyncStatus.textContent = status;
-  els.sSync.textContent = linked ? 'Sync settings' : 'Set up sync';
-  els.gSetup.hidden = linked;
-  els.gLinked.hidden = !linked;
-  els.gStatus.textContent = status;
-  els.gStatus.classList.toggle('is-warn', Boolean(sheet.error));
-  els.gNow.disabled = sheet.busy || state.examples;
-  els.gOpen.hidden = !(linked && sheet.config.link);
-  if (linked && sheet.config.link) els.gOpen.href = sheet.config.link;
+  els.sSync.textContent = v ? 'Sync settings' : 'Set up sync';
+  els.gSetup.hidden = Boolean(v);
+  els.gLinked.hidden = !v;
+  if (els.gStatus.textContent !== status) els.gStatus.textContent = status;
+  if (!v) return;
+  els.gStatus.classList.toggle('is-warn', Boolean(v.hold || (v.error && v.pending)));
+  els.gHold.hidden = !v.hold;
+  if (v.hold) els.gHoldText.textContent = HOLD_TEXT[v.hold] ? HOLD_TEXT[v.hold](v) : 'Something went wrong with the last sync.';
+  const show = (el, list) => { el.hidden = !list.includes(v.hold); };
+  show(els.gRelink, RELINK);
+  show(els.gLink2, RELINK);
+  show(els.gBring, BRING);
+  show(els.gKeep, KEEP);
+  els.gRetry.hidden = !v.hold || [...KEEP, ...RELINK].includes(v.hold);
+  els.gOld.hidden = !v.oldScript;
+  els.gEarlier.hidden = v.oldScript;
+  if (v.oldScript) els.gCopies.hidden = true;
+  els.gNow.disabled = v.busy || state.examples;
+  // While something waits for a decision, the choices above are the only ones that matter.
+  els.gNow.hidden = Boolean(v.hold);
+  els.gRestore.hidden = Boolean(v.hold);
+  els.gOpen.hidden = !v.link;
+  if (v.link) els.gOpen.href = v.link;
 }
+
+// The script is fetched when the sheet opens, because iOS only lets a tap copy text that is already here.
+let scriptText = '';
 function openSync() {
+  hideToast(); // it may be the one that says to come here
   clearErrors(els.syncForm);
   els.gUrl.value = '';
-  els.gScriptUrl.textContent = new URL('google-sheets-script.txt', location.href).href;
+  els.gPin.value = '';
+  els.gPin2.value = '';
+  els.gCopies.hidden = true;
+  els.gEarlier.setAttribute('aria-expanded', 'false');
+  disarmKeep();
+  const at = new URL('google-sheets-script.txt', location.href).href;
+  els.gScriptUrl.textContent = at;
+  if (!scriptText) fetch(at).then((r) => (r.ok ? r.text() : '')).then((t) => { if (/function doPost/.test(t)) scriptText = t; }, () => {});
   renderSheet();
   openSheet(els.syncForm, 'Google Sheets', null);
 }
-async function onSheetConnect(ev) {
-  ev.preventDefault();
-  if (els.gConnect.disabled) return;
-  clearErrors(els.syncForm);
-  const url = els.gUrl.value.trim();
-  if (!sheetUrlOk(url)) {
-    const msg = /\/dev(\?|$)/.test(url)
-      ? 'That is the test address. Use the Web app URL that ends in /exec (Deploy > Manage deployments).'
-      : 'Paste the Web app URL. It starts with https://script.google.com/ and ends in /exec.';
-    fieldError(els.gUrl, null, els.gError, msg);
+function copyScript() {
+  if (!scriptText) {
+    toast('Open google-sheets-script.txt at this app’s address to get the script.');
     return;
   }
-  const cfg = { url, code: deviceCode(), name: '', link: '', last: 0, pending: true };
+  copyText(`${scriptText.trim()}\n`, 'Setup script copied.', 'Setup script');
+}
+
+const pinOf = (input) => input.value.replace(/[\s-]/g, '');
+const PIN_PROBLEM = {
+  'pair-wrong': "That code isn't the one the sheet shows. Check it and try again.",
+  'pair-closed': 'That code has run out. In the sheet, choose Pocket Ledger > Link a phone to get a new one.',
+  'not-linked': 'The sheet doesn\'t know this phone yet. In the sheet, choose Pocket Ledger > Link a phone, then type the code here.',
+  'other-device': 'The sheet is linked to another phone. In the sheet, choose Pocket Ledger > Link a phone, then type the code here.',
+};
+async function onConnect(ev) {
+  ev.preventDefault();
+  if (els.gConnect.disabled || sync.linked) return;
+  clearErrors(els.syncForm);
+  const url = els.gUrl.value.trim();
+  const pin = pinOf(els.gPin);
+  if (!sheetUrlOk(url)) {
+    fieldError(els.gUrl, null, els.gError, /\/dev(\?|$)/.test(url)
+      ? 'That is the test address. Use the Web app URL that ends in /exec (Deploy > Manage deployments).'
+      : 'Paste the Web app URL. It starts with https://script.google.com/ and ends in /exec.');
+    return;
+  }
+  if (pin && !/^\d{6}$/.test(pin)) {
+    fieldError(els.gPin, null, els.gPinError, 'The code has 6 digits.');
+    return;
+  }
   els.gConnect.disabled = true;
   els.gConnect.textContent = 'Connecting...';
   try {
-    const hello = await callSheet(cfg, 'hello');
-    cfg.name = typeof hello.sheet === 'string' && hello.sheet ? hello.sheet.slice(0, 120) : 'your sheet';
-    cfg.link = typeof hello.url === 'string' && /^https:\/\/docs\.google\.com\//.test(hello.url) ? hello.url : '';
-    const stored = hello.stored || {};
-    // The sheet already has a ledger (from this phone before, or an earlier one): bring it in before
-    // anything is sent, so nothing on either side is lost. If that fails, nothing is sent at all.
-    const pulled = stored.entries > 0 || stored.bills > 0 ? await callSheet(cfg, 'pull') : null;
-    sheet.error = null;
-    sheet.paused = false;
-    sheet.warned = false;
-    sheetSave(cfg);
-    if (pulled && pulled.backup) {
-      const problem = restoreBackup(JSON.stringify(pulled.backup), { undo: false });
-      if (problem) toast(problem);
-    } else {
+    const { has } = await sync.connect({ url, pin });
+    if (has) await bringIn();
+    else {
+      sync.soon(0);
       closeSheet();
-      toast(`Connected to “${cfg.name}”.${state.examples ? ' Your first entry will sync.' : ''}`);
+      toast(`Connected to “${sync.view().name}”.${state.examples ? ' Your first entry will sync.' : ''}`);
     }
-    if (!state.examples) await sheetPush(true);
   } catch (err) {
-    if (sheet.config === cfg) sheetSave(null);
-    fieldError(els.gUrl, null, els.gError, sheetProblem(err));
+    if (err.code === 'stale') return;
+    if (PIN_PROBLEM[err.code]) fieldError(els.gPin, null, els.gPinError, PIN_PROBLEM[err.code]);
+    else fieldError(els.gUrl, null, els.gError, sheetProblem(err));
   } finally {
     els.gConnect.disabled = false;
     els.gConnect.textContent = 'Connect';
     renderSheet();
-    renderFooter();
   }
 }
-export async function sheetRestore() {
-  if (!sheet.config) return;
-  els.gRestore.disabled = true;
+
+// Brings the sheet's ledger into this one. Only once that is saved on this phone does syncing carry on; until then, and
+// if anything about it fails, nothing is sent and both copies stay as they are.
+async function bringIn(copy) {
+  const say = (text) => {
+    if (sheetIsOpen() && !els.syncForm.hidden) els.gMsg.textContent = text;
+    else toast(text, sync.view() && sync.view().hold ? { label: 'Open', run: openSync } : undefined, 9000);
+  };
+  els.gMsg.textContent = '';
+  const buttons = [els.gRestore, els.gBring, els.recoverySheet];
+  for (const b of buttons) b.disabled = true;
   try {
-    const r = await callSheet(sheet.config, 'pull');
-    if (!r.backup) {
-      toast('The sheet has nothing to restore yet.');
-      return;
+    const got = await sync.pull(copy);
+    if (got.text == null) {
+      if (!copy && !state.recovery) sync.broughtIn(got);
+      return say('The sheet has nothing to restore yet.');
     }
-    sheet.error = null;
-    sheet.paused = false;
-    const problem = restoreBackup(JSON.stringify(r.backup), { undo: false });
-    if (problem) toast(problem);
+    const wasHeld = Boolean(sync.view().hold);
+    const refused = restoreBackup(got.text, { undo: !wasHeld, done: (ok) => { if (ok && !copy) sync.broughtIn(got); } });
+    if (refused) say(`Nothing was restored. ${refused}`);
   } catch (err) {
-    toast(`Couldn't restore. ${sheetProblem(err)}`, undefined, 9000);
+    if (err.code !== 'stale') say(`Couldn't restore. ${sheetProblem(err)}`);
   } finally {
-    els.gRestore.disabled = false;
+    for (const b of buttons) b.disabled = false;
     renderSheet();
   }
 }
-function sheetDisconnect() {
-  sheetSave(null);
-  sheet.error = null;
-  sheet.paused = false;
-  closeSheet();
-  renderSheet();
-  renderFooter();
-  toast('Disconnected. Your Google Sheet keeps its copy.');
+export const sheetRestore = () => bringIn();
+
+async function toggleCopies() {
+  const open = els.gCopies.hidden;
+  els.gCopies.hidden = !open;
+  els.gEarlier.setAttribute('aria-expanded', String(open));
+  if (!open) return;
+  const line = (text) => els.gCopyList.replaceChildren(h('li', { class: 'field-hint' }, text));
+  line('Looking...');
+  try {
+    const list = (await sync.copies()).filter((c) => !c.current);
+    if (!list.length) return line('None yet. One is kept from the next sync on.');
+    els.gCopyList.replaceChildren(...list.map((c) => {
+      const at = new Date(c.syncedAt);
+      return h('li', null, h('button', { type: 'button', data: { copy: c.id } }, h('span', null, `${at.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}, ${at.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`), h('span', null, plural(Number(c.entries) || 0, 'entry', 'entries'))));
+    }));
+  } catch (err) {
+    if (err.code !== 'stale') line(sheetProblem(err));
+  }
 }
-function copySheetScript() {
-  const node = document.getElementById('sheetScript');
-  const text = node ? node.textContent.trim() : '';
-  if (!text) {
-    toast('Open google-sheets-script.txt at this app’s address to get the script.');
+
+// Replacing what the sheet has takes two taps. What it had is still there, under Earlier copies.
+let keepArmed = 0;
+function disarmKeep() {
+  clearTimeout(keepArmed);
+  keepArmed = 0;
+  els.gKeep.classList.remove('is-armed');
+  els.gKeep.textContent = "Keep only this phone's copy";
+}
+async function onKeep() {
+  if (!keepArmed) {
+    els.gKeep.classList.add('is-armed');
+    els.gKeep.textContent = "Tap again to replace the sheet's copy";
+    keepArmed = setTimeout(disarmKeep, 5000);
     return;
   }
-  copyText(`${text}\n`, 'Setup script copied.', 'Setup script');
+  disarmKeep();
+  const old = sync.view().oldScript;
+  if (await sync.push({ force: true })) toast(old ? 'Synced.' : 'Synced. What the sheet had before is under Earlier copies.');
+}
+async function onRelink() {
+  els.gPin2Error.textContent = '';
+  const pin = pinOf(els.gPin2);
+  if (!/^\d{6}$/.test(pin)) return fieldError(els.gPin2, null, els.gPin2Error, 'The code has 6 digits.');
+  els.gLink2.disabled = true;
+  try {
+    await sync.relink(pin);
+    clearErrors(els.syncForm);
+  } catch (err) {
+    if (err.code !== 'stale') fieldError(els.gPin2, null, els.gPin2Error, PIN_PROBLEM[err.code] || sheetProblem(err));
+  } finally {
+    els.gLink2.disabled = false;
+  }
+}
+function onDisconnect() {
+  sync.disconnect();
+  closeSheet();
+  toast('Disconnected. Your Google Sheet keeps its copy.');
 }
 
 els.sSync.addEventListener('click', openSync);
-els.syncForm.addEventListener('submit', onSheetConnect);
-els.gCopy.addEventListener('click', copySheetScript);
+els.syncForm.addEventListener('submit', onConnect);
+els.gCopy.addEventListener('click', copyScript);
+els.gCopy2.addEventListener('click', copyScript);
 els.gNow.addEventListener('click', async () => {
-  if (await sheetPush(true)) toast('Synced.');
+  if (await sync.push({ manual: true })) toast('Synced.');
 });
-els.gRestore.addEventListener('click', sheetRestore);
-els.gOff.addEventListener('click', sheetDisconnect);
+els.gRestore.addEventListener('click', () => bringIn());
+els.gBring.addEventListener('click', () => bringIn());
+els.gKeep.addEventListener('click', onKeep);
+els.gRetry.addEventListener('click', () => sync.retry());
+els.gLink2.addEventListener('click', onRelink);
+els.gEarlier.addEventListener('click', toggleCopies);
+els.gCopyList.addEventListener('click', (ev) => {
+  const b = ev.target.closest('[data-copy]');
+  if (b) bringIn(b.dataset.copy);
+});
+els.gOff.addEventListener('click', onDisconnect);
 
 export function startSync() {
   // Catch up when the app comes back, when the connection returns, and just before the phone pauses it.
-  document.addEventListener('visibilitychange', () => {
-    if (sheet.config && sheet.config.pending && !sheet.paused) sheetPush();
-  });
-  window.addEventListener('online', () => {
-    if (sheet.config && sheet.config.pending && !sheet.paused) sheetPush();
-  });
+  document.addEventListener('visibilitychange', () => sync.wake());
+  window.addEventListener('online', () => sync.wake());
   setInterval(() => {
-    if (!document.hidden && sheet.config) {
+    if (!document.hidden && sync.linked) {
       renderSheet();
       renderFooter();
     }
