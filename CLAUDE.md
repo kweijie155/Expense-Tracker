@@ -21,14 +21,32 @@ Read this first. It records how the app is built, how to test it, and the design
 - Hosted on GitHub Pages from `main`. There's no build step and nothing runs on a server.
 - Data stays on the phone in localStorage, under keys that start with `pocket-ledger:`. The default currency is S$ (Singapore), and it can be changed.
 
+## Working with the owner (K)
+
+- K is a GitHub beginner and usually works from their phone. Do the git and GitHub steps yourself (branch, commit, push, open the pull request) and explain results in short, plain language without jargon.
+- When K says to merge, merge the pull request into `main` yourself. Don't ask K to click buttons on GitHub unless there is no other way.
+- After a change goes live, remind K to close and reopen the app (sometimes twice) so the phone picks up the new version.
+
 ## Working rules
 
+- All paths are relative (`./`), because the site lives under the `/Expense-Tracker/` subpath (https://kweijie155.github.io/Expense-Tracker/). Keep it that way. If you add a file the app needs offline, add it to `SHELL` in `sw.js`.
+- Never break saved data. A new setting gets a safe default, and old or missing values go through the sanitizers, which backups and Sheets restore also use. Amounts are stored as integer hundredths (cents).
+- `index.html` embeds a copy of the Apps Script in `<script type="text/plain" id="sheetScript">`. Keep it identical to `google-sheets-script.txt`, and tell K whether they need to re-paste the script after a change.
 - `main` is the live site. Work on a branch. Don't push to or merge into `main` without the owner's OK.
 - **After any change to the app's files, run `npm run stamp`.** It writes every file's fingerprint into `sw.js` and the module list into `index.html`. Without it a phone can't fetch the new version, and `tests/modules.test.mjs` fails.
 - For every change that ships, give it a new version: `npm run stamp -- pocket-ledger-what-changed-YYYY-MM-DD`. It sets `VERSION` in `sw.js` and the meta tag in `index.html`, which Settings shows.
 - Category colours (`CAT_COLOR` in `js/domain/categories.js`) are repeated in `CATS` in `google-sheets-script.txt`. Change both together.
 - Modules never import each other in a circle, and `js/domain/` and `js/storage/store.js` stay free of the page. `tests/modules.test.mjs` checks both.
 - Changing `google-sheets-script.txt` means the owner has to paste it again and deploy a new version of the existing deployment. Publish the app first, then the script. If the messages between them change, raise `PROTOCOL` in both.
+
+## Features built so far
+
+- Categories: Food, Groceries, Transport, Bills, Joint account, Shopping, Health & care, Leisure, Travel, Family, Gifts, Other (`CATEGORIES`; keyword guessing in the vocab maps next to it).
+- Recurring bills (monthly and yearly), monthly budget and income, per-category limits (`settings.limits`), Last 6 months, search with an All months toggle, CSV import/export and backups.
+- **Joint account:** a third group next to Everyday and Bills. K puts a set amount in each month (`settings.joint`, cents) from `settings.jointSince` (`YYYY-MM`). It counts automatically every month; a logged transfer counts only when larger. It stays out of the everyday budget and limits, but is included in the Everything total in By category.
+- **Google Sheets sync:** K deploys `google-sheets-script.txt` as an Apps Script web app and pastes its URL into the app at runtime (no secrets in the repo). The app sends `text/plain` POSTs (hello / pull / push). The script locks to the first phone's device code and writes Entries, Bills and Summary tabs plus a hidden `_pocket_ledger_backup` tab.
+- **PIN lock:** optional 4-digit PIN, a salted PBKDF2 hash in `pocket-ledger:lock`. Not in backups or Sheets, and it survives Delete all data. Forgot PIN = a 60-second wait on the lock screen, then only the PIN is removed. Face ID can also unlock it (WebAuthn passkey).
+- Newer: spending calendar (Day by day), month recap, repeating-expense bill suggestions and Big one-offs. See the design decisions below.
 
 ## Installing on an iPhone
 - iOS keeps the icon and name an app had when it was added to the home screen. A new one only shows after adding it again.
