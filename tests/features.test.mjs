@@ -328,7 +328,9 @@ test('the lock screen has a Face ID button, and a failed Face ID leaves the PIN 
     await pause(page, 1200);
     assert.ok(await page.locator('#lock').isVisible(), 'still locked');
     assert.ok(await page.locator('#lockBio').isVisible(), 'a Face ID button to try again');
-    assert.equal(await page.locator('#lockBio').innerText(), 'Use Face ID');
+    assert.equal(await page.locator('#lockBio').getAttribute('aria-label'), 'Unlock with Face ID', 'named for VoiceOver');
+    assert.doesNotMatch(await page.locator('#lock').innerText(), /use face id/i, 'the picture alone, no words');
+    assert.ok(await page.locator('.lock-mark').isHidden(), 'it takes the place of the PL mark');
     assert.equal((await page.locator('#lockMsg').innerText()).trim(), '', 'the automatic try fails quietly');
     await page.locator('#lockBio').tap();
     await page.waitForFunction(() => /didn't unlock/.test(document.getElementById('lockMsg').textContent), null, { timeout: 4000 });
@@ -337,6 +339,29 @@ test('the lock screen has a Face ID button, and a failed Face ID leaves the PIN 
       await pause(page, 120);
     }
     await page.waitForFunction(() => document.getElementById('lock').hidden, null, { timeout: 4000 });
+  });
+});
+
+test('the ring on the lock screen counts the digits, and messages never move the keypad', async () => {
+  await withApp({ host: 'localhost' }, async (page) => {
+    await setPin(page);
+    await page.reload();
+    await pause(page, 700);
+    assert.ok(await page.locator('.lock-mark').isVisible(), 'the PL mark, with no Face ID set up');
+    const lit = () => page.locator('.lock-seg.is-on').count();
+    const key = () => page.locator('#lockPad [data-digit="5"]').boundingBox().then((b) => Math.round(b.y));
+    const at = await key();
+    assert.equal(await lit(), 0);
+    for (const d of '99') await page.locator(`#lockPad [data-digit="${d}"]`).tap();
+    assert.equal(await lit(), 2);
+    assert.equal(await page.locator('#lockDots').getAttribute('aria-label'), '2 of 4 digits entered');
+    await page.locator('#lockDel').tap();
+    assert.equal(await lit(), 1);
+    for (const d of '999') await page.locator(`#lockPad [data-digit="${d}"]`).tap();
+    await page.waitForFunction(() => /Wrong PIN/.test(document.getElementById('lockMsg').textContent), null, { timeout: 4000 });
+    await pause(page, 900);
+    assert.equal(await lit(), 0, 'and starts over after a wrong one');
+    assert.equal(await key(), at, 'the keypad stays put');
   });
 });
 

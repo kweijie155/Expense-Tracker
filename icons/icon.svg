@@ -1,14 +1,19 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <title>PL</title>
   <defs>
-    <radialGradient id="g" cx="50%" cy="0%" r="85%">
-      <stop offset="0" stop-color="#d8c487" stop-opacity="0.22"/>
-      <stop offset="0.7" stop-color="#d8c487" stop-opacity="0"/>
-    </radialGradient>
+    <linearGradient id="bg" x1="0" y1="0" x2="0.3" y2="1">
+      <stop offset="0" stop-color="#1d201f"/>
+      <stop offset="1" stop-color="#060708"/>
+    </linearGradient>
+    <linearGradient id="gold" gradientUnits="userSpaceOnUse" x1="110" y1="120" x2="270" y2="390">
+      <stop offset="0" stop-color="#f1e1ad"/>
+      <stop offset="1" stop-color="#c6aa62"/>
+    </linearGradient>
   </defs>
-  <rect width="512" height="512" fill="#060708"/>
-  <rect width="512" height="512" fill="url(#g)"/>
-  <circle cx="256" cy="256" r="150" fill="none" stroke="#1b1e22" stroke-width="44"/>
-  <circle cx="256" cy="256" r="150" fill="none" stroke="#d8c487" stroke-width="44" stroke-linecap="round"
-    stroke-dasharray="678.58 9999" transform="rotate(-90 256 256)"/>
-  <circle cx="256" cy="256" r="22" fill="#8fd18a"/>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <g fill="none" stroke-width="48" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M192 284a76 76 0 0 1-76-76" stroke="#343a3e"/>
+    <path d="M116 384V208a76 76 0 1 1 76 76" stroke="url(#gold)"/>
+    <path d="M334 132V384H398" stroke="#f3f1ec"/>
+  </g>
 </svg>

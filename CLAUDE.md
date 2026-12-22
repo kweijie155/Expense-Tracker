@@ -9,7 +9,7 @@ Read this first. It records how the app is built, how to test it, and the design
   - `index.html` holds the HTML, CSS and JS.
   - `sw.js` is the offline cache.
   - `manifest.webmanifest`.
-  - `icons/`.
+  - `icons/`: the PL monogram. `icon.svg` is the drawing; the PNGs (180, 192, 512 and a maskable 512) are renders of it, so redo all of them if it changes.
   - `fonts/` holds Manrope, self-hosted.
   - `google-sheets-script.txt` is the Apps Script the owner pastes into their own Google Sheet for the optional sync.
 - Hosted on GitHub Pages from `main`. There's no build step and nothing runs on a server.
@@ -22,6 +22,10 @@ Read this first. It records how the app is built, how to test it, and the design
 - Category colours (`CAT_COLOR` in `index.html`) are repeated in `CATS` in `google-sheets-script.txt`. Change both together.
 - Pure logic sits between `/* LOGIC START (pure functions, no DOM) */` and `/* LOGIC END */`. Keep the DOM out of it, because the tests load that block on its own.
 
+## Installing on an iPhone
+- iOS keeps the icon and name an app had when it was added to the home screen. A new one only shows after adding it again.
+- A second copy on the home screen starts empty, and removing a copy takes its data along. The safe order: back up, add the new one, restore the backup there, check it, and only then remove the old one. PIN and Face ID are set up again, and Google Sheets sync has to be linked to the new copy.
+
 ## Tests
 
 - Run `node --test tests/*.test.mjs`. Plain `node --test tests/` doesn't find the files.
@@ -30,6 +34,7 @@ Read this first. It records how the app is built, how to test it, and the design
   - touch emulation;
   - a fixed clock of Mon 21 Dec 2026, 10:00 Singapore time;
   - the built-in demo data.
+- `tests/today.test.mjs` covers the With bills ring, This month so far, the calendar's category switch, big one-offs, and the app's name and icon. It uses `plainSeed()`: no budget and no pay, on Tue 22 Dec 2026. That's how the owner's own app is set up, so check new work in that state first.
 - `tests/features.test.mjs` covers the calendar, the recap, repeating expenses and Face ID, with the same setup.
   - Face ID runs on Chromium's virtual authenticator. It needs `host: 'localhost'`, because an IP address can't hold a passkey.
   - `openApp` also takes `now` (another date) and `setup(page, ctx)` (runs before the page loads).
@@ -52,20 +57,23 @@ Keep these unless the owner says otherwise.
 - **No visible scrollbars anywhere.** Everything still scrolls by touch, wheel and keys (`scrollbar-width: none` plus `::-webkit-scrollbar`).
 - **Dark, Oura-style look.**
   - Palette tokens live in `:root`, and the font is Manrope.
-  - Today shows three rings: Today, This month and Savings.
+  - Today shows three rings: Today, This month and With bills.
   - The status words are On track / Fair / Pay attention. That's Oura's ladder, chosen on purpose.
+- **The app is called PL on the home screen,** short for Pocket Ledger. The full name stays inside the app and in the manifest's `name`.
+- **No words for Face ID on the lock screen,** only the picture.
+- **No hint text under the log field.**
 - **Whole-unit amounts** in allowances, "left" figures and the donut centre, because false precision invites spending to the cent. Exact amounts are shown nearby.
 
 ### Layout and navigation (Dec 2026 review)
 - **Below 900 px:** a bottom tab bar with Today | + | Month (`#tabbar`, `body[data-tab]`).
-  - Today: log, rings, last month's recap (first week of a month only), today's focus, This month so far, Bills.
-  - Month: month review chart, the month's recap (finished months only), Day by day, By category, Last 6 months, Entries.
+  - Today: log, rings, last month's recap (first week of a month only), This month so far, Bills.
+  - Month: month review chart, the month's recap (finished months only), Day by day, By category, Last 6 months, Big one-offs (when there are any), Entries.
   - **+** switches to Today, scrolls to the top and focuses the log field.
   - Each tab remembers its own scroll position. Tapping the tab you're already on scrolls it to the top.
   - `history.scrollRestoration = 'manual'`, so closing a sheet with Back doesn't make the browser jump the page.
 - **900 px and up:** two columns side by side, with no tab bar.
 - **Jumps between sections:**
-  - "See entries" (in today's focus) and the "See N {Category} entries" link (under a tapped category) both move to the Month tab, at the filtered entries list.
+  - The biggest rise (in This month so far) and the "See N {Category} entries" link (under a tapped category) both move to the Month tab, at the filtered entries list.
   - Tapping a category also dims the other rows' swatches and bars, but not their text.
   - Tapping a month in Last 6 months scrolls to the review card, not to the month name, so the name stops clear of the iPhone's clock.
 - **Month nav:** a fixed 44 px arrow on each side, with the month name on one line in between.
@@ -75,12 +83,26 @@ Keep these unless the owner says otherwise.
 - **6-month amounts** have no currency symbol, so the columns don't collide at 320 px.
 - **Status-bar strip:** a solid strip behind the iOS status bar appears once the page scrolls (`body.is-scrolled`), because the app uses `black-translucent`.
 
+### Rings and This month so far (Today tab)
+- **The With bills ring** is everyday spending (grey) plus bills paid (amber), the same colours as Last 6 months. The full ring is that plus the bills still due, so the open end is what is still to come. It needs no budget and no pay.
+  - The savings rate moved into this ring's details, with the "Add take-home pay" link.
+  - With no budget, the first two rings' details offer "Set a budget".
+- **This month so far** replaced Today's focus and the old table of the same name (Dec 2026, the owner's request). Left: a line of everyday spending against the same days last month. Right: the biggest rise.
+  - The two sides share a plot height and a baseline, and stay side by side at 320 px.
+  - The figure is in words ("S$997 more"). The lines are named at their ends, and the gap between them is shaded.
+  - Touching the line shows both months up to that day in the same figures. There's no floating tip, as there's no room for one.
+  - Nothing up: it shows the biggest fall. Nothing last month: the top category, against everything. Nothing in either month: no card.
+  - **The entrance plays once per opening,** when the card is on screen and the lock is off (`sofarCue`, `sofarTry`, `sofarDone`): lines draw, bars grow, figures count up, about 1.5 s in all. Unlocking, or coming back after five minutes, counts as opening. Changing tab doesn't.
+- Overdue bills and category limits lost their line in Today's focus. The Bills card and By category still show them.
+
 ### Day by day (calendar heatmap)
-- **Everyday spending only,** like the rings and the chart. Weeks start on Monday.
+- **It follows the Everyday / With bills / Everything switch.** The switch is on this card and on By category, and both always show the same choice (`state.catScope`).
+- **A picked category wins:** the calendar shows only that category, and its "Only {Category}" chip takes the switch's place.
+- Weeks start on Monday.
 - **One blue ramp** (`--heat-1` to `--heat-4`), brighter for more. Blue because gold means "selected" or "tap me", orange is Bills, and green, amber and red are the status colours. Every step is at least 3:1 against the card, and its day number at least 4.5:1.
-- **The steps mean something:** half a day's budget, a day's budget, two days' budget. With no budget they are quarters of the busiest day.
+- **The steps mean something:** half a day's budget, a day's budget, two days' budget. That only fits Everyday with a budget. In every other view they split the different daily amounts into four even groups, so one rent payment doesn't flatten the rest of the month.
 - A day with nothing spent has an outline and no fill. Days still to come have neither and can't be tapped.
-- Tapping a day shows its figures under the calendar, scrolled clear of the tab bar. "See entries" clears any filter and goes to that day.
+- Tapping a day shows its figures under the calendar, scrolled clear of the tab bar. "See entries" goes to that day, and keeps a picked category.
 - Days before the very first entry don't count as no-spend days (`firstTracked`), here and in the recap.
 - At 320 px the days are about 33 px wide (44 px tall). Seven columns don't fit otherwise.
 
@@ -89,6 +111,11 @@ Keep these unless the owner says otherwise.
 - **Today tab:** a short version from the 1st to the 7th, until it's dismissed (`recapSeen` in prefs) or the week is over.
 - It compares whole months, and uses today's budget and pay, because past budgets aren't stored. The "Vs" row is left out when the month before is empty.
 - Status for everyday spending: within budget is On track, up to 5% over is Fair, more is Pay attention.
+
+### Big one-offs (Month tab, right before Entries)
+- `bigOneOffs`: everyday entries under a name that no other month has, logged at most twice that month, and large for this ledger: at least 50, three times a typical entry, and 5% of an ordinary month. The five biggest are shown.
+- Something that carries on the next month drops off, because it wasn't a one-off.
+- No card when there are none. Tapping a row opens the entry.
 
 ### Repeating expenses offered as bills
 - `repeatingBills` looks at the last six months: once a month, months in a row up to this or last month, within 6 days of each other, amounts within 10%. Two months are enough when the amount is identical or it's logged under Bills. Otherwise it takes three.
@@ -100,9 +127,14 @@ Keep these unless the owner says otherwise.
 - **It sits on top of the PIN and never replaces it.** Only offered once a PIN is set. Turning the lock off or using Forgot removes both. Changing the PIN keeps Face ID.
 - The passkey's id is in the lock record (`bio`). With no server nothing checks the signature, so like the PIN it keeps people out of the screen and doesn't encrypt anything.
 - iOS may accept the phone's own passcode in place of a face. Settings says so.
-- It asks by itself when the lock comes up. A refusal stays quiet and leaves the PIN pad and a "Use Face ID" button.
+- It asks by itself when the lock comes up. A refusal stays quiet and leaves the PIN pad, and the Face ID picture in the ring asks again.
 - **The prompt can hide the page.** `bioBusy` and `bioHid` stop that from counting as leaving the app, which would lock it again or ask in a loop. Entering the PIN cancels a prompt that is still open.
 - The name comes from the screen's shape (`bioName`): long screens say Face ID, 16:9 iPhones say Touch ID.
+
+### Lock screen
+- **One ring does everything:** a quarter lights up per digit (there are no separate dots), it turns red for a wrong PIN and green for the right one, and an arc runs round it while Face ID is looking.
+- In the middle: the PL mark, or the Face ID picture as a button when Face ID is on. It has no visible words, so it needs its `aria-label`.
+- The message line always keeps room for two lines, so the keypad never moves under a finger.
 
 ### Sheets (edit expense, bills, settings, sync, paste)
 - **Bottom sheets on phones, and on short screens such as a phone held sideways (under 560 px tall).** They have a grab handle and slide up.
@@ -135,6 +167,7 @@ Keep these unless the owner says otherwise.
 - **Ring VoiceOver labels give the figures only.** `aria-expanded` already says the ring opens details.
 
 ### Motion
+- **The Today chart's entrance is the one longer animation** (see This month so far). Everything else stays short.
 - **Entrances** use `cubic-bezier(0.16, 1, 0.3, 1)`. Sheets slide up over 0.32 s with `cubic-bezier(0.32, 0.72, 0, 1)`.
 - **Exits are faster:** 0.2 s ease-in.
 - **Ring fill:** 0.6 s. **Chip press:** scale 0.96.

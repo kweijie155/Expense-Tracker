@@ -89,16 +89,84 @@ test('month review and six-month trend', () => {
 // ---- Calendar heatmap, month-end recap, repeating expenses ----
 const E = (id, date, note, cat, cents, extra = {}) => ({ id, created: 0, date, note, cat, cents, ...extra });
 
-test('heatmap levels: steps of the daily budget, or of the busiest day without one', () => {
+test('heatmap levels: steps of the daily budget, or of the days themselves without one', () => {
   // S$310 over 31 days is S$10 a day: half, one and two days' worth mark the steps.
   const daily = [0, 400, 500, 900, 1000, 1500, 2000, 2500];
   const withBudget = L.heatLevels(daily, 31000, 31);
   assert.deepEqual(withBudget.cuts, [500, 1000, 2000]);
   assert.deepEqual(withBudget.levels, [0, 1, 1, 2, 2, 3, 3, 4]);
-  const noBudget = L.heatLevels([0, 100, 250, 500, 800, 1000], null, 30);
-  assert.deepEqual(noBudget.cuts, [250, 500, 750]);
-  assert.deepEqual(noBudget.levels, [0, 1, 1, 2, 4, 4]);
+  // Without one, one huge day (the rent) must not flatten all the others into the first step.
+  const rent = L.heatLevels([160000, 0, 180, 5200, 860, 3990, 8815, 180], null, 31);
+  assert.equal(rent.levels[0], 4);
+  assert.ok(new Set(rent.levels).size >= 4, `all four steps in use: ${rent.levels}`);
+  assert.ok(rent.cuts[0] < rent.cuts[1] && rent.cuts[1] < rent.cuts[2], 'steps always climb');
+  assert.ok(rent.levels[2] < rent.levels[5] && rent.levels[5] < rent.levels[6], 'more spending is never a lower step');
+  // Too few different days for that: quarters of the busiest one.
+  assert.deepEqual(L.heatLevels([0, 100, 1000, 0], null, 30), { cuts: [250, 500, 750], levels: [0, 1, 4, 0] });
+  assert.deepEqual(L.heatLevels([0, 160000], null, 30).levels, [0, 4]);
   assert.deepEqual(L.heatLevels([0, 0], null, 30).levels, [0, 0]);
+});
+
+test('day totals follow the category switch, or one category', () => {
+  const list = [
+    E('a', '2026-12-01', 'Rent', 'bills', 160000), E('b', '2026-12-01', 'Kopi', 'food', 180), E('c', '2026-12-02', 'Grab', 'transport', 1420),
+    E('d', '2026-12-03', 'To joint', 'joint', 50000), E('e', '2026-12-03', 'Lunch', 'food', 650), E('f', '2026-11-03', 'Lunch', 'food', 999),
+  ];
+  const rv = L.monthReview(list, { y: 2026, m: 12 }, new Date(2026, 11, 22));
+  const first3 = (scope, cat) => L.dayTotals(rv, scope, cat).slice(0, 3);
+  assert.equal(L.dayTotals(rv, 'everyday').length, 31);
+  assert.deepEqual(first3('everyday'), [180, 1420, 650]);
+  assert.deepEqual(first3('all'), [160180, 1420, 650]);
+  assert.deepEqual(first3('everything'), [160180, 1420, 50650]);
+  assert.deepEqual(first3('everyday', 'food'), [180, 0, 650]);
+  assert.deepEqual(first3('everyday', 'bills'), [160000, 0, 0], 'a picked category wins over the switch');
+});
+
+test('dashboard: running totals for this month and the same days last month', () => {
+  const list = [
+    E('a', '2026-12-01', 'Kopi', 'food', 200), E('b', '2026-12-03', 'Lunch', 'food', 800), E('c', '2026-12-04', 'Later', 'food', 5000), E('r', '2026-12-01', 'Rent', 'bills', 160000),
+    E('d', '2026-11-02', 'Lunch', 'food', 500), E('e', '2026-11-03', 'Shirt', 'shopping', 4000), E('f', '2026-11-04', 'Past the cut-off', 'food', 9000),
+  ];
+  const at = (d, m = 12) => L.dashboard({ entries: list, bills: [], budget: null, income: null, today: new Date(2026, m - 1, d) });
+  const ds = at(3);
+  assert.deepEqual(ds.path, [200, 200, 1000]);
+  assert.deepEqual(ds.prevPath, [0, 500, 4500]);
+  assert.equal(ds.mover.cat, 'food');
+  assert.equal(ds.mover.delta, 500);
+  assert.deepEqual({ cat: ds.faller.cat, cents: ds.faller.cents, before: ds.faller.before, delta: ds.faller.delta }, { cat: 'shopping', cents: 0, before: 4000, delta: -4000 });
+  // The 31st against a 30-day month: this month's line has one day more.
+  const end = at(31);
+  assert.equal(end.path.length, 31);
+  assert.equal(end.prevPath.length, 30);
+});
+
+test('big one-offs: large, everyday, and not logged in any other month', () => {
+  const list = [];
+  for (let d = 1; d <= 20; d++) list.push(E(`k${d}`, `2026-12-${String(d).padStart(2, '0')}`, 'Kopi', 'food', 180), E(`o${d}`, `2026-11-${String(d).padStart(2, '0')}`, 'Kopi', 'food', 180));
+  list.push(
+    E('jacket', '2026-12-12', 'Winter jacket', 'shopping', 18900),
+    E('flight', '2026-12-06', 'Flight to Tokyo', 'leisure', 64000),
+    E('small', '2026-12-07', 'Umbrella', 'shopping', 1500),
+    E('groc', '2026-12-08', 'FairPrice', 'groceries', 9000), E('groc0', '2026-11-08', 'fairprice', 'groceries', 9800),
+    E('hotel1', '2026-12-20', 'Hotel', 'leisure', 30000), E('hotel2', '2026-12-21', 'Hotel', 'leisure', 30000),
+    E('rent', '2026-12-01', 'New rent', 'bills', 160000),
+    E('gym1', '2026-12-02', 'Gym class', 'health', 9000), E('gym2', '2026-12-09', 'Gym class', 'health', 9000), E('gym3', '2026-12-16', 'Gym class', 'health', 9000),
+  );
+  const r = L.bigOneOffs(list, { y: 2026, m: 12 });
+  assert.deepEqual(r.items.map((e) => e.id), ['flight', 'hotel1', 'hotel2', 'jacket'], 'biggest first; no regulars, bills, habits or small things');
+  assert.equal(r.total, 142900);
+  assert.ok(r.share > 0.7 && r.share < 0.85, `share of everyday spending: ${r.share}`);
+  // Looking back, something that carried on in the next month was not a one-off after all.
+  const later = [...list, E('jacket2', '2027-01-04', 'winter jacket', 'shopping', 900)];
+  assert.ok(!L.bigOneOffs(later, { y: 2026, m: 12 }).items.some((e) => e.id === 'jacket'));
+  assert.deepEqual(L.bigOneOffs([], { y: 2026, m: 12 }), { items: [], more: 0, total: 0, share: 0 });
+  // A long list keeps the five biggest and says how many are left out.
+  const many = L.bigOneOffs([...list, E('m1', '2026-12-03', 'Lamp', 'shopping', 12000), E('m2', '2026-12-04', 'Kettle', 'shopping', 11000)], { y: 2026, m: 12 });
+  assert.equal(many.items.length, 5);
+  assert.equal(many.more, 1);
+  // On the 1st, one ordinary buy is not "big" just because it is all there is so far.
+  const first = [...list.filter((e) => e.date < '2026-12-01'), E('x', '2026-11-15', 'Sofa', 'shopping', 90000), E('t', '2026-12-01', 'Taxi to airport', 'transport', 3200)];
+  assert.deepEqual(L.bigOneOffs(first, { y: 2026, m: 12 }).items, []);
 });
 
 test('month recap: totals against budget and last month, top categories, bills and days', () => {
