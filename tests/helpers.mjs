@@ -45,6 +45,7 @@ export async function openApp(browser, base, { width = 390, height = 844, seed =
     reducedMotion: reduced ? 'reduce' : 'no-preference',
   });
   const page = await ctx.newPage();
+  page.setDefaultTimeout(8000);
   page.errors = [];
   page.on('pageerror', (e) => page.errors.push(e.message));
   await page.clock.setFixedTime(now);

@@ -6,7 +6,7 @@ import { learnCategories } from '../js/domain/categorize.js';
 import { heatLevels } from '../js/domain/chart-math.js';
 import { makeExamples } from '../js/domain/examples.js';
 import { bigOneOffs, dashboard, dayTotals, monthRecap, monthReview, monthTrend, paceStatus, todayStatus } from '../js/domain/insights.js';
-import { compactWhole, formatMoney, formatPct, formatWhole, parseAmount } from '../js/domain/money.js';
+import { amountProblem, compactWhole, formatMoney, formatPct, formatWhole, parseAmount, readAmount } from '../js/domain/money.js';
 import { parseQuick, quickPickApplies } from '../js/domain/quick-entry.js';
 
 const engine = learnCategories([]);
@@ -236,4 +236,36 @@ test('monthRecap: days before the very first entry are not no-spend days', () =>
   const entries = [E('a', '2026-11-21', 'Lunch', 'food', 1000), E('b', '2026-11-25', 'Lunch', 'food', 1000)];
   const r = monthRecap(entries, { y: 2026, m: 11 }, { today: new Date(2026, 11, 21) });
   assert.deepEqual([r.noSpendDays, r.trackedDays], [8, 10]);
+});
+
+test('amounts: only what can be read one way', () => {
+  const ok = { '12.': 1200, '.5': 50, '1,234,567.80': 123456780, '1.234,50': 123450, '12 SGD': 1200, 'sgd12.50': 1250, '$5': 500, '12.5000': 1250, '999999999': 99999999900 };
+  for (const [raw, cents] of Object.entries(ok)) assert.equal(parseAmount(raw), cents, raw);
+  const no = { '1,2,3': 'format', '12,34,567': 'format', '1.2.3': 'format', '1,23,456': 'format', 'x2': 'format', 'kopi1.80': 'format', '-5': 'format', '12.345': 'decimals', '12.500': 'decimals', '1.234': 'decimals', '0.00': 'zero', '': 'empty', 'US$5': 'currency', '¥1200': 'currency', '€5': 'currency', 'RM12': 'currency', '9999999999999999': 'large' };
+  for (const [raw, error] of Object.entries(no)) assert.equal(readAmount(raw).error, error, raw);
+  assert.equal(parseAmount('$5', 2, 'MYR'), null, 'a dollar sign in a ringgit ledger is another currency');
+  assert.equal(parseAmount('rm5', 2, 'MYR'), 500);
+  assert.equal(parseAmount('1.250.000', 0, 'IDR'), 125000000);
+  assert.match(amountProblem('12.345'), /two decimals/);
+  assert.match(amountProblem('€5'), /S\$ \(SGD\)/);
+});
+
+test('quick add never joins or guesses digits', () => {
+  const q = (t, code = 'SGD') => parseQuick(t, engine, code === 'IDR' ? 0 : 2, code);
+  const reads = [
+    ['kopi1.80', 180, 'Kopi'], ['kopi$2', 200, 'Kopi'], ['7 eleven 5.60', 560, '7 eleven'], ['7 eleven 5', 500, '7 eleven'], ['5 7 eleven', 500, '7 eleven'],
+    ['forever 21 39.90', 3990, 'Forever 21'], ['2 kopi 3.60', 360, '2 kopi'], ['kopi x2 3.60', 360, 'Kopi x2'], ['m1 45', 4500, 'M1'], ['7-eleven 4', 400, '7-eleven'],
+    ['rent 1,600', 160000, 'Rent'], ['sgd 12 lunch', 1200, 'Lunch'], ['lunch 12 sgd', 1200, 'Lunch'], ['laptop 1,899.00', 189900, 'Laptop'], ['kopi 1,80', 180, 'Kopi'], ['500ml milk 3', 300, '500ml milk'],
+  ];
+  for (const [t, cents, note] of reads) assert.deepEqual([q(t).cents, q(t).note, q(t).problem], [cents, note, ''], t);
+  const asks = { 'kopi 1,2,3': /"1,2,3" isn't an amount/, '7 Eleven': /^$/, 'microsoft 365': /^$/, 'kopi2': /space before the amount/, 'ramen ¥1200': /S\$ \(SGD\)/, 'ramen 1200 jpy': /S\$ \(SGD\)/, 'usd 12 lunch': /S\$ \(SGD\)/, 'cable 12.345': /two decimals/, 'kopi 1.80 2.50': /Two amounts/ };
+  for (const [t, why] of Object.entries(asks)) {
+    assert.equal(q(t).cents, null, t);
+    assert.match(q(t).problem, why, t);
+  }
+  assert.equal(q('7 Eleven').note, '7 Eleven', 'the name stays whole');
+  assert.equal(q('bakso 125.000', 'IDR').cents, 12500000);
+  assert.deepEqual([q('kopi 1.80 yesterday #transport').cat, q('kopi 1.80 yesterday #transport').when], ['transport', 'yesterday']);
+  const own = learnCategories([{ date: '2026-12-01', created: 1, cents: 1, note: 'Gate 88', cat: 'leisure' }]);
+  assert.deepEqual([parseQuick('12 gate 88', own).cents, parseQuick('12 gate 88', own).note], [1200, 'Gate 88'], 'a name from your own entries');
 });

@@ -1,9 +1,11 @@
 // Adding or editing a bill.
+import { linkPayment, periodAt } from '../domain/bills.js';
 import { uid } from '../domain/ids.js';
-import { parseAmount } from '../domain/money.js';
+import { amountProblem, parseAmount } from '../domain/money.js';
+import { unlinkBill } from '../domain/records.js';
 import { plural } from '../domain/text.js';
 import { leaveExamples, persist, restoreCats } from '../storage/ledger.js';
-import { amountForInput, decimals, forgetLearned, state } from '../state.js';
+import { amountForInput, decimals, forgetLearned, money, state } from '../state.js';
 import { els, h, mqFine } from './dom.js';
 import { notSaved } from './format.js';
 import { clearErrors, fieldError, firstInvalid, radio, setRadio } from './forms.js';
@@ -34,18 +36,21 @@ export function openBillSheet(id, from = null) {
   els.bMonth.value = String(b && b.month ? b.month : state.dash.m);
   syncBillFreq();
   els.bDelete.hidden = !b;
+  const row = b ? state.dash.billRows.find((x) => x.id === b.id) : null;
+  els.bPartWrap.hidden = !(row && row.part && row.dueThisMonth);
+  if (!els.bPartWrap.hidden) els.bPartText.textContent = `${money(row.paidCents + row.laterCents)} paid so far, ${money(row.left)} left. If the bill came to less this time, that's all of it.`;
   openSheet(els.billForm, b ? 'Edit bill' : 'Add a bill', mqFine.matches ? els.bName : null);
 }
 function onBillSubmit(ev) {
   ev.preventDefault();
   clearErrors(els.billForm);
   const name = els.bName.value.trim().replace(/\s+/g, ' ').slice(0, 60);
-  const cents = parseAmount(els.bAmount.value, decimals());
+  const cents = parseAmount(els.bAmount.value, decimals(), state.currency);
   const day = Number(els.bDay.value.trim());
   const freq = radio('bFreq') === 'yearly' ? 'yearly' : 'monthly';
   const month = Number(els.bMonth.value);
   if (!name) fieldError(els.bName, null, els.bNameError, 'Give the bill a name.');
-  if (cents == null) fieldError(els.bAmount, els.bAmountBox, els.bAmountError, 'Enter an amount above 0.');
+  if (cents == null) fieldError(els.bAmount, els.bAmountBox, els.bAmountError, amountProblem(els.bAmount.value, decimals(), state.currency));
   if (!Number.isInteger(day) || day < 1 || day > 31) fieldError(els.bDay, null, els.bDayError, 'Pick a day from 1 to 31.');
   const bad = firstInvalid(els.billForm);
   if (bad) return bad.focus();
@@ -68,7 +73,7 @@ function onBillSubmit(ev) {
       if (!e || e.billId) continue;
       moved.push({ id: e.id, cat: e.cat, catSource: e.catSource });
       e.cat = 'bills';
-      e.billId = bill.id;
+      linkPayment(e, bill.id, periodAt(bill, e.date), true);
       delete e.catSource;
     }
     if (moved.length) forgetLearned();
@@ -83,7 +88,7 @@ function onBillSubmit(ev) {
       state.bills = state.bills.filter((x) => x.id !== bill.id);
       // By id: another tab may have saved since, which reloads every entry.
       const ids = new Set(moved.map((m) => m.id));
-      for (const e of state.expenses) if (ids.has(e.id) && e.billId === bill.id) delete e.billId;
+      for (const e of state.expenses) if (ids.has(e.id) && e.billId === bill.id) unlinkBill(e);
       restoreCats(moved);
       persist();
       render();
@@ -95,12 +100,16 @@ function onBillDelete() {
   closeSheet();
   if (i < 0) return render();
   const [removed] = state.bills.splice(i, 1);
+  // Its payments stay as Bills entries, tied to nothing.
+  const were = new Map(state.expenses.filter((e) => e.billId === removed.id).map((e) => [e.id, { billFor: e.billFor, settles: e.settles }]));
+  for (const e of state.expenses) if (were.has(e.id)) unlinkBill(e);
   persist();
   render();
   toast(`${removed.name} removed. Past payments stay in your entries.`, {
     label: 'Undo',
     run: () => {
       state.bills.push(removed);
+      for (const e of state.expenses) if (were.has(e.id) && !e.billId && e.cat === 'bills') Object.assign(e, { billId: removed.id }, were.get(e.id));
       persist();
       render();
     },
@@ -114,3 +123,27 @@ els.billForm.addEventListener('change', (ev) => {
   if (ev.target.name === 'bFreq') syncBillFreq();
 });
 els.bDelete.addEventListener('click', onBillDelete);
+// The bill came to less than usual: what has been paid is all of it.
+els.bSettle.addEventListener('click', () => {
+  const row = state.dash.billRows.find((x) => x.id === state.editingBillId);
+  closeSheet();
+  if (!row) return render();
+  const list = state.expenses.filter((e) => row.paidIds.includes(e.id));
+  const before = list.map((e) => ({ ...e }));
+  for (const e of list) linkPayment(e, row.id, row.period, true);
+  const saved = persist();
+  render();
+  toast(saved ? `${row.name} counts as fully paid.` : notSaved(), {
+    label: 'Undo',
+    run: () => {
+      for (const old of before) {
+        const e = state.expenses.find((x) => x.id === old.id);
+        if (!e) continue;
+        unlinkBill(e);
+        if (old.billId) linkPayment(e, old.billId, old.billFor, old.settles);
+      }
+      persist();
+      render();
+    },
+  });
+});

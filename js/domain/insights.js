@@ -66,7 +66,7 @@ export function dashboard({ entries, bills, budget, income, joint = null, today 
   const billsPaid = total(month.filter(isBill));
   // Logged with a date still to come: in the month, but not spent yet.
   const billsLater = total(month.filter((e) => isBill(e) && e.date > tISO));
-  const billsDue = billRows.filter((b) => b.dueThisMonth && !b.paid).reduce((s, b) => s + b.cents, 0);
+  const billsDue = billRows.filter((b) => b.dueThisMonth).reduce((s, b) => s + b.left, 0);
   const jointPaid = total(month.filter(isJoint));
   const jointSet = joint > 0 ? joint : null;
   const jointDue = jointSet ? Math.max(0, jointSet - jointPaid) : 0;

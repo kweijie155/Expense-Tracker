@@ -220,3 +220,7 @@ input[type="date"]::-webkit-calendar-picker-indicator { opacity: 0.55; cursor: p
 .check { display: flex; align-items: flex-start; gap: 12px; min-height: 44px; padding-block: 11px; font-size: 14px; line-height: 1.5; color: var(--ink); cursor: pointer; }
 .check input { flex: none; width: 22px; height: 22px; margin: 0; accent-color: var(--gold); }
 .check input:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+/* A bill that is only part paid: what is left, and the way to say that was all of it. */
+.bill-part-box { display: grid; gap: 12px; justify-items: start; padding: 14px; border: 1px solid var(--rule); border-radius: 16px; font-size: 14px; line-height: 1.5; color: var(--ink); }
+.field-hint.is-warn { color: var(--watch); }

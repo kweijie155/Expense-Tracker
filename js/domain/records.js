@@ -16,7 +16,7 @@ function readEntry(e, newId) {
     item.billId = e.billId;
     if (typeof e.billFor === 'string' && PERIOD.test(e.billFor)) item.billFor = e.billFor;
     if (e.settles === true) item.settles = true;
-  }
+  } else if (e.billFor === 'none') item.billFor = 'none'; // kept apart from a bill of the same name on purpose
   if (e.catSource === 'user') item.catSource = 'user';
   return item;
 }

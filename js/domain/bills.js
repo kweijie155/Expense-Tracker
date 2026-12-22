@@ -3,49 +3,101 @@ import { isBill, isJoint } from './categories.js';
 import { dayOf, daysInMonth, monthKey, pad, shiftMonth } from './dates.js';
 import { normalize } from './text.js';
 
+// A bill is paid per period: a month, or a year for a yearly bill. A payment says which one it counts for (`billFor`),
+// so January's rent paid on 30 December lands in January. One without it counts where it was logged.
+export const periodAt = (bill, iso) => iso.slice(0, bill.freq === 'yearly' ? 4 : 7);
+export function paymentPeriod(bill, e) {
+  const p = /^\d/.test(e.billFor || '') ? e.billFor : '';
+  if (bill.freq === 'yearly') return (p || e.date).slice(0, 4);
+  return p.length === 7 ? p : e.date.slice(0, 7);
+}
+// Whether a linked payment closes the bill whatever its amount: Mark paid and "count as fully paid" say so. Payments
+// linked before part payments were tracked did too, and still do.
+export const settlesBill = (e) => e.settles === true || !e.billFor;
+
+const cents = (list) => list.reduce((s, e) => s + e.cents, 0);
+// What has been paid towards one bill for one period, what is dated later, and what is left.
+function periodState(bill, period, entries, ids, today) {
+  let list = entries.filter((e) => e.billId === bill.id && paymentPeriod(bill, e) === period);
+  const linked = list.length > 0;
+  if (!linked) {
+    // Logged before a move or a restore: a Bills entry with the bill's name that isn't tied to any bill here.
+    const name = normalize(bill.name);
+    list = entries.filter((e) => isBill(e) && e.billFor !== 'none' && !(e.billId && ids.has(e.billId)) && periodAt(bill, e.date) === period && normalize(e.note) === name);
+  }
+  const covers = (some) => some.length > 0 && ((linked && some.some(settlesBill)) || cents(some) >= bill.cents);
+  const done = list.filter((e) => e.date <= today);
+  const paid = covers(done);
+  const scheduled = !paid && covers(list);
+  return { period, list, linked, paid, scheduled, paidCents: cents(done), laterCents: cents(list) - cents(done), left: paid || scheduled ? 0 : bill.cents - cents(list) };
+}
+
 export function billStatuses(bills, entries, today) {
   const y = today.getFullYear();
   const m = today.getMonth() + 1;
   const d = today.getDate();
   const key = monthKey({ y, m });
+  const tISO = `${key}-${pad(d)}`;
   const dim = daysInMonth(y, m);
   const ids = new Set(bills.map((b) => b.id));
   const claimed = new Set();
   return bills.map((b) => {
     const yearly = b.freq === 'yearly';
     const dueThisMonth = !yearly || b.month === m;
-    const inPeriod = (e) => (yearly ? e.date.slice(0, 4) === String(y) : e.date.slice(0, 7) === key);
-    let paidEntry = entries.find((e) => e.billId === b.id && inPeriod(e)) || null;
-    const paidLinked = Boolean(paidEntry);
-    if (!paidEntry) {
-      // Paid before a move or a restore: a Bills entry with the bill's name that isn't tied to any bill here.
-      const name = normalize(b.name);
-      paidEntry = entries.find((e) => e.cat === 'bills' && !(e.billId && ids.has(e.billId)) && inPeriod(e) && !claimed.has(e.id) && normalize(e.note) === name) || null;
-      if (paidEntry) claimed.add(paidEntry.id);
-    }
+    // Two bills with one name can't both count the same untied entry.
+    const s = periodState(b, periodAt(b, tISO), entries.filter((e) => !claimed.has(e.id)), ids, tISO);
+    if (!s.linked) s.list.forEach((e) => claimed.add(e.id));
     let dueISO;
     let daysUntil = null;
     let status;
     if (!dueThisMonth) {
-      const ny = b.month > m ? y : y + 1;
+      const ny = b.month > m && !s.paid ? y : y + 1;
       dueISO = `${ny}-${pad(b.month)}-${pad(Math.min(b.day, daysInMonth(ny, b.month)))}`;
       status = 'upcoming';
     } else {
       const dueDay = Math.min(b.day, dim);
       dueISO = `${key}-${pad(dueDay)}`;
       daysUntil = dueDay - d;
-      status = paidEntry ? 'paid' : daysUntil < 0 ? 'overdue' : daysUntil === 0 ? 'today' : daysUntil <= 7 ? 'soon' : 'later';
+      status = s.paid ? 'paid' : s.scheduled ? 'scheduled' : daysUntil < 0 ? 'overdue' : daysUntil === 0 ? 'today' : daysUntil <= 7 ? 'soon' : 'later';
     }
-    return { ...b, yearly, dueThisMonth, dueISO, daysUntil, status, paid: Boolean(paidEntry), paidDate: paidEntry ? paidEntry.date : null, paidId: paidEntry ? paidEntry.id : null, paidLinked };
+    const dates = s.list.filter((e) => s.scheduled || e.date <= tISO).map((e) => e.date).sort();
+    return {
+      ...b, yearly, dueThisMonth, dueISO, daysUntil, status, period: s.period, paid: s.paid, part: !s.paid && !s.scheduled && s.list.length > 0,
+      paidCents: s.paidCents, laterCents: s.laterCents, left: s.left, paidDate: dates[dates.length - 1] || null, paidIds: s.list.map((e) => e.id), paidLinked: s.linked,
+    };
   });
 }
 
-// What Mark paid should do. A payment that is already here gets linked to the bill, never added twice.
+// What Mark paid should do. `link` are payments already here that aren't tied to the bill yet: they get tied, never
+// added a second time. `cents` is what is left to add, or null when it is already paid or scheduled.
 export function planMarkPaid(bills, entries, billId, today) {
   const row = billStatuses(bills, entries, today).find((x) => x.id === billId);
   if (!row) return null;
-  if (!row.paid) return { kind: 'add' };
-  return { kind: row.paidLinked ? 'paid' : 'link', id: row.paidId, date: row.paidDate };
+  return { period: row.period, link: row.paidLinked ? [] : row.paidIds, cents: row.left > 0 ? row.left : null, scheduled: row.status === 'scheduled', date: row.paidDate, paidCents: row.paidCents + row.laterCents };
+}
+
+// The bill an entry pays when it is logged under Bills with the bill's name, while that period isn't settled yet.
+export function openBillFor(bills, entries, note, iso, today) {
+  const name = normalize(note);
+  const ids = new Set(bills.map((b) => b.id));
+  for (const b of bills) {
+    if (normalize(b.name) !== name) continue;
+    const s = periodState(b, periodAt(b, iso), entries, ids, today);
+    if (s.left > 0) return { bill: b, period: s.period, left: s.left };
+  }
+  return null;
+}
+export function linkPayment(e, billId, period, settles) {
+  e.billId = billId;
+  e.billFor = period;
+  if (settles) e.settles = true;
+  else delete e.settles;
+}
+// Ties one entry off from its bill for good, also when it still carries the bill's name.
+export function keepUntied(e) {
+  delete e.billId;
+  delete e.settles;
+  e.billFor = 'none';
 }
 
 // Entries that look like a bill nobody set up: once a month for the latest months in a row (this month

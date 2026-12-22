@@ -15,18 +15,74 @@ export const CURRENCIES = {
 // "S$ (SGD)": the symbol and the code, because several currencies share a dollar sign.
 export const currencyName = (code) => `${(CURRENCIES[code] || [code])[0]} (${code})`;
 
-// "12.5", "1,234.56", "12,5", "S$7" -> hundredths. Returns null for anything else.
-export function parseAmount(raw, decimals = 2) {
-  let s = String(raw == null ? '' : raw).replace(/\s+/g, '');
-  s = s.replace(/^[A-Za-z$€£¥₱₫฿]+/, '');
-  if (decimals === 0 && /^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, ''); // "125.000" in IDR or VND
-  s = /^\d+,\d{1,2}$/.test(s) ? s.replace(',', '.') : s.replace(/,/g, '');
-  const m = /^(\d*)(?:\.(\d*))?$/.exec(s);
-  if (!m || (!m[1] && !m[2])) return null;
-  const frac = m[2] || '';
-  let cents = Number(m[1] || '0') * 100 + Number((frac + '00').slice(0, 2));
-  if (frac.length > 2 && frac[2] >= '5') cents += 1;
-  return Number.isSafeInteger(cents) && cents > 0 && cents < 1e14 ? cents : null;
+// Other currencies, by the ways people write them. An amount marked with one of these is never read as this ledger's.
+const FOREIGN = {
+  SGD: ['sgd', 's$'], USD: ['usd', 'us$'], MYR: ['myr', 'rm'], IDR: ['idr', 'rp'], THB: ['thb', '฿'], PHP: ['php', '₱'], VND: ['vnd', '₫'], EUR: ['eur', '€'],
+  JPY: ['jpy', '¥'], GBP: ['gbp', '£'], AUD: ['aud', 'a$'], HKD: ['hkd', 'hk$'], NZD: ['nzd', 'nz$'], CAD: ['cad', 'c$'], CNY: ['cny', 'rmb'], KRW: ['krw', '₩'], TWD: ['twd', 'ntd', 'nt$'], INR: ['inr', '₹'], CHF: ['chf'],
+};
+const MARKS = Object.entries(FOREIGN).flatMap(([code, marks]) => marks.map((m) => [m, code])).sort((a, b) => b[0].length - a[0].length);
+// Which currency a mark such as "S$", "usd" or "¥" stands for. A bare "$" is this ledger's own when it uses dollars.
+export function currencyOf(mark, code = 'SGD') {
+  const m = String(mark).toLowerCase();
+  if (m === '$') return (CURRENCIES[code] || CURRENCIES.SGD)[0].includes('$') ? code : 'USD';
+  const hit = MARKS.find(([x]) => x === m);
+  return hit ? hit[1] : null;
+}
+const MARK_BEFORE = /^(s\$|us\$|a\$|hk\$|nz\$|nt\$|c\$|\$|[€£¥₩₹₱₫฿]|rm|rp|[a-z]{3})(?=[\d.,])/i;
+const MARK_AFTER = /(?<=[\d.,])(s\$|\$|[€£¥₩₹₱₫฿]|[a-z]{3})$/i;
+
+// The digits of an amount, checked strictly: grouping has to be right, and a decimal comma only counts when it can't
+// be anything else. Returns hundredths, or why not.
+function readDigits(s, decimals) {
+  let whole;
+  let frac = '';
+  let m;
+  if ((m = /^(\d+)(?:\.(\d*))?$/.exec(s)) || (m = /^()\.(\d+)$/.exec(s))) [, whole, frac = ''] = m; // 12  12.5  .5
+  else if ((m = /^(\d{1,3}(?:,\d{3})+)(?:\.(\d*))?$/.exec(s))) { whole = m[1].replace(/,/g, ''); frac = m[2] || ''; } // 1,234.50
+  else if ((m = /^(\d+),(\d{1,2})$/.exec(s))) [, whole, frac] = m; // 12,5
+  else if ((m = /^(\d{1,3}(?:\.\d{3})+),(\d{1,2})$/.exec(s))) { whole = m[1].replace(/\./g, ''); frac = m[2]; } // 1.234,50
+  else if (/^\d{1,3}(\.\d{3}){2,}$/.test(s)) whole = s.replace(/\./g, ''); // 1.250.000
+  else return { error: 'format' };
+  if (frac.length === 3 && /^\d{1,3}\.\d{3}$/.test(s)) {
+    // "125.000": thousands in IDR or VND. With cents, it could be either, so it isn't guessed.
+    if (decimals !== 0) return { error: 'decimals' };
+    whole += frac;
+    frac = '';
+  }
+  if (/[1-9]/.test(frac.slice(2)) || frac.length === 3) return { error: 'decimals' };
+  const cents = Number(whole || '0') * 100 + Number((frac + '00').slice(0, 2));
+  if (cents === 0) return { error: 'zero' };
+  return Number.isSafeInteger(cents) && cents < 1e14 ? { cents } : { error: 'large' };
+}
+
+// Reads one typed amount: "12.5", "1,234.56", "12,5", "S$7", "7 SGD". Gives { cents } or { error, currency }.
+export function readAmount(raw, decimals = 2, code = 'SGD') {
+  let s = String(raw == null ? '' : raw).trim().replace(/\s+/g, '');
+  if (!s) return { error: 'empty' };
+  let marked = false;
+  for (const re of [MARK_BEFORE, MARK_AFTER]) {
+    const m = re.exec(s);
+    if (!m) continue;
+    const cur = currencyOf(m[1], code);
+    if (!cur) return { error: 'format' };
+    if (cur !== code) return { error: 'currency', currency: cur };
+    marked = true;
+    s = s.replace(re, '');
+  }
+  return { ...readDigits(s, decimals), marked };
+}
+export function parseAmount(raw, decimals = 2, code = 'SGD') {
+  const r = readAmount(raw, decimals, code);
+  return r.cents || null;
+}
+// What to say about an amount that can't be used.
+export function amountProblem(raw, decimals = 2, code = 'SGD') {
+  const r = readAmount(raw, decimals, code);
+  if (r.cents) return '';
+  if (r.error === 'currency') return `This ledger is in ${currencyName(code)}. Enter the amount in ${CURRENCIES[code][0]}.`;
+  if (r.error === 'decimals') return 'Use at most two decimals, like 12.50.';
+  if (r.error === 'large') return 'That amount is too large.';
+  return 'Enter an amount above 0, like 12.50.';
 }
 
 export function formatMoney(cents, code, withSymbol = true) {

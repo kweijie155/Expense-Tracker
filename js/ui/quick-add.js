@@ -1,12 +1,12 @@
 // Logging: the typed line, its chips, Log again, and undo.
+import { linkPayment, openBillFor } from '../domain/bills.js';
 import { CAT_LABEL, CATEGORIES } from '../domain/categories.js';
 import { addDays, isoDate, isValidISO } from '../domain/dates.js';
 import { uid } from '../domain/ids.js';
-import { dashboard } from '../domain/insights.js';
 import { frequentItems, parseQuick, quickPickApplies } from '../domain/quick-entry.js';
 import { normalize, plural } from '../domain/text.js';
 import { applySortOther, backToExamples, leaveExamples, persist, restoreCats } from '../storage/ledger.js';
-import { decimals, effBudget, effIncome, forgetLearned, learnedNow, money, plain, state } from '../state.js';
+import { decimals, forgetLearned, learnedNow, money, plain, state } from '../state.js';
 import { els, h, ICON, mqFine, svgNode } from './dom.js';
 import { notSaved, weekdayDate } from './format.js';
 import { render } from './redraw.js';
@@ -66,13 +66,13 @@ function updateQuick() {
     return;
   }
   if (!els.quickDone.hidden) hideQuickDone();
-  const p = parseQuick(text, learnedNow(), decimals());
+  const p = parseQuick(text, learnedNow(), decimals(), state.currency);
   // A different description is a different entry: picks made for the last one don't carry over.
   if (state.quick.cat && !quickPickApplies(state.quick.catNote, p.note)) state.quick.cat = null;
   if (state.quick.picked && !quickPickApplies(state.quick.whenNote, p.note)) Object.assign(state.quick, { when: 'today', other: '', picked: false });
   const cat = state.quick.cat || p.cat;
   const when = whenOf(p);
-  els.qpAmount.textContent = p.cents != null ? money(p.cents) : 'Add an amount';
+  els.qpAmount.textContent = p.cents != null ? money(p.cents) : p.problem ? 'Check the amount' : 'Add an amount';
   els.qpAmount.classList.toggle('is-missing', p.cents == null);
   els.qpNote.textContent = p.note || CAT_LABEL[cat];
   const unmatched = !state.quick.cat && p.source === 'default' && Boolean(p.note);
@@ -87,14 +87,14 @@ function updateQuick() {
   renderRepeats();
 }
 
-const quickNote = () => parseQuick(els.quickInput.value, learnedNow(), decimals()).note;
+const quickNote = () => parseQuick(els.quickInput.value, learnedNow(), decimals(), state.currency).note;
 
 function onQuickSubmit(ev) {
   ev.preventDefault();
   const text = els.quickInput.value;
-  const p = parseQuick(text, learnedNow(), decimals());
+  const p = parseQuick(text, learnedNow(), decimals(), state.currency);
   if (p.cents == null) {
-    els.quickError.textContent = text.trim() ? 'Add an amount, like "kopi 1.80".' : 'Type what you spent, like "kopi 1.80".';
+    els.quickError.textContent = p.problem || (text.trim() ? 'Add an amount, like "kopi 1.80".' : 'Type what you spent, like "kopi 1.80".');
     els.quickInput.setAttribute('aria-invalid', 'true');
     els.quickInput.focus();
     return;
@@ -111,23 +111,22 @@ function onQuickSubmit(ev) {
   else els.quickInput.blur();
 }
 
-function findOpenBill(note) {
-  const n = normalize(note);
-  return state.dash.billRows.find((b) => b.dueThisMonth && !b.paid && normalize(b.name) === n) || null;
-}
-
 function logEntries(items, fromChip = null) {
   // After a chip tap the row holds still, so a quick second tap lands on the same chip. A typed entry lets it refresh.
   repeatFrozen = fromChip && repeatShown.length ? repeatShown : null;
   repeatDone = fromChip;
   const cleared = leaveExamples();
-  if (cleared) state.dash = dashboard({ entries: state.expenses, bills: state.bills, budget: effBudget(), income: effIncome(), joint: state.settings.joint, today: new Date() });
   const stamp = Date.now();
+  let billLeft = 0;
   const added = items.map((it, k) => {
     const e = { id: uid(), created: stamp + k, date: it.date, note: it.note, cat: it.cat, cents: it.cents };
     if (it.catSource) e.catSource = it.catSource;
-    const bill = it.billId ? { id: it.billId } : e.cat === 'bills' ? findOpenBill(e.note) : null;
-    if (bill) e.billId = bill.id;
+    // Under Bills with a bill's name: a payment for it, in the month it's logged for.
+    const open = e.cat === 'bills' ? openBillFor(state.bills, state.expenses, e.note, e.date, isoDate(new Date())) : null;
+    if (open) {
+      linkPayment(e, open.bill.id, open.period, e.cents >= open.left);
+      billLeft = open.left - e.cents;
+    }
     return e;
   });
   state.expenses.push(...added);
@@ -142,7 +141,8 @@ function logEntries(items, fromChip = null) {
   const also = sorted.length ? ` Also sorted ${plural(sorted.length, 'earlier entry', 'earlier entries')} out of Other.` : '';
   const where = e.note === CAT_LABEL[e.cat] ? '' : ` in ${CAT_LABEL[e.cat]}`;
   const head = saved ? `Logged ${e.note}, ${money(e.cents)}${where}${when}.` : `Logged ${e.note}, ${money(e.cents)}${where}${when}. ${notSaved()}`;
-  showQuickDone(`${head}${also}${cleared ? ' Examples cleared.' : ''}`, { ids: added.map((a) => a.id), cleared, sorted }, !saved);
+  const left = billLeft > 0 ? ` ${money(billLeft)} of the bill is left.` : '';
+  showQuickDone(`${head}${left}${also}${cleared ? ' Examples cleared.' : ''}`, { ids: added.map((a) => a.id), cleared, sorted }, !saved);
 }
 
 // Rotate the example in the field so the shortcuts get taught over time.

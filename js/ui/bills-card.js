@@ -1,9 +1,9 @@
 // The Bills card: what is due, marking paid, and offering a repeating expense as a bill.
-import { planMarkPaid, repeatingBills } from '../domain/bills.js';
+import { linkPayment, planMarkPaid, repeatingBills } from '../domain/bills.js';
 import { total } from '../domain/categories.js';
 import { isoDate } from '../domain/dates.js';
 import { uid } from '../domain/ids.js';
-import { ordinal, plural } from '../domain/text.js';
+import { joinAnd, ordinal, plural } from '../domain/text.js';
 import { persist } from '../storage/ledger.js';
 import { prefs, savePrefs } from '../storage/prefs.js';
 import { forgetLearned, money, plain, state } from '../state.js';
@@ -20,15 +20,16 @@ export function renderBills() {
   els.billsSummary.textContent = rows.length
     ? `${money(monthlyTotal)} a month${setAside ? `, plus ${money(setAside)} a month set aside for yearly bills` : ''}.`
     : 'Add rent, utilities and subscriptions. They are kept out of your daily allowance, and you can mark each one paid in a tap.';
-  const order = { overdue: 0, today: 1, soon: 2, later: 3, paid: 4, upcoming: 5 };
+  const order = { overdue: 0, today: 1, soon: 2, later: 3, scheduled: 4, paid: 5, upcoming: 6 };
   const sorted = [...rows].sort((a, c) => order[a.status] - order[c.status] || a.dueISO.localeCompare(c.dueISO));
-  const open = sorted.filter((x) => x.dueThisMonth && !x.paid);
-  const rest = sorted.filter((x) => !(x.dueThisMonth && !x.paid));
+  const isOpen = (x) => order[x.status] < order.scheduled;
+  const open = sorted.filter(isOpen);
+  const rest = sorted.filter((x) => !isOpen(x));
+  const count = (status) => rest.filter((x) => x.status === status).length;
   const items = open.map(billRow);
-  if (!open.length && rows.length) items.push(h('li', { class: 'bills-clear' }, 'Every bill due this month is paid.'));
+  if (!open.length && rows.length) items.push(h('li', { class: 'bills-clear' }, count('scheduled') ? 'Every bill due this month is paid or scheduled.' : 'Every bill due this month is paid.'));
   if (rest.length) {
-    const paid = rest.filter((x) => x.paid).length;
-    const parts = [paid ? `${paid} paid` : '', rest.length - paid ? `${rest.length - paid} yearly` : ''].filter(Boolean).join(' and ');
+    const parts = joinAnd([['scheduled', 'scheduled'], ['paid', 'paid'], ['upcoming', 'yearly']].filter(([s]) => count(s)).map(([s, word]) => `${count(s)} ${word}`));
     items.push(h('li', { class: 'bills-toggle' }, h('button', { type: 'button', class: 'link-btn', 'aria-expanded': String(state.billsOpen), data: { toggle: 'bills' } }, `${state.billsOpen ? 'Hide' : 'Show'} ${parts}`)));
     if (state.billsOpen) items.push(...rest.map(billRow));
   }
@@ -51,6 +52,7 @@ function billRow(x) {
       let when;
       let level = 'none';
       if (x.status === 'paid') { when = `Paid ${shortDate(x.paidDate)}`; level = 'good'; }
+      else if (x.status === 'scheduled') when = `Dated ${shortDate(x.paidDate)}`;
       else if (x.status === 'overdue') { when = `Overdue since ${shortDate(x.dueISO)}`; level = 'alert'; }
       else if (x.status === 'today') { when = 'Due today'; level = 'watch'; }
       else if (x.status === 'soon') { when = `Due in ${plural(x.daysUntil, 'day', 'days')}`; level = x.daysUntil <= 3 ? 'watch' : 'steady'; }
@@ -58,14 +60,15 @@ function billRow(x) {
       else when = `Yearly, next ${monthShort({ y: +x.dueISO.slice(0, 4), m: +x.dueISO.slice(5, 7) })} ${x.dueISO.slice(0, 4)}`;
       const side = x.status === 'paid'
         ? h('span', { class: 'bill-done' }, svgNode(ICON.check), 'Paid')
-        : x.status === 'upcoming'
-          ? h('span', { class: 'bill-done' }, '')
-          : h('button', { type: 'button', class: 'bill-pay', data: { pay: x.id }, 'aria-label': `Mark ${x.name} paid` }, 'Mark paid');
+        : x.status === 'upcoming' || x.status === 'scheduled'
+          ? h('span', { class: 'bill-done' }, x.status === 'scheduled' ? 'Scheduled' : '')
+          : h('button', { type: 'button', class: 'bill-pay', data: { pay: x.id }, 'aria-label': x.part ? `Pay the rest of ${x.name}, ${money(x.left)}` : `Mark ${x.name} paid` }, x.part ? 'Pay rest' : 'Mark paid');
+      const part = x.part && x.dueThisMonth ? h('span', { class: 'bill-part' }, `${plain(x.paidCents + x.laterCents)} of ${plain(x.cents)} paid`) : null;
       return h(
         'li',
         { class: 'bill' },
-        h('button', { type: 'button', class: 'bill-main', data: { bill: x.id }, 'aria-label': `Edit ${x.name}` }, h('span', { class: 'bill-name' }, x.name), h('span', { class: `bill-when lv-${level}` }, h('i'), when)),
-        h('span', { class: 'bill-amt' }, plain(x.cents)),
+        h('button', { type: 'button', class: 'bill-main', data: { bill: x.id }, 'aria-label': `Edit ${x.name}` }, h('span', { class: 'bill-name' }, x.name), h('span', { class: `bill-when lv-${level}` }, h('i'), when), part),
+        h('span', { class: 'bill-amt' }, plain(part ? x.left : x.cents)),
         side
       );
 }
@@ -74,23 +77,20 @@ function markPaid(billId) {
   const b = state.bills.find((x) => x.id === billId);
   if (!b) return;
   const plan = planMarkPaid(state.bills, state.expenses, b.id, new Date());
-  if (plan && plan.kind !== 'add') {
-    // Already paid, for example by an entry brought over from another copy: link it, never add a second one.
-    const paid = state.expenses.find((x) => x.id === plan.id);
-    if (plan.kind === 'link' && paid) {
-      paid.billId = b.id;
-      forgetLearned();
-      persist();
-    }
+  // Payments that are already here, for example brought over from another copy, get tied to the bill.
+  for (const e of state.expenses) if (plan.link.includes(e.id)) linkPayment(e, b.id, plan.period, plan.cents == null);
+  if (plan.cents == null) {
+    if (plan.link.length) persist();
     render();
-    return toast(`${b.name} is already paid: ${money(paid ? paid.cents : b.cents)} on ${shortDate(plan.date)}.`);
+    return toast(plan.scheduled ? `${b.name} already has a payment dated ${shortDate(plan.date)}.` : `${b.name} is already paid: ${money(plan.paidCents)} on ${shortDate(plan.date)}.`);
   }
-  const entry = { id: uid(), created: Date.now(), date: isoDate(new Date()), note: b.name, cat: 'bills', cents: b.cents, billId: b.id };
+  const entry = { id: uid(), created: Date.now(), date: isoDate(new Date()), note: b.name, cat: 'bills', cents: plan.cents };
+  linkPayment(entry, b.id, plan.period, true);
   state.expenses.push(entry);
   forgetLearned();
   const saved = persist();
   render();
-  toast(`${b.name} marked paid, ${money(b.cents)}.${saved ? '' : ` ${notSaved()}`}`, {
+  toast(`${b.name} marked paid, ${money(entry.cents)}${plan.paidCents ? ' more' : ''}.${saved ? '' : ` ${notSaved()}`}`, {
     label: 'Undo',
     run: () => {
       state.expenses = state.expenses.filter((e) => e.id !== entry.id);

@@ -436,7 +436,20 @@
         <input id="eDate" type="date" class="input" aria-describedby="eDateError">
         <p id="eDateError" class="field-error" aria-live="polite"></p>
       </div>
-      <p id="eBillNote" class="field-hint" hidden></p>
+      <div id="eBillWrap" hidden>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="eBill" class="field-label">Pays the bill</label>
+            <select id="eBill" class="input"></select>
+          </div>
+          <div id="eForWrap">
+            <label for="eFor" class="field-label">For</label>
+            <select id="eFor" class="input"></select>
+          </div>
+        </div>
+        <label id="eSettlesWrap" class="check" hidden><input id="eSettles" type="checkbox"><span id="eSettlesText"></span></label>
+      </div>
+      <p id="eBillNote" class="field-hint" aria-live="polite" hidden></p>
       <div class="sheet-actions is-pinned">
         <button id="eDelete" type="button" class="btn btn-quiet">Delete</button>
         <button type="submit" class="btn btn-primary">Save changes</button>
@@ -474,6 +487,10 @@
           <label for="bMonth" class="field-label">Month</label>
           <select id="bMonth" class="input"></select>
         </div>
+      </div>
+      <div id="bPartWrap" class="bill-part-box" hidden>
+        <p id="bPartText"></p>
+        <button id="bSettle" type="button" class="btn btn-ghost btn-sm">Count as fully paid</button>
       </div>
       <p class="field-hint">Bills stay out of your everyday budget and daily allowance. Yearly bills show a monthly amount to set aside.</p>
       <p id="bSuggestHint" class="field-hint bill-move-hint" hidden></p>

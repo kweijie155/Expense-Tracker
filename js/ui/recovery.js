@@ -34,7 +34,7 @@ export function drawRecovery() {
   const n = r.readable ? r.readable.expenses.length : 0;
   const b = r.readable ? r.readable.bills.length : 0;
   const lost = r.lost ? [r.lost.entries ? plural(r.lost.entries, 'entry', 'entries') : '', r.lost.bills ? plural(r.lost.bills, 'bill', 'bills') : ''].filter(Boolean) : [];
-  const can = joinAnd([plural(n, 'entry', 'entries'), plural(b, 'bill', 'bills')]);
+  const can = joinAnd([n ? plural(n, 'entry', 'entries') : '', b ? plural(b, 'bill', 'bills') : ''].filter(Boolean));
   els.recoveryFound.hidden = newer;
   els.recoveryFound.textContent = `${n + b ? `${can} can still be read.` : 'No entries can be read from it.'}${lost.length ? ` ${joinAnd(lost)} can't.` : ''}`;
   els.recoveryReload.hidden = !newer;
