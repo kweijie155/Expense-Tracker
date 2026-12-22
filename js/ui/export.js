@@ -101,17 +101,19 @@ export function copyText(text, okMessage, title) {
   else fallback();
 }
 // Hands a file over the best way this view allows: the viewer's downloads inside claude.ai, a normal download
-// in a browser, and otherwise the clipboard.
-async function offerFile(f) {
+// in a browser, and otherwise the clipboard. True once it has left the app.
+export async function offerFile(f) {
   if (downloads === false) {
     const result = await downloadFile(f.filename, f.text, f.type);
-    return toast(result === 'cancelled' ? f.cancelled : f.done);
+    toast(result === 'cancelled' ? f.cancelled : f.done);
+    return result !== 'cancelled';
   }
   if (downloads === undefined) await downloadsReady;
   if (downloads && !refused.has(f.kind)) {
     try {
       await downloads.save({ filename: f.filename, data: f.text });
       toast(f.savedAs);
+      return true;
     } catch (err) {
       const code = err && err.code;
       const copyLabel = f.kind === 'csv' ? 'Copy CSV' : 'Copy backup';
@@ -130,9 +132,10 @@ async function offerFile(f) {
         toast(`Downloads are off in this view. Use ${copyLabel} instead.`);
       }
     }
-    return;
+    return false;
   }
   copyText(f.text.replace(/^\uFEFF/, ''), f.copied, f.title);
+  return true;
 }
 async function exportCSV() {
   const count = state.expenses.length;

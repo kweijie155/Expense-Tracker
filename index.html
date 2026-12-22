@@ -57,6 +57,7 @@
 <link rel="modulepreload" href="js/storage/browser-storage.js">
 <link rel="modulepreload" href="js/storage/ledger.js">
 <link rel="modulepreload" href="js/storage/prefs.js">
+<link rel="modulepreload" href="js/storage/store.js">
 <link rel="modulepreload" href="js/sync/sheets-client.js">
 <link rel="modulepreload" href="js/ui/bill-form.js">
 <link rel="modulepreload" href="js/ui/bills-card.js">
@@ -73,7 +74,9 @@
 <link rel="modulepreload" href="js/ui/one-offs.js">
 <link rel="modulepreload" href="js/ui/quick-add.js">
 <link rel="modulepreload" href="js/ui/recap.js">
+<link rel="modulepreload" href="js/ui/recovery.js">
 <link rel="modulepreload" href="js/ui/redraw.js">
+<link rel="modulepreload" href="js/ui/review-sheet.js">
 <link rel="modulepreload" href="js/ui/rings.js">
 <link rel="modulepreload" href="js/ui/rows.js">
 <link rel="modulepreload" href="js/ui/screen.js">
@@ -109,10 +112,25 @@
   <div id="storageBanner" class="banner" role="alert" hidden>
     <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M9 2.5 16 15H2L9 2.5Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M9 7v3.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="9" cy="12.75" r="0.9" fill="currentColor"/></svg>
     <div>
-      <p>This browser is blocking storage, so anything you log here disappears when the app closes.</p>
+      <p id="storageBannerText"></p>
       <button id="storageBackup" type="button" class="link-btn">Back up what's here</button>
     </div>
   </div>
+
+  <!-- Shown in place of everything else while a saved ledger that can't be read waits for a decision. -->
+  <section id="recoveryCard" class="card recovery" aria-labelledby="recoveryTitle" hidden>
+    <h2 id="recoveryTitle" class="recovery-title" tabindex="-1"></h2>
+    <p id="recoveryText" class="recovery-text"></p>
+    <p id="recoveryFound" class="recovery-text"></p>
+    <div class="recovery-actions">
+      <button id="recoveryReload" type="button" class="btn btn-primary" hidden>Reload</button>
+      <button id="recoverySave" type="button" class="btn btn-primary">Save a copy of the damaged data</button>
+      <button id="recoveryUse" type="button" class="btn btn-ghost"></button>
+      <label class="btn btn-ghost file-btn" for="recoveryFile"><span>Restore a backup file</span><input id="recoveryFile" type="file" accept=".json,application/json,text/plain"></label>
+      <button id="recoverySheet" type="button" class="btn btn-ghost" hidden>Bring it back from Google Sheets</button>
+    </div>
+    <div class="danger-zone"><button id="recoveryEmpty" type="button" class="btn btn-quiet">Start with an empty ledger</button></div>
+  </section>
 
   <main class="layout">
     <div id="todayPanel" class="col">
@@ -515,6 +533,7 @@
         </div>
         <p class="field-hint">A backup keeps entries, bills and settings in one file. Restore takes a backup or a CSV. Export CSV is for spreadsheets.</p>
         <p id="sStorage" class="field-hint"></p>
+        <p id="sAsideWrap" class="field-hint" hidden>A damaged ledger found earlier is still kept on this phone. <button id="sAside" type="button" class="link-btn">Save it as a file</button></p>
         <p id="sVersion" class="field-hint" hidden></p>
       </div>
       <div id="sSyncWrap" hidden>
@@ -549,6 +568,20 @@
       </div>
       <div class="danger-zone">
         <button id="sClear" type="button" class="btn btn-quiet">Clear examples</button>
+      </div>
+    </form>
+
+    <!-- What an import or a restore would do, before it does it. -->
+    <form id="importForm" class="sheet-form has-pinned" novalidate autocomplete="off" hidden>
+      <p id="iLead" class="import-lead"></p>
+      <div id="iGroups" class="import-groups"></div>
+      <div id="iConfirmWrap" hidden>
+        <label class="check"><input id="iConfirm" type="checkbox" aria-describedby="iError"><span id="iConfirmText"></span></label>
+      </div>
+      <p id="iError" class="field-error" aria-live="polite"></p>
+      <div class="sheet-actions is-pinned">
+        <button id="iCancel" type="button" class="btn btn-ghost" data-close>Cancel</button>
+        <button id="iGo" type="submit" class="btn btn-primary">Import</button>
       </div>
     </form>
 

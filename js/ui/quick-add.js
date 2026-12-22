@@ -5,11 +5,10 @@ import { uid } from '../domain/ids.js';
 import { dashboard } from '../domain/insights.js';
 import { frequentItems, parseQuick, quickPickApplies } from '../domain/quick-entry.js';
 import { normalize, plural } from '../domain/text.js';
-import { forget } from '../storage/browser-storage.js';
-import { applySortOther, KEYS, leaveExamples, loadState, persistEntries, restoreCats } from '../storage/ledger.js';
+import { applySortOther, backToExamples, leaveExamples, persist, restoreCats } from '../storage/ledger.js';
 import { decimals, effBudget, effIncome, forgetLearned, learnedNow, money, plain, state } from '../state.js';
 import { els, h, ICON, mqFine, svgNode } from './dom.js';
-import { weekdayDate } from './format.js';
+import { notSaved, weekdayDate } from './format.js';
 import { render } from './redraw.js';
 import { toast } from './toast.js';
 
@@ -134,7 +133,7 @@ function logEntries(items, fromChip = null) {
   state.expenses.push(...added);
   forgetLearned();
   const sorted = applySortOther();
-  const saved = persistEntries();
+  const saved = persist();
   render();
   const e = added[0];
   const when = e.date === isoDate(new Date()) ? '' : ` for ${weekdayDate(e.date)}`;
@@ -142,7 +141,7 @@ function logEntries(items, fromChip = null) {
   els.quickInput.placeholder = HINTS[hintIndex];
   const also = sorted.length ? ` Also sorted ${plural(sorted.length, 'earlier entry', 'earlier entries')} out of Other.` : '';
   const where = e.note === CAT_LABEL[e.cat] ? '' : ` in ${CAT_LABEL[e.cat]}`;
-  const head = saved ? `Logged ${e.note}, ${money(e.cents)}${where}${when}.` : `Logged ${e.note}, ${money(e.cents)}${where}${when}, but not saved: this browser is blocking storage.`;
+  const head = saved ? `Logged ${e.note}, ${money(e.cents)}${where}${when}.` : `Logged ${e.note}, ${money(e.cents)}${where}${when}. ${notSaved()}`;
   showQuickDone(`${head}${also}${cleared ? ' Examples cleared.' : ''}`, { ids: added.map((a) => a.id), cleared, sorted }, !saved);
 }
 
@@ -172,13 +171,12 @@ function undoLast() {
   if (!u) return;
   if (u.cleared) {
     // The add replaced the examples: bring them back exactly as they were.
-    forget([KEYS.expenses, KEYS.bills]);
-    loadState();
+    backToExamples();
   } else {
     state.expenses = state.expenses.filter((e) => !u.ids.includes(e.id));
     restoreCats(u.sorted);
     forgetLearned();
-    persistEntries();
+    persist();
   }
   hideQuickDone();
   render();

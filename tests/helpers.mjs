@@ -64,6 +64,9 @@ export async function openApp(browser, base, { width = 390, height = 844, seed =
   return { ctx, page };
 }
 
+// What is saved on the phone right now.
+export const ledger = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('pocket-ledger:ledger')));
+
 export const inView = (page, sel) =>
   page.locator(sel).first().evaluate((el) => {
     const r = el.getBoundingClientRect();
@@ -110,3 +113,26 @@ export function plainSeed({ upto = 22, settings = {}, prefs = null } = {}) {
     ...(prefs ? { 'pocket-ledger:prefs': JSON.stringify(prefs) } : {}),
   };
 }
+
+// A stand-in for localStorage. full: setItem throws. blocked: everything throws, as in some private modes.
+export function fakeArea(initial = {}) {
+  const map = new Map(Object.entries(initial));
+  const box = { map, full: false, blocked: false, writes: [] };
+  const check = () => { if (box.blocked) throw new Error('SecurityError'); };
+  box.area = () => {
+    check();
+    return {
+      getItem: (k) => { check(); return map.has(k) ? map.get(k) : null; },
+      setItem: (k, v) => {
+        check();
+        if (box.full) throw new Error('QuotaExceededError');
+        map.set(k, String(v));
+        box.writes.push(k);
+      },
+      removeItem: (k) => { check(); map.delete(k); },
+    };
+  };
+  return box;
+}
+// Every file of the app under these folders, as paths from the root.
+export const filesUnder = (dir) => fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? filesUnder(`${dir}/${e.name}`) : [`${dir}/${e.name}`]));

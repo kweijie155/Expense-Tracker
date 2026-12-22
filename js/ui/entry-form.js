@@ -4,9 +4,10 @@ import { categorize, similarEntries } from '../domain/categorize.js';
 import { isValidISO } from '../domain/dates.js';
 import { parseAmount } from '../domain/money.js';
 import { normalize, plural } from '../domain/text.js';
-import { applySortOther, persistEntries, restoreCats } from '../storage/ledger.js';
+import { applySortOther, persist, restoreCats } from '../storage/ledger.js';
 import { amountForInput, decimals, forgetLearned, learnedNow, state } from '../state.js';
 import { els, h, mqFine } from './dom.js';
+import { notSaved } from './format.js';
 import { clearErrors, fieldError, firstInvalid, radio, setRadio } from './forms.js';
 import { render } from './redraw.js';
 import { flash } from './rows.js';
@@ -22,13 +23,13 @@ function moveFollowers(ids, cat) {
     e.catSource = 'user';
   }
   forgetLearned();
-  persistEntries();
+  persist();
   render();
   toast(`Moved ${plural(moved.length, 'entry', 'entries')} to ${CAT_LABEL[cat]}.`, {
     label: 'Undo',
     run: () => {
       restoreCats(moved);
-      persistEntries();
+      persist();
       render();
     },
   });
@@ -75,14 +76,14 @@ function onEntrySubmit(ev) {
   forgetLearned();
   const sorted = corrected ? applySortOther() : [];
   const followers = corrected && normalize(note) === normalize(orig.note) ? similarEntries(state.expenses, e, orig.cat) : [];
-  const saved = persistEntries();
+  const saved = persist();
   closeSheet();
   const [y, m] = date.split('-').map(Number);
   state.view = { y, m };
   if (state.filter && state.filter !== cat) state.filter = null;
   render();
   flash(e.id, true);
-  if (!saved) return toast('Changed here, but storage is blocked.');
+  if (!saved) return toast(notSaved());
   if (!corrected) return toast('Changes saved.');
   if (followers.length) {
     const n = followers.length;
@@ -91,7 +92,7 @@ function onEntrySubmit(ev) {
   }
   let msg = `Saved as ${CAT_LABEL[cat]}. It's picked automatically next time.`;
   if (sorted.length) msg += ` ${plural(sorted.length, 'entry', 'entries')} sorted out of Other.`;
-  toast(msg, sorted.length ? { label: 'Undo', run: () => { restoreCats(sorted, true); persistEntries(); render(); toast('Kept in Other.'); } } : undefined);
+  toast(msg, sorted.length ? { label: 'Undo', run: () => { restoreCats(sorted, true); persist(); render(); toast('Kept in Other.'); } } : undefined);
 }
 function onEntryDelete() {
   const i = state.expenses.findIndex((x) => x.id === state.editingId);
@@ -99,14 +100,14 @@ function onEntryDelete() {
   if (i < 0) return render();
   const [removed] = state.expenses.splice(i, 1);
   forgetLearned();
-  const saved = persistEntries();
+  const saved = persist();
   render();
-  toast(`Deleted ${removed.note}.${saved ? '' : ' Storage is blocked.'}`, {
+  toast(`Deleted ${removed.note}.${saved ? '' : ` ${notSaved()}`}`, {
     label: 'Undo',
     run: () => {
       state.expenses.push(removed);
       forgetLearned();
-      persistEntries();
+      persist();
       render();
       flash(removed.id);
     },

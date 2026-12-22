@@ -10,6 +10,8 @@ export const state = {
   expenses: [],
   bills: [],
   examples: false,
+  recovery: null, // set while a ledger that can't be read properly waits for the owner's decision
+  rev: 0, // goes up with every change; sync uses it to tell which one the sheet has
   settings: { budget: null, income: null, joint: null, jointSince: null, limits: {} },
   currency: 'SGD',
   searchAll: false,

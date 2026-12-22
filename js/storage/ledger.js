@@ -1,65 +1,116 @@
-// Loading and saving the ledger, and leaving the examples behind.
+// The ledger on screen and the saved one: loading, saving, and leaving the examples behind.
 import { planSortOther } from '../domain/categorize.js';
 import { isoDate } from '../domain/dates.js';
 import { makeExamples } from '../domain/examples.js';
-import { CURRENCIES } from '../domain/money.js';
-import { sanitize, sanitizeBills, sanitizeSettings } from '../domain/records.js';
-import { forget, parseJSON, read, write } from './browser-storage.js';
 import { forgetLearned, learnedNow, state } from '../state.js';
+import { area } from './browser-storage.js';
+import { createStore } from './store.js';
 
-export const KEYS = {
-  expenses: 'pocket-ledger:expenses',
-  currency: 'pocket-ledger:currency',
-  bills: 'pocket-ledger:bills',
-  settings: 'pocket-ledger:settings',
-};
+const store = createStore({ area });
+export const LEDGER_KEYS = store.keys;
 
-export function loadState() {
-  const settings = parseJSON(read(KEYS.settings)) || {};
-  const cur = read(KEYS.currency);
-  const rawEntries = parseJSON(read(KEYS.expenses));
-  const rawBills = parseJSON(read(KEYS.bills));
-  state.settings = sanitizeSettings(settings);
-  if (state.settings.joint && !state.settings.jointSince) {
-    state.settings.jointSince = isoDate(new Date()).slice(0, 7);
-    write(KEYS.settings, JSON.stringify(state.settings));
-  }
-  state.currency = CURRENCIES[cur] ? cur : 'SGD';
-  if (rawEntries === undefined) {
-    // Nothing saved yet: show marked examples. They are never written to storage.
+// Two different questions. `readable`: could this phone's storage be read. `durable`: is what's on screen saved.
+// Only saving the ledger itself can answer the second one with yes; a preference that saved fine says nothing about it.
+export const saving = { readable: true, durable: true, why: null };
+
+const saveListeners = [];
+export const onSaved = (fn) => saveListeners.push(fn);
+
+function show(ledger) {
+  state.examples = !ledger.started;
+  state.settings = ledger.settings;
+  state.currency = ledger.currency;
+  if (state.examples) {
+    // Shown, marked as examples, and never saved.
     const ex = makeExamples(new Date());
-    state.examples = true;
     state.expenses = ex.entries;
     state.bills = ex.bills;
   } else {
-    state.examples = false;
-    state.expenses = sanitize(rawEntries);
-    state.bills = sanitizeBills(rawBills);
+    state.expenses = ledger.expenses;
+    state.bills = ledger.bills;
   }
   forgetLearned();
 }
-export const persistEntries = () => (state.examples ? true : saved(write(KEYS.expenses, JSON.stringify(state.expenses))));
-export const persistBills = () => (state.examples ? true : saved(write(KEYS.bills, JSON.stringify(state.bills))));
-export const persistSettings = () => saved(write(KEYS.settings, JSON.stringify(state.settings)) && write(KEYS.currency, state.currency));
-// Every saved change is announced: Google Sheets sync listens for it.
-const saveListeners = [];
-export const onSaved = (fn) => saveListeners.push(fn);
-function saved(ok) {
-  for (const fn of saveListeners) fn();
-  return ok;
+const onScreen = () => ({
+  started: !state.examples,
+  currency: state.currency,
+  settings: state.settings,
+  bills: state.examples ? [] : state.bills,
+  expenses: state.examples ? [] : state.expenses,
+});
+
+export function loadState() {
+  const r = store.load();
+  state.recovery = null;
+  Object.assign(saving, { readable: r.kind !== 'blocked', durable: r.kind === 'first' || r.kind === 'ok', why: r.kind === 'blocked' ? 'blocked' : null });
+  if (r.kind === 'damaged' || r.kind === 'newer') {
+    // Nothing is shown as if it were the ledger, and nothing is saved, until the owner decides (see ui/recovery.js).
+    state.recovery = { kind: r.kind, readable: r.ledger || null, lost: r.lost || null, kept: false };
+    show({ started: true, currency: r.ledger ? r.ledger.currency : 'SGD', settings: { budget: null, income: null, joint: null, jointSince: null, limits: {} }, bills: [], expenses: [] });
+    state.rev = 0;
+    return;
+  }
+  show(r.ledger);
+  state.rev = r.rev;
+  if (state.settings.joint && !state.settings.jointSince) {
+    state.settings.jointSince = isoDate(new Date()).slice(0, 7);
+    if (r.kind === 'ok') persist();
+  }
 }
 
-// The first real entry, bill or import replaces the examples.
+// Saves everything on screen in one step. True only when it is really on this phone. Every save is announced, saved
+// or not: Google Sheets sync listens, and what's on screen has changed either way.
+export function persist() {
+  if (state.recovery) return false;
+  const r = store.save(onScreen(), state.rev);
+  state.rev = r.rev;
+  if (r.merged) show(r.merged);
+  Object.assign(saving, { readable: r.ok || r.why !== 'blocked', durable: r.ok, why: r.ok ? null : r.why });
+  for (const fn of saveListeners) fn();
+  return r.ok;
+}
+// All or nothing: makes the change and saves it, or puts everything back as it was.
+export function commit(change) {
+  const before = snapshot();
+  change();
+  if (persist()) return true;
+  putBack(before);
+  return false;
+}
+// A restore swaps the whole ledger at once. While a damaged one waits for a decision, this is that decision.
+// Null when it is saved, otherwise why not; nothing has changed then.
+export function replaceLedger(ledger) {
+  if (state.recovery) return carryOnWith(ledger, state.recovery.kept);
+  return commit(() => {
+    show(ledger);
+    state.filter = null;
+  }) ? null : saving.why || 'full';
+}
+// Another window, or an older copy of the app, saved something. Changes here that couldn't be saved yet are kept.
+export function refresh() {
+  if (saving.durable || state.recovery) loadState();
+  else persist();
+}
+// A change that couldn't be saved is tried again when there may be room for it.
+export function saveAgain() {
+  if (!saving.durable && !state.recovery && !state.examples) return persist();
+  return saving.durable;
+}
+
+// The first real entry, bill or import replaces the examples. Whoever calls this saves.
 export function leaveExamples() {
   if (!state.examples) return false;
   state.examples = false;
   state.expenses = [];
-  state.bills = sanitizeBills(parseJSON(read(KEYS.bills)));
+  state.bills = [];
   state.filter = null;
   forgetLearned();
-  write(KEYS.expenses, '[]');
-  write(KEYS.bills, JSON.stringify(state.bills));
   return true;
+}
+// Undoing that first entry brings them back.
+export function backToExamples() {
+  show({ started: false, currency: state.currency, settings: state.settings });
+  return persist();
 }
 
 // Entries sitting in Other only because nothing matched get placed once your history says where.
@@ -97,11 +148,11 @@ export function snapshot() {
     examples: state.examples,
     expenses: state.expenses.map((e) => ({ ...e })),
     bills: state.bills.map((b) => ({ ...b })),
-    settings: { ...state.settings },
+    settings: { ...state.settings, limits: { ...state.settings.limits } },
     currency: state.currency,
   };
 }
-export function putSnapshot(s) {
+function putBack(s) {
   state.examples = s.examples;
   state.expenses = s.expenses;
   state.bills = s.bills;
@@ -109,8 +160,24 @@ export function putSnapshot(s) {
   state.currency = s.currency;
   state.filter = null;
   forgetLearned();
-  let ok = persistSettings();
-  if (s.examples) forget([KEYS.expenses, KEYS.bills]);
-  else ok = write(KEYS.expenses, JSON.stringify(s.expenses)) && write(KEYS.bills, JSON.stringify(s.bills)) && ok;
+}
+export function putSnapshot(s) {
+  putBack(s);
+  return persist();
+}
+export function eraseAll() {
+  const ok = store.erase();
+  loadState();
   return ok;
+}
+
+export const damagedCopy = () => store.damagedCopy();
+export const setAsideCopies = () => store.setAside();
+// The end of recovery: carry on with this ledger. Returns why not when the damaged one couldn't be set aside first.
+export function carryOnWith(ledger, kept) {
+  const r = store.replaceDamaged(ledger, { kept });
+  if (!r.ok) return r.why;
+  loadState();
+  for (const fn of saveListeners) fn();
+  return null;
 }

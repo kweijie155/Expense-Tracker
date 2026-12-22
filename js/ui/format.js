@@ -2,6 +2,7 @@
 import { isoDate, parseISO } from '../domain/dates.js';
 import { formatPct } from '../domain/money.js';
 import { plural } from '../domain/text.js';
+import { saving } from '../storage/ledger.js';
 import { h } from './dom.js';
 
 const monthDate = ({ y, m }) => new Date(y, m - 1, 1);
@@ -26,3 +27,6 @@ export const ago = (t) => {
   if (hrs < 24) return `${plural(hrs, 'hour', 'hours')} ago`;
   return `on ${shortDate(isoDate(new Date(t)))}`;
 };
+
+// Added to a confirmation when the change is on screen but not on the phone.
+export const notSaved = () => (saving.why === 'blocked' ? 'Not saved: this browser is blocking storage.' : saving.why === 'full' ? "Not saved yet: this phone's storage for the app is full." : 'Not saved. Close the app and open it again.');

@@ -25,7 +25,7 @@ export function openSheet(form, title, focusEl) {
       } catch (err) {}
     }
   }
-  for (const f of [els.entryForm, els.billForm, els.settingsForm, els.pasteForm, els.syncForm]) f.hidden = f !== form;
+  for (const f of els.sheet.querySelectorAll('.sheet-form')) f.hidden = f !== form;
   els.sheetTitle.textContent = title;
   els.sheet.hidden = false;
   els.sheetPanel.scrollTop = 0;

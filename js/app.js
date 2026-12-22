@@ -1,6 +1,6 @@
 // Pocket Ledger: starts the app. Everything else is imported from here.
 import { plural } from './domain/text.js';
-import { applySortOther, KEYS, loadState, onSaved, persistEntries, restoreCats } from './storage/ledger.js';
+import { applySortOther, LEDGER_KEYS, loadState, onSaved, persist, refresh, restoreCats, saveAgain, saving } from './storage/ledger.js';
 import { loadPrefs, prefs } from './storage/prefs.js';
 import { state } from './state.js';
 import { startLock } from './security/app-lock.js';
@@ -44,15 +44,18 @@ window.addEventListener('storage', (ev) => {
     renderFooter();
     return;
   }
-  if (ev.key !== null && !Object.values(KEYS).includes(ev.key)) return;
-  loadState();
+  if (ev.key !== null && !LEDGER_KEYS.includes(ev.key)) return;
+  refresh();
   if (state.editingId && !state.expenses.some((e) => e.id === state.editingId)) closeSheet();
   syncSymbols();
   render();
 });
 
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) checkToday();
+  if (!document.hidden) {
+    if (!saving.durable && saveAgain()) render();
+    checkToday();
+  }
   // Back after a while counts as opening the app again, so the Today chart draws once more.
   if (document.hidden) sofar.hiddenAt = Date.now();
   else if (sofar.hiddenAt && Date.now() - sofar.hiddenAt > 5 * 60000) sofarCue();
@@ -93,14 +96,14 @@ sheetLoad();
 syncSymbols();
 // Entries left in Other by an import or an older version get sorted once their description is known.
 const sortedAtLoad = state.examples ? [] : applySortOther();
-if (sortedAtLoad.length) persistEntries();
+if (sortedAtLoad.length) persist();
 render();
 if (sortedAtLoad.length) {
   toast(`Sorted ${plural(sortedAtLoad.length, 'entry', 'entries')} out of Other.`, {
     label: 'Undo',
     run: () => {
       restoreCats(sortedAtLoad, true);
-      persistEntries();
+      persist();
       render();
       toast('Kept in Other.');
     },

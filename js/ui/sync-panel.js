@@ -46,7 +46,7 @@ function sheetProblem(err) {
 }
 // Every saved change lands here: a few seconds of quiet, then one sync with everything.
 export function sheetSoon() {
-  if (!sheet.config || state.examples) return;
+  if (!sheet.config || state.examples || state.recovery) return;
   if (!sheet.config.pending) {
     sheet.config.pending = true;
     write(SHEET_KEY, JSON.stringify(sheet.config));
@@ -56,7 +56,7 @@ export function sheetSoon() {
   renderSheet();
 }
 export async function sheetPush(manual = false) {
-  if (!sheet.config || state.examples) return false;
+  if (!sheet.config || state.examples || state.recovery) return false;
   if (sheet.busy) {
     sheet.again = true;
     return false;
@@ -185,7 +185,7 @@ async function onSheetConnect(ev) {
     renderFooter();
   }
 }
-async function sheetRestore() {
+export async function sheetRestore() {
   if (!sheet.config) return;
   els.gRestore.disabled = true;
   try {

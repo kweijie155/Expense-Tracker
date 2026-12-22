@@ -197,3 +197,26 @@ input[type="date"]::-webkit-calendar-picker-indicator { opacity: 0.55; cursor: p
   from { opacity: 0; transform: translateY(4px); }
   to { opacity: 1; transform: none; }
 }
+
+/* What an import or a restore would do: groups with a count and a total, each opening to its rows. */
+.import-lead { font-size: 15px; line-height: 1.5; color: var(--ink); }
+.import-groups { display: grid; gap: 2px; }
+.import-group { border-top: 1px solid var(--line); padding-block: 2px; }
+.import-group:first-child { border-top: 0; }
+.import-head, .import-group summary { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 10px; min-height: 44px; }
+.import-group summary { list-style: none; cursor: pointer; border-radius: 8px; }
+.import-group summary::-webkit-details-marker { display: none; }
+.import-label { font-size: 15px; color: var(--ink); }
+.import-group summary .import-label::after { content: ""; display: inline-block; width: 6px; height: 6px; margin-left: 9px; vertical-align: 2px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: rotate(45deg); }
+.import-group details[open] summary .import-label::after { transform: rotate(-135deg); vertical-align: -1px; }
+.import-count { font-size: 14px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+.import-total { min-width: 5.5em; text-align: right; font-size: 14px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.import-rows { padding-bottom: 8px; }
+.import-rows li { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 6px 0; font-size: 14px; color: var(--ink); }
+.import-row-main { min-width: 0; overflow-wrap: anywhere; }
+.import-row-main small { display: block; font-size: 12.5px; color: var(--muted); }
+.import-row-amt { flex: none; font-variant-numeric: tabular-nums; }
+.import-rows .import-more { color: var(--muted); }
+.check { display: flex; align-items: flex-start; gap: 12px; min-height: 44px; padding-block: 11px; font-size: 14px; line-height: 1.5; color: var(--ink); cursor: pointer; }
+.check input { flex: none; width: 22px; height: 22px; margin: 0; accent-color: var(--gold); }
+.check input:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }

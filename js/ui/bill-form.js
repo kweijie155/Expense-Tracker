@@ -2,9 +2,10 @@
 import { uid } from '../domain/ids.js';
 import { parseAmount } from '../domain/money.js';
 import { plural } from '../domain/text.js';
-import { leaveExamples, persistBills, persistEntries, restoreCats } from '../storage/ledger.js';
+import { leaveExamples, persist, restoreCats } from '../storage/ledger.js';
 import { amountForInput, decimals, forgetLearned, state } from '../state.js';
 import { els, h, mqFine } from './dom.js';
+import { notSaved } from './format.js';
 import { clearErrors, fieldError, firstInvalid, radio, setRadio } from './forms.js';
 import { render } from './redraw.js';
 import { closeSheet, openSheet } from './sheet.js';
@@ -70,16 +71,13 @@ function onBillSubmit(ev) {
       e.billId = bill.id;
       delete e.catSource;
     }
-    if (moved.length) {
-      forgetLearned();
-      persistEntries();
-    }
+    if (moved.length) forgetLearned();
   }
-  const saved = persistBills();
+  const saved = persist();
   closeSheet();
   render();
-  if (!moved.length) return toast(`${name} saved.${saved ? '' : ' Storage is blocked.'}`);
-  toast(`${name} is now a bill${from.billsCat ? `, with ${plural(moved.length, 'payment', 'payments')} so far` : `. ${plural(moved.length, 'entry', 'entries')} moved to Bills`}.${saved ? '' : ' Storage is blocked.'}`, {
+  if (!moved.length) return toast(saved ? `${name} saved.` : `${name}: ${notSaved()}`);
+  toast(`${name} is now a bill${from.billsCat ? `, with ${plural(moved.length, 'payment', 'payments')} so far` : `. ${plural(moved.length, 'entry', 'entries')} moved to Bills`}.${saved ? '' : ` ${notSaved()}`}`, {
     label: 'Undo',
     run: () => {
       state.bills = state.bills.filter((x) => x.id !== bill.id);
@@ -87,8 +85,7 @@ function onBillSubmit(ev) {
       const ids = new Set(moved.map((m) => m.id));
       for (const e of state.expenses) if (ids.has(e.id) && e.billId === bill.id) delete e.billId;
       restoreCats(moved);
-      persistBills();
-      persistEntries();
+      persist();
       render();
     },
   }, 8000);
@@ -98,13 +95,13 @@ function onBillDelete() {
   closeSheet();
   if (i < 0) return render();
   const [removed] = state.bills.splice(i, 1);
-  persistBills();
+  persist();
   render();
   toast(`${removed.name} removed. Past payments stay in your entries.`, {
     label: 'Undo',
     run: () => {
       state.bills.push(removed);
-      persistBills();
+      persist();
       render();
     },
   });

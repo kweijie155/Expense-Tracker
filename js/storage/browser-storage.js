@@ -1,31 +1,28 @@
-// The only place that touches localStorage.
+// The only place that touches localStorage. Reading `window.localStorage` can itself throw, so it is looked up each time.
+export const area = () => window.localStorage;
 
-export const storage = { ok: true };
-
+// Null when the key isn't there, and also when storage can't be read: the ledger store tells those apart itself.
 export function read(key) {
   try {
-    const v = localStorage.getItem(key);
-    storage.ok = true;
-    return v;
+    return area().getItem(key);
   } catch (err) {
-    storage.ok = false;
     return null;
   }
 }
 export function write(key, value) {
   try {
-    localStorage.setItem(key, value);
-    storage.ok = true;
+    area().setItem(key, value);
+    return true;
   } catch (err) {
-    storage.ok = false;
+    return false;
   }
-  return storage.ok;
 }
 export function forget(keys) {
   try {
-    keys.forEach((k) => localStorage.removeItem(k));
+    for (const k of keys) area().removeItem(k);
+    return true;
   } catch (err) {
-    storage.ok = false;
+    return false;
   }
 }
 export const parseJSON = (raw) => {

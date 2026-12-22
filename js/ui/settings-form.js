@@ -5,13 +5,13 @@ import { EX } from '../domain/examples.js';
 import { CURRENCIES, parseAmount } from '../domain/money.js';
 import { hasLimits } from '../domain/records.js';
 import { joinAnd, plural } from '../domain/text.js';
-import { forget, storage } from '../storage/browser-storage.js';
-import { KEYS, leaveExamples, loadState, persistSettings, putSnapshot, snapshot } from '../storage/ledger.js';
+import { eraseAll, leaveExamples, persist, putSnapshot, snapshot } from '../storage/ledger.js';
 import { prefs, savePrefs } from '../storage/prefs.js';
 import { amountForInput, plain, state, sym, whole } from '../state.js';
 import { $, buildVersion, els, h, mqFine, smooth } from './dom.js';
 import { storageText } from './footer.js';
 import { clearErrors, fieldError, firstInvalid, syncSymbols } from './forms.js';
+import { notSaved } from './format.js';
 import { render } from './redraw.js';
 import { closeSheet, openSheet } from './sheet.js';
 import { sheet, sheetSave } from './sync-panel.js';
@@ -90,11 +90,11 @@ function onSettingsSubmit(ev) {
   const jointSince = joint ? state.settings.jointSince || isoDate(new Date()).slice(0, 7) : null;
   state.settings = { budget, income, joint, jointSince, limits };
   state.currency = code;
-  const saved = persistSettings();
+  const saved = persist();
   closeSheet();
   syncSymbols();
   render();
-  toast(saved ? 'Settings saved.' : 'Settings apply now, but storage is blocked.');
+  toast(saved ? 'Settings saved.' : notSaved());
 }
 
 let clearTimer = 0;
@@ -114,8 +114,9 @@ function clearQuestion() {
 }
 function clearExamples() {
   leaveExamples();
+  const saved = persist();
   render();
-  toast(storage.ok ? 'Examples cleared. Log your first expense at the top.' : 'Examples cleared. This browser is blocking storage.');
+  toast(saved ? 'Examples cleared. Log your first expense at the top.' : `Examples cleared. ${notSaved()}`);
   window.scrollTo({ top: 0, behavior: smooth() });
   if (mqFine.matches) els.quickInput.focus({ preventScroll: true });
 }
@@ -142,9 +143,8 @@ function onClear() {
   const { recapSeen, notBills } = prefs;
   Object.assign(prefs, { recapSeen: '', notBills: [] });
   savePrefs();
-  forget(Object.values(KEYS));
   if (sheetBefore) sheetSave(null);
-  loadState();
+  eraseAll();
   state.filter = null;
   state.search = '';
   els.search.value = '';
@@ -160,7 +160,7 @@ function onClear() {
       const saved = putSnapshot(before);
       syncSymbols();
       render();
-      toast(saved ? 'Everything is back.' : 'Everything is back, but storage is blocked.');
+      toast(saved ? 'Everything is back.' : `Everything is back. ${notSaved()}`);
     },
   }, 10000);
 }

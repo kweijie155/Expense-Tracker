@@ -2,7 +2,7 @@
 // Phone-sized Chromium via Playwright. Run: node --test tests/*.test.mjs
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { serve, launch, openApp, inView, iso } from './helpers.mjs';
+import { serve, launch, openApp, inView, iso, ledger } from './helpers.mjs';
 
 let srv;
 let browser;
@@ -25,7 +25,8 @@ async function withApp(opts, fn) {
   }
 }
 const pause = (page, ms = 400) => page.waitForTimeout(ms);
-const stored = (page, key) => page.evaluate((k) => JSON.parse(localStorage.getItem(`pocket-ledger:${k}`)), key);
+// The saved ledger is one record; preferences and the like keep their own keys.
+const stored = async (page, key) => (['expenses', 'bills', 'settings', 'currency'].includes(key) ? (await ledger(page))[key] : page.evaluate((k) => JSON.parse(localStorage.getItem(`pocket-ledger:${k}`)), key));
 
 // ---- Calendar heatmap ----
 
@@ -189,7 +190,7 @@ test('Undo still puts the entries back when another tab saved in between', async
     await pause(page, 450);
     await page.locator('#billForm button[type="submit"]').tap();
     await page.waitForFunction(() => document.getElementById('sheet').hidden, null, { timeout: 2000 });
-    await page.evaluate(() => window.dispatchEvent(new StorageEvent('storage', { key: 'pocket-ledger:expenses' })));
+    await page.evaluate(() => window.dispatchEvent(new StorageEvent('storage', { key: 'pocket-ledger:ledger' })));
     await page.locator('#toastAction').tap();
     await pause(page, 200);
     const back = (await stored(page, 'expenses')).filter((e) => e.note === 'Spotify');

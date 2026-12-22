@@ -12,27 +12,9 @@ export const svgNode = (markup) => {
 };
 
 export const $ = (id) => document.getElementById(id);
+// Every element with an id, by that id.
 export const els = {};
-[
-  'todayTitle', 'exportBtn', 'settingsBtn',
-  'quickForm', 'quickInput', 'quickPreview', 'qpAmount', 'qpNote', 'qpCat', 'qpCatLabel', 'qpDate', 'qpDateLabel', 'qpCats', 'qpDates', 'qpOtherDate', 'qpGuess',
-  'quickError', 'quickDone', 'quickDoneText', 'quickUndo', 'repeatsWrap', 'repeats',
-  'ringToday', 'ringMonth', 'ringBills', 'ringTick', 'ringDetail',
-  'sofarCard', 'sofarMeta', 'sofarLabel', 'sofarGap', 'sofarSub', 'sofarChart', 'sofarRise', 'sofarRiseLabel', 'sofarRiseValue', 'sofarRiseCat', 'sofarBars', 'addBill', 'billsSummary', 'billsList',
-  'prevMonth', 'nextMonth', 'thisMonth', 'monthLabel', 'chartTotal', 'chartNote', 'legPace', 'legFc', 'chart',
-  'catMeta', 'donutWrap', 'breakdown', 'trend', 'trendMeta', 'trendLegAvg', 'trendLegJoint', 'entryCount', 'filterChip', 'search', 'searchAll', 'exampleNote', 'clearExamples', 'ledger', 'ledgerHint', 'storageNote',
-  'sheet', 'sheetTitle',
-  'entryForm', 'eAmountBox', 'eAmount', 'eAmountError', 'eNote', 'eCats', 'eDate', 'eDateError', 'eBillNote', 'eDelete',
-  'billForm', 'bName', 'bNameError', 'bAmountBox', 'bAmount', 'bAmountError', 'bDay', 'bDayError', 'bMonthWrap', 'bMonth', 'bDelete',
-  'settingsForm', 'sBudgetBox', 'sBudget', 'sBudgetError', 'sLimitsBox', 'sLimitsMeta', 'sLimits', 'sLimitsError', 'sIncomeBox', 'sIncome', 'sIncomeError', 'sJointBox', 'sJoint', 'sJointError', 'sCurrency', 'sBackup', 'sExport', 'sImport', 'sPaste', 'sClear', 'sStorage', 'sVersion', 'sSyncWrap', 'sSync', 'sSyncStatus',
-  'pasteForm', 'pLabel', 'pText', 'pHint', 'pError', 'pImport', 'pSelect',
-  'syncForm', 'gSetup', 'gScriptUrl', 'gUrl', 'gError', 'gConnect', 'gCopy', 'gLinked', 'gStatus', 'gNow', 'gOpen', 'gRestore', 'gOff',
-  'toast', 'toastMsg', 'toastAction',
-  'tabbar', 'tabToday', 'tabLog', 'tabMonth', 'todayPanel', 'monthPanel', 'monthSub', 'monthEmpty', 'monthEmptyLog',
-  'reviewCard', 'catCard', 'trendCard', 'ledgerCard', 'storageBanner', 'storageBackup', 'sheetPanel', 'sheetTop', 'sBudgetHint', 'sIncomeHint',
-  'oneOffCard', 'oneOffMeta', 'oneOffNote', 'oneOffs', 'calScope', 'calFilter', 'recapCard', 'recapTitle', 'recapMeta', 'recapLead', 'recapList', 'calCard', 'calMeta', 'calendar', 'calKey', 'calDetail', 'calDetailText', 'calSee',
-  'recapToday', 'recapTodayTitle', 'recapTodayClose', 'recapTodayText', 'recapTodaySee', 'billSuggest', 'billSuggestText', 'billSuggestYes', 'billSuggestNo', 'bSuggestHint',
-].forEach((id) => { els[id] = $(id); });
+for (const el of document.querySelectorAll('[id]')) els[el.id] = el;
 
 export const mqWide = matchMedia('(min-width: 900px)');
 export const mqFine = matchMedia('(pointer: fine)');

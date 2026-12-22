@@ -12,6 +12,7 @@ import { monthLong, monthYear } from './format.js';
 import { renderOneOffs } from './one-offs.js';
 import { renderRepeats } from './quick-add.js';
 import { renderRecap, renderRecapToday } from './recap.js';
+import { drawRecovery } from './recovery.js';
 import { render } from './redraw.js';
 import { renderRings } from './rings.js';
 import { renderTrend } from './trend.js';
@@ -32,6 +33,7 @@ export function drawScreen() {
   renderRecapToday();
   drawReview();
   drawFooter();
+  drawRecovery();
 }
 
 export function drawReview() {

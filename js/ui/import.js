@@ -1,42 +1,52 @@
 // Bringing in a backup or a CSV, from a file or pasted.
 import { parseBackup, planRestore } from '../domain/backup.js';
+import { total } from '../domain/categories.js';
 import { learnCategories } from '../domain/categorize.js';
 import { parseCSV, rowsToEntries } from '../domain/csv.js';
+import { currencyName } from '../domain/money.js';
 import { dupKey, hasLimits } from '../domain/records.js';
 import { joinAnd, plural } from '../domain/text.js';
-import { forget } from '../storage/browser-storage.js';
-import {
-  applySortOther, KEYS, leaveExamples, loadState, persistBills, persistEntries, persistSettings, putSnapshot,
-  restoreCats, snapshot,
-} from '../storage/ledger.js';
+import { applySortOther, backToExamples, leaveExamples, persist, putSnapshot, replaceLedger, restoreCats, snapshot } from '../storage/ledger.js';
 import { decimals, forgetLearned, learnedNow, state } from '../state.js';
 import { els, mqFine } from './dom.js';
+import { notSaved } from './format.js';
 import { clearErrors, fieldError, syncSymbols } from './forms.js';
 import { render } from './redraw.js';
+import { entryRow, openReview } from './review-sheet.js';
 import { closeSheet, openSheet } from './sheet.js';
 import { toast } from './toast.js';
 
 // Restore from file and Paste data both land here. A backup starts with "{"; anything else is read as CSV.
-// Returns a message when nothing could be brought in, or null once it is in.
+// Returns a message when nothing could be brought in, or null once it is in or being looked over.
 function importText(text) {
   const t = String(text || '').replace(/^\uFEFF/, '').trim();
   return t[0] === '{' || t[0] === '[' ? restoreBackup(t) : importCSV(t);
 }
 
-async function onImport() {
-  const file = els.sImport.files && els.sImport.files[0];
-  if (!file) return;
-  let text = '';
+async function textFrom(input) {
+  const file = input.files && input.files[0];
+  if (!file) return null;
   try {
-    text = await file.text();
+    return await file.text();
   } catch (err) {
     toast("Couldn't read that file.");
-    return;
+    return null;
   } finally {
-    els.sImport.value = '';
+    input.value = '';
   }
+}
+async function onImport() {
+  const text = await textFrom(els.sImport);
+  if (text == null) return;
   const problem = text.replace(/^\uFEFF/, '').trim() ? importText(text) : 'That file is empty.';
-  if (problem) toast(problem);
+  if (problem) openReview({ title: 'Nothing was imported', lead: problem });
+}
+// Only a backup will do here: a CSV has no bills or settings to put back.
+export async function restoreFile(input) {
+  const text = await textFrom(input);
+  if (text == null) return;
+  const problem = restoreBackup(text);
+  if (problem) openReview({ title: 'Nothing was restored', lead: problem });
 }
 
 function openPaste() {
@@ -60,22 +70,51 @@ function onPasteSubmit(ev) {
   if (mqFine.matches) els.pText.focus();
 }
 
-export function restoreBackup(text, opts = {}) {
+const SETTING_NAMES = { budget: 'your budget', income: 'your take-home pay', joint: 'your joint account amount', limits: 'your category limits' };
+
+// Checks the whole restore first. A clean backup goes straight in, with Undo; one with something missing is shown first.
+// Returns a message when nothing changed. `done` hears how it ended: true once it is saved on this phone.
+export function restoreBackup(text, { undo = true, done = () => {} } = {}) {
   const parsed = parseBackup(text);
   if (parsed.error) return parsed.error;
-  const b = parsed.backup;
-  if (!b.expenses.length && !b.bills.length && b.settings.budget == null && b.settings.income == null && b.settings.joint == null && !hasLimits(b.settings.limits)) return 'That backup has nothing in it.';
+  const { backup, issues } = parsed;
+  const s = backup.settings;
+  if (!backup.expenses.length && !backup.bills.length && s.budget == null && s.income == null && s.joint == null && !hasLimits(s.limits)) {
+    return issues.entries + issues.bills ? "Nothing in that backup can be read. Nothing was changed." : 'That backup has nothing in it.';
+  }
+  const plan = planRestore(state, backup);
+  if (plan.blocked) return `That backup is in ${currencyName(plan.currency)} and this ledger is in ${currencyName(state.currency)}. Amounts aren't converted, so adding them together would give wrong totals. Nothing was changed.`;
+  if (!parsed.needsOk) return applyRestore(plan, issues, undo, done);
+
+  const adding = joinAnd([plan.added.entries ? plural(plan.added.entries, 'entry', 'entries') : '', plan.added.bills ? plural(plan.added.bills, 'bill', 'bills') : ''].filter(Boolean)) || 'the settings';
+  const lost = [issues.entries ? plural(issues.entries, 'entry', 'entries') : '', issues.bills ? plural(issues.bills, 'bill', 'bills') : '', issues.settings ? plural(issues.settings, 'setting', 'settings') : ''].filter(Boolean);
+  const added = plan.ledger.expenses.slice(plan.ledger.expenses.length - plan.added.entries);
+  openReview({
+    title: 'Check this backup',
+    lead: lost.length ? `This backup is damaged. ${joinAnd(lost)} in it can't be read. The rest can still be restored.` : "This backup doesn't say which currency it is in.",
+    groups: [
+      { key: 'add', label: 'Will be added', count: plan.added.entries, total: total(added), rows: added.map(entryRow) },
+      { key: 'dup', label: 'Already here', count: plan.already },
+      { key: 'bad', label: "Can't be read", count: issues.entries + issues.bills },
+    ],
+    confirm: issues.currency ? `The amounts in this backup are in ${currencyName(state.currency)}` : `Restore without the ${lost.length ? 'part that can\'t be read' : 'rest'}`,
+    go: `Restore ${adding}`,
+    run: () => applyRestore(plan, issues, undo, done),
+  });
+  return null;
+}
+function applyRestore(plan, issues, undo, done) {
   const before = snapshot();
-  const plan = planRestore(state, b);
-  state.examples = false;
-  state.expenses = plan.expenses;
-  state.bills = plan.bills;
-  state.settings = plan.settings;
-  state.currency = plan.currency;
-  state.filter = null;
-  forgetLearned();
-  applySortOther();
-  const saved = [persistEntries(), persistBills(), persistSettings()].every(Boolean);
+  const recovering = Boolean(state.recovery);
+  const why = replaceLedger(plan.ledger);
+  if (why) {
+    done(false);
+    return why === 'aside'
+      ? "There's no room to keep the damaged data on this phone. Save a copy of it first, then restore."
+      : "This phone couldn't save the restored ledger, so nothing was changed. Free up some space, or allow storage for this site, and try again.";
+  }
+  // The names in the restored entries may sort older ones out of Other.
+  if (applySortOther().length) persist();
   syncSymbols();
   closeSheet();
   render();
@@ -83,27 +122,28 @@ export function restoreBackup(text, opts = {}) {
   if (plan.added.entries) parts.push(plural(plan.added.entries, 'entry', 'entries'));
   if (plan.added.bills) parts.push(plural(plan.added.bills, 'bill', 'bills'));
   if (plan.filled.length === 2) parts.push('your budget and take-home pay');
-  else if (plan.filled[0] === 'budget') parts.push('your budget');
-  else if (plan.filled[0] === 'income') parts.push('your take-home pay');
-  if (plan.jointFilled) parts.push('your joint account amount');
-  if (plan.limitsFilled) parts.push('your category limits');
+  else if (plan.filled.length) parts.push(SETTING_NAMES[plan.filled[0]]);
+  if (plan.jointFilled) parts.push(SETTING_NAMES.joint);
+  if (plan.limitsFilled) parts.push(SETTING_NAMES.limits);
   let msg = parts.length ? `Restored ${joinAnd(parts)}.` : 'Nothing new to restore.';
-  if (plan.already) msg += ` ${plural(plan.already, 'entry was', 'entries were')} already here.`;
-  if (b.unreadable > 0) msg += ` ${plural(b.unreadable, 'entry', 'entries')} couldn't be read.`;
-  if (plan.currency !== before.currency) msg += ` Currency set to ${plan.currency}.`;
-  if (plan.otherCurrency) msg += ` The backup was in ${plan.otherCurrency}. Your currency stays ${plan.currency}.`;
-  if (!saved) msg += ' Storage is blocked.';
-  const changed = before.examples || parts.length || plan.currency !== before.currency;
-  // A restore from the Google Sheet only adds, and undoing it would sync the sheet's own entries away, so it has no Undo.
-  toast(msg, changed && opts.undo !== false ? {
+  if (plan.already) msg += ` ${plural(plan.already, 'entry was', 'entries were')} already here${plan.differ ? `, ${plan.differ} with changes: this phone's version was kept` : ''}.`;
+  if (issues.entries + issues.bills) msg += ` ${plural(issues.entries + issues.bills, 'record', 'records')} couldn't be read.`;
+  if (issues.twins) msg += ` ${plural(issues.twins, 'record was', 'records were')} in the backup twice and came in once.`;
+  if (plan.currencyChanged) msg += ` Currency set to ${state.currency}.`;
+  if (plan.cleared.length) msg += ` ${joinAnd(plan.cleared.map((k) => SETTING_NAMES[k])).replace(/^y/, 'Y')} ${plan.cleared.length === 1 && plan.cleared[0] !== 'limits' ? 'was' : 'were'} in the old currency, so set ${plan.cleared.length === 1 && plan.cleared[0] !== 'limits' ? 'it' : 'them'} again.`;
+  const changed = before.examples || parts.length || plan.currencyChanged;
+  // Undo isn't offered for a restore from the Google Sheet (it would sync the sheet's own entries away), nor after a
+  // damaged ledger, which there is no going back to.
+  toast(msg, changed && undo && !recovering ? {
     label: 'Undo',
     run: () => {
-      putSnapshot(before);
+      const saved = putSnapshot(before);
       syncSymbols();
       render();
-      toast('Restore undone.');
+      toast(saved ? 'Restore undone.' : `Restore undone. ${notSaved()}`);
     },
   } : undefined, 10000);
+  done(true);
   return null;
 }
 
@@ -124,7 +164,6 @@ function importCSV(text) {
     if (firstEntries) {
       prevCurrency = state.currency;
       state.currency = result.currency;
-      persistSettings();
       syncSymbols();
       currencyNote = ` Currency set to ${result.currency}.`;
     } else currencyNote = ` This file was in ${result.currency}. Your currency stays ${state.currency}.`;
@@ -149,7 +188,7 @@ function importCSV(text) {
   forgetLearned();
   const freshIds = new Set(fresh.map((e) => e.id));
   const older = applySortOther().filter((m) => !freshIds.has(m.id));
-  const saved = persistEntries();
+  const saved = persist();
   closeSheet();
   render();
   const unmatched = fresh.filter((e) => e.cat === 'other' && e.catSource !== 'user').length;
@@ -158,25 +197,20 @@ function importCSV(text) {
   if (result.skipped) msg += ` ${plural(result.skipped, 'row', 'rows')} had no date or amount.`;
   if (added) msg += unmatched ? ` ${plural(unmatched, 'entry', 'entries')} had no match and went to Other.` : ' Every entry got a category.';
   if (older.length) msg += ` ${plural(older.length, 'older entry', 'older entries')} sorted out of Other too.`;
-  msg += currencyNote + (saved ? '' : ' Storage is blocked.');
+  msg += currencyNote + (saved ? '' : ` ${notSaved()}`);
   const undo = { cleared, ids: freshIds, sorted: older, currency: prevCurrency };
   toast(msg, added || older.length || prevCurrency ? { label: 'Undo', run: () => undoImport(undo) } : undefined, 10000);
   return null;
 }
 // Takes the import back out: its entries, the older ones it sorted out of Other, and a currency it set.
 function undoImport(u) {
-  if (u.currency) {
-    state.currency = u.currency;
-    persistSettings();
-  }
-  if (u.cleared) {
-    forget([KEYS.expenses, KEYS.bills]);
-    loadState();
-  } else {
+  if (u.currency) state.currency = u.currency;
+  if (u.cleared) backToExamples();
+  else {
     state.expenses = state.expenses.filter((e) => !u.ids.has(e.id));
     restoreCats(u.sorted);
     forgetLearned();
-    persistEntries();
+    persist();
   }
   syncSymbols();
   render();

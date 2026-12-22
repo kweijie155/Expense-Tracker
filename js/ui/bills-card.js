@@ -4,12 +4,12 @@ import { total } from '../domain/categories.js';
 import { isoDate } from '../domain/dates.js';
 import { uid } from '../domain/ids.js';
 import { ordinal, plural } from '../domain/text.js';
-import { persistEntries } from '../storage/ledger.js';
+import { persist } from '../storage/ledger.js';
 import { prefs, savePrefs } from '../storage/prefs.js';
 import { forgetLearned, money, plain, state } from '../state.js';
 import { openBillSheet } from './bill-form.js';
 import { els, h, ICON, svgNode } from './dom.js';
-import { monthShort, shortDate } from './format.js';
+import { monthShort, notSaved, shortDate } from './format.js';
 import { render } from './redraw.js';
 import { toast } from './toast.js';
 
@@ -80,7 +80,7 @@ function markPaid(billId) {
     if (plan.kind === 'link' && paid) {
       paid.billId = b.id;
       forgetLearned();
-      persistEntries();
+      persist();
     }
     render();
     return toast(`${b.name} is already paid: ${money(paid ? paid.cents : b.cents)} on ${shortDate(plan.date)}.`);
@@ -88,14 +88,14 @@ function markPaid(billId) {
   const entry = { id: uid(), created: Date.now(), date: isoDate(new Date()), note: b.name, cat: 'bills', cents: b.cents, billId: b.id };
   state.expenses.push(entry);
   forgetLearned();
-  const saved = persistEntries();
+  const saved = persist();
   render();
-  toast(`${b.name} marked paid, ${money(b.cents)}.${saved ? '' : ' Storage is blocked.'}`, {
+  toast(`${b.name} marked paid, ${money(b.cents)}.${saved ? '' : ` ${notSaved()}`}`, {
     label: 'Undo',
     run: () => {
       state.expenses = state.expenses.filter((e) => e.id !== entry.id);
       forgetLearned();
-      persistEntries();
+      persist();
       render();
     },
   });

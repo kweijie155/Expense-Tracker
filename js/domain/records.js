@@ -4,31 +4,81 @@ import { isValidISO } from './dates.js';
 import { uid } from './ids.js';
 import { normalize } from './text.js';
 
-export function sanitize(list) {
-  if (!Array.isArray(list)) return [];
-  const out = [];
-  for (const e of list) {
-    if (!e || typeof e !== 'object' || !isValidISO(e.date) || !Number.isSafeInteger(e.cents) || e.cents <= 0) continue;
-    const cat = CAT_LABEL[e.cat] ? e.cat : 'other';
-    const note = typeof e.note === 'string' && e.note.trim() ? e.note.trim().slice(0, 80) : CAT_LABEL[cat];
-    const item = { id: typeof e.id === 'string' && e.id ? e.id : uid(), date: e.date, cents: e.cents, note, cat, created: Number(e.created) || 0 };
-    if (typeof e.billId === 'string' && e.billId) item.billId = e.billId;
-    if (e.catSource === 'user') item.catSource = 'user';
-    out.push(item);
+const PERIOD = /^\d{4}(-(0[1-9]|1[0-2]))?$/;
+
+// One entry in the shape the app keeps, or null when its date or amount can't be read.
+function readEntry(e, newId) {
+  if (!e || typeof e !== 'object' || !isValidISO(e.date) || !Number.isSafeInteger(e.cents) || e.cents <= 0) return null;
+  const cat = CAT_LABEL[e.cat] ? e.cat : 'other';
+  const note = typeof e.note === 'string' && e.note.trim() ? e.note.trim().slice(0, 80) : CAT_LABEL[cat];
+  const item = { id: typeof e.id === 'string' && e.id ? e.id : newId(), date: e.date, cents: e.cents, note, cat, created: Number(e.created) || 0 };
+  if (typeof e.billId === 'string' && e.billId) {
+    item.billId = e.billId;
+    if (typeof e.billFor === 'string' && PERIOD.test(e.billFor)) item.billFor = e.billFor;
+    if (e.settles === true) item.settles = true;
+  }
+  if (e.catSource === 'user') item.catSource = 'user';
+  return item;
+}
+function readBill(b, newId) {
+  if (!b || typeof b !== 'object' || typeof b.name !== 'string' || !b.name.trim()) return null;
+  if (!Number.isSafeInteger(b.cents) || b.cents <= 0 || !Number.isInteger(b.day) || b.day < 1 || b.day > 31) return null;
+  const yearly = b.freq === 'yearly' && Number.isInteger(b.month) && b.month >= 1 && b.month <= 12;
+  return { id: typeof b.id === 'string' && b.id ? b.id : newId(), name: b.name.trim().slice(0, 60), cents: b.cents, day: b.day, freq: yearly ? 'yearly' : 'monthly', month: yearly ? b.month : null, created: Number(b.created) || 0 };
+}
+// Reads a list and accounts for every row: `bad` rows can't be read, `twins` are the same record twice, and
+// `renamed` ones shared an id with a different record, so they got their own.
+function readList(list, readOne, newId) {
+  const out = { items: [], bad: 0, twins: 0, renamed: 0 };
+  const byId = new Map();
+  for (const raw of list) {
+    const item = readOne(raw, newId);
+    if (!item) {
+      out.bad += 1;
+      continue;
+    }
+    const twin = byId.get(item.id);
+    if (twin) {
+      if (JSON.stringify({ ...twin }) === JSON.stringify(item)) {
+        out.twins += 1;
+        continue;
+      }
+      item.id = newId();
+      out.renamed += 1;
+    }
+    byId.set(item.id, item);
+    out.items.push(item);
   }
   return out;
 }
+export const checkEntries = (list, newId = uid) => readList(Array.isArray(list) ? list : [], readEntry, newId);
+export const checkBills = (list, newId = uid) => readList(Array.isArray(list) ? list : [], readBill, newId);
+export const sanitize = (list) => checkEntries(list).items;
+export const sanitizeBills = (list) => checkBills(list).items;
 
-export function sanitizeBills(list) {
-  if (!Array.isArray(list)) return [];
-  const out = [];
-  for (const b of list) {
-    if (!b || typeof b !== 'object' || typeof b.name !== 'string' || !b.name.trim()) continue;
-    if (!Number.isSafeInteger(b.cents) || b.cents <= 0 || !Number.isInteger(b.day) || b.day < 1 || b.day > 31) continue;
-    const yearly = b.freq === 'yearly' && Number.isInteger(b.month) && b.month >= 1 && b.month <= 12;
-    out.push({ id: typeof b.id === 'string' && b.id ? b.id : uid(), name: b.name.trim().slice(0, 60), cents: b.cents, day: b.day, freq: yearly ? 'yearly' : 'monthly', month: yearly ? b.month : null, created: Number(b.created) || 0 });
+// A payment only belongs to a bill that exists, and only while it is under Bills. Returns how many let go.
+export function dropBadLinks(entries, bills) {
+  const ids = new Set(bills.map((b) => b.id));
+  let n = 0;
+  for (const e of entries) {
+    if (!e.billId || (ids.has(e.billId) && e.cat === 'bills')) continue;
+    unlinkBill(e);
+    n += 1;
   }
-  return out;
+  return n;
+}
+export function unlinkBill(e) {
+  delete e.billId;
+  delete e.billFor;
+  delete e.settles;
+}
+
+// How many settings are there but can't be read.
+export function badSettings(raw) {
+  if (raw == null) return 0;
+  if (typeof raw !== 'object' || Array.isArray(raw)) return 1;
+  const clean = sanitizeSettings(raw);
+  return ['budget', 'income', 'joint'].filter((k) => raw[k] != null && clean[k] == null).length + (raw.limits != null && (typeof raw.limits !== 'object' || Array.isArray(raw.limits)) ? 1 : 0);
 }
 
 export function sanitizeSettings(raw) {

@@ -12,6 +12,9 @@ export const CURRENCIES = {
   EUR: ['€', 2],
 };
 
+// "S$ (SGD)": the symbol and the code, because several currencies share a dollar sign.
+export const currencyName = (code) => `${(CURRENCIES[code] || [code])[0]} (${code})`;
+
 // "12.5", "1,234.56", "12,5", "S$7" -> hundredths. Returns null for anything else.
 export function parseAmount(raw, decimals = 2) {
   let s = String(raw == null ? '' : raw).replace(/\s+/g, '');

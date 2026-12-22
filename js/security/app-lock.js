@@ -3,7 +3,7 @@ import { plural } from '../domain/text.js';
 import { forget, parseJSON, read, write } from '../storage/browser-storage.js';
 import { b64u, bioName, BioName, clientOk, fromB64u } from './passkey.js';
 import { canHash, fromB64, LOCK_ITER, pinHash, toB64 } from './pin.js';
-import { $, els, mqReduce } from '../ui/dom.js';
+import { els, mqReduce } from '../ui/dom.js';
 import { toast } from '../ui/toast.js';
 import { sofarCue } from '../charts/so-far.js';
 
@@ -13,10 +13,6 @@ import { sofarCue } from '../charts/so-far.js';
 const LOCK_KEY = 'pocket-ledger:lock';
 
 const LOCK_RESET_SECS = 60;
-const lockEls = {};
-['lock', 'lockInner', 'lockCancel', 'lockTitle', 'lockMsg', 'lockEntry', 'lockDots', 'lockPad', 'lockForgotBtn', 'lockDel', 'lockForgot', 'lockMeterWrap', 'lockMeter', 'lockReset', 'lockBack',
-  'sLockWrap', 'sLockState', 'sLockSet', 'sLockChange', 'sLockOff', 'sLockAfterWrap', 'sLockHint', 'lockHero', 'lockBio', 'sLockBioWrap', 'sLockBio', 'sLockBioOff', 'sLockBioHint'].forEach((id) => { lockEls[id] = $(id); });
-
 const lk = { rec: null, mode: null, step: 0, digits: '', first: '', busy: false, done: null, back: null, coolTimer: 0, resetTimer: 0, hiddenAt: 0, hold: 0, bioBusy: false, bioHid: false, bioStop: null };
 
 function lockLoad() {
@@ -36,17 +32,17 @@ async function pinMatches(pin) {
 }
 
 function lockMsg(text, error = false) {
-  lockEls.lockMsg.textContent = text;
-  lockEls.lockMsg.classList.toggle('is-error', error);
+  els.lockMsg.textContent = text;
+  els.lockMsg.classList.toggle('is-error', error);
 }
 function paintDots() {
-  lockEls.lockDots.querySelectorAll('.lock-seg').forEach((d, i) => d.classList.toggle('is-on', i < lk.digits.length));
-  lockEls.lockDots.setAttribute('aria-label', `${lk.digits.length} of 4 digits entered`);
+  els.lockDots.querySelectorAll('.lock-seg').forEach((d, i) => d.classList.toggle('is-on', i < lk.digits.length));
+  els.lockDots.setAttribute('aria-label', `${lk.digits.length} of 4 digits entered`);
 }
 const coolLeft = () => (lk.rec && lk.rec.until > Date.now() ? Math.ceil((lk.rec.until - Date.now()) / 1000) : 0);
 const mmss = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 function setPadDisabled(off) {
-  for (const b of lockEls.lockPad.querySelectorAll('[data-digit], #lockDel')) b.disabled = off;
+  for (const b of els.lockPad.querySelectorAll('[data-digit], #lockDel')) b.disabled = off;
 }
 function paintCooldown() {
   clearInterval(lk.coolTimer);
@@ -79,7 +75,7 @@ const TITLES = {
 };
 function setStep(key, msg) {
   const [title, sub] = TITLES[key];
-  lockEls.lockTitle.textContent = title;
+  els.lockTitle.textContent = title;
   lockMsg(msg != null ? msg : sub, false);
   lk.digits = '';
   paintDots();
@@ -97,11 +93,11 @@ async function bioProbe() {
   renderLockSettings();
 }
 function paintBio() {
-  const on = bioOn() && lk.mode === 'unlock' && lockEls.lockForgot.hidden;
-  lockEls.lockBio.hidden = !on;
-  lockEls.lockBio.setAttribute('aria-label', `Unlock with ${bioName}`);
-  lockEls.lockHero.classList.toggle('has-bio', on);
-  lockEls.lockHero.classList.toggle('is-asking', on && lk.bioBusy);
+  const on = bioOn() && lk.mode === 'unlock' && els.lockForgot.hidden;
+  els.lockBio.hidden = !on;
+  els.lockBio.setAttribute('aria-label', `Unlock with ${bioName}`);
+  els.lockHero.classList.toggle('has-bio', on);
+  els.lockHero.classList.toggle('is-asking', on && lk.bioBusy);
 }
 
 async function bioRegister() {
@@ -156,7 +152,7 @@ async function bioUnlock(auto = false) {
     lk.rec.fails = 0;
     lk.rec.until = 0;
     lockStore();
-    lockEls.lockDots.classList.add('is-ok');
+    els.lockDots.classList.add('is-ok');
     setTimeout(() => hideLock(), 160);
   } catch (err) {
     if (lk.mode === 'unlock' && !(auto && err && err.name === 'NotAllowedError')) lockMsg(`${BioName} didn't unlock it. Tap the ring to try again, or enter your PIN.`);
@@ -175,24 +171,24 @@ function showLock(mode, done) {
   lk.step = 0;
   lk.first = '';
   lk.busy = false;
-  lockEls.lockDots.className = 'lock-dots';
-  lockEls.lockForgot.hidden = true;
-  lockEls.lockEntry.hidden = false;
-  lockEls.lockEntry.style.display = 'contents';
-  lockEls.lockCancel.hidden = mode === 'unlock';
-  lockEls.lockForgotBtn.classList.toggle('is-blank', mode === 'set');
-  lockEls.lockForgotBtn.tabIndex = mode === 'set' ? -1 : 0;
+  els.lockDots.className = 'lock-dots';
+  els.lockForgot.hidden = true;
+  els.lockEntry.hidden = false;
+  els.lockEntry.style.display = 'contents';
+  els.lockCancel.hidden = mode === 'unlock';
+  els.lockForgotBtn.classList.toggle('is-blank', mode === 'set');
+  els.lockForgotBtn.tabIndex = mode === 'set' ? -1 : 0;
   setStep(mode === 'set' ? 'set' : mode);
   paintCooldown();
-  if (lockEls.lock.hidden) {
+  if (els.lock.hidden) {
     lk.back = document.activeElement;
-    lockEls.lock.classList.remove('is-leaving');
-    lockEls.lock.hidden = false;
+    els.lock.classList.remove('is-leaving');
+    els.lock.hidden = false;
     for (const el of [document.querySelector('.shell'), els.sheet, els.toast, els.tabbar]) el.inert = true;
   }
   if (mode === 'unlock') document.documentElement.classList.add('is-locked');
   paintBio();
-  requestAnimationFrame(() => lockEls.lockInner.focus({ preventScroll: true }));
+  requestAnimationFrame(() => els.lockInner.focus({ preventScroll: true }));
   if (mode === 'unlock' && bioOn() && document.visibilityState === 'visible') setTimeout(() => bioUnlock(true), 300);
 }
 function hideLock(animate = true) {
@@ -205,11 +201,11 @@ function hideLock(animate = true) {
   document.documentElement.classList.remove('is-locked');
   for (const el of [document.querySelector('.shell'), els.sheet, els.toast, els.tabbar]) el.inert = false;
   const finish = () => {
-    lockEls.lock.hidden = true;
-    lockEls.lock.classList.remove('is-leaving');
+    els.lock.hidden = true;
+    els.lock.classList.remove('is-leaving');
   };
   if (animate && !mqReduce.matches) {
-    lockEls.lock.classList.add('is-leaving');
+    els.lock.classList.add('is-leaving');
     setTimeout(finish, 230);
   } else finish();
   if (mode === 'unlock') sofarCue();
@@ -227,7 +223,7 @@ function wrongPin() {
   if (lk.rec.fails >= 5) lk.rec.until = Date.now() + Math.min(300, 30 * 2 ** (lk.rec.fails - 5)) * 1000;
   lockStore();
   if (navigator.vibrate) navigator.vibrate([40, 40, 40]);
-  const dots = lockEls.lockDots;
+  const dots = els.lockDots;
   dots.classList.remove('is-shake');
   void dots.offsetWidth;
   dots.classList.add('is-shake', 'is-error');
@@ -252,14 +248,14 @@ async function submitPin() {
     lk.rec.fails = 0;
     lk.rec.until = 0;
     lockStore();
-    lockEls.lockDots.classList.add('is-ok');
+    els.lockDots.classList.add('is-ok');
     if (lk.mode === 'unlock') {
       setTimeout(() => hideLock(), 160);
       return;
     }
     const next = lk.done;
     setTimeout(() => {
-      lockEls.lockDots.classList.remove('is-ok');
+      els.lockDots.classList.remove('is-ok');
       lk.busy = false;
       if (next) next();
     }, 200);
@@ -275,7 +271,7 @@ async function submitPin() {
   if (pin !== lk.first) {
     if (navigator.vibrate) navigator.vibrate([40, 40, 40]);
     lk.busy = true;
-    const dots = lockEls.lockDots;
+    const dots = els.lockDots;
     dots.classList.add('is-shake', 'is-error');
     setTimeout(() => {
       dots.classList.remove('is-shake', 'is-error');
@@ -300,7 +296,7 @@ async function submitPin() {
   const had = Boolean(lk.rec);
   lk.rec = { v: 1, salt: toB64(salt), hash, iter: LOCK_ITER, after: lk.rec ? lk.rec.after : 0, fails: 0, until: 0, bio: lk.rec ? lk.rec.bio : undefined };
   const ok = lockStore();
-  lockEls.lockDots.classList.add('is-ok');
+  els.lockDots.classList.add('is-ok');
   setTimeout(() => {
     hideLock();
     renderLockSettings();
@@ -309,7 +305,7 @@ async function submitPin() {
   }, 200);
 }
 function padDigit(d) {
-  if (!lk.mode || lk.busy || coolLeft() || lk.digits.length >= 4 || !lockEls.lockForgot.hidden) return;
+  if (!lk.mode || lk.busy || coolLeft() || lk.digits.length >= 4 || !els.lockForgot.hidden) return;
   lk.digits += d;
   paintDots();
   if (lk.digits.length === 4) {
@@ -338,15 +334,15 @@ function showForgot() {
     toast('Forgot your PIN? Close and reopen the app, then tap Forgot? on the lock screen.');
     return;
   }
-  lockEls.lockEntry.hidden = true;
-  lockEls.lockEntry.style.display = 'none';
-  lockEls.lockForgot.hidden = false;
+  els.lockEntry.hidden = true;
+  els.lockEntry.style.display = 'none';
+  els.lockForgot.hidden = false;
   paintBio();
-  lockEls.lockMeterWrap.hidden = true;
-  lockEls.lockReset.hidden = false;
-  lockEls.lockTitle.textContent = 'Forgot your PIN?';
+  els.lockMeterWrap.hidden = true;
+  els.lockReset.hidden = false;
+  els.lockTitle.textContent = 'Forgot your PIN?';
   lockMsg('');
-  lockEls.lockReset.focus({ preventScroll: true });
+  els.lockReset.focus({ preventScroll: true });
 }
 function backToPad() {
   clearInterval(lk.resetTimer);
@@ -354,12 +350,12 @@ function backToPad() {
 }
 function startReset() {
   const end = Date.now() + LOCK_RESET_SECS * 1000;
-  lockEls.lockReset.hidden = true;
-  lockEls.lockMeterWrap.hidden = false;
-  lockEls.lockMeter.style.setProperty('--w', '0%');
+  els.lockReset.hidden = true;
+  els.lockMeterWrap.hidden = false;
+  els.lockMeter.style.setProperty('--w', '0%');
   const tick = () => {
     const left = Math.max(0, Math.ceil((end - Date.now()) / 1000));
-    lockEls.lockMeter.style.setProperty('--w', `${(((LOCK_RESET_SECS - left) / LOCK_RESET_SECS) * 100).toFixed(1)}%`);
+    els.lockMeter.style.setProperty('--w', `${(((LOCK_RESET_SECS - left) / LOCK_RESET_SECS) * 100).toFixed(1)}%`);
     lockMsg(left ? `Removing your PIN in ${mmss(left)}. Keep this screen open.` : '');
     if (left) return;
     clearInterval(lk.resetTimer);
@@ -375,42 +371,42 @@ function startReset() {
 
 function renderLockSettings() {
   const on = Boolean(lk.rec);
-  const st = lockEls.sLockState;
+  const st = els.sLockState;
   st.className = `status ${on ? 'lv-good' : 'lv-none'}`;
   st.lastElementChild.textContent = on ? 'On' : 'Off';
-  lockEls.sLockSet.hidden = on;
-  lockEls.sLockSet.disabled = !canHash;
-  lockEls.sLockChange.hidden = !on;
-  lockEls.sLockOff.hidden = !on;
-  lockEls.sLockAfterWrap.hidden = !on;
+  els.sLockSet.hidden = on;
+  els.sLockSet.disabled = !canHash;
+  els.sLockChange.hidden = !on;
+  els.sLockOff.hidden = !on;
+  els.sLockAfterWrap.hidden = !on;
   for (const r of document.querySelectorAll('input[name="sLockAfter"]')) r.checked = on && Number(r.value) === lk.rec.after;
-  lockEls.sLockBioWrap.hidden = !(on && bioAvail);
-  lockEls.sLockBio.hidden = bioOn();
-  lockEls.sLockBioOff.hidden = !bioOn();
-  lockEls.sLockBio.textContent = `Use ${bioName} too`;
-  lockEls.sLockBioOff.textContent = `Stop using ${bioName}`;
-  lockEls.sLockBioHint.hidden = lockEls.sLockBioWrap.hidden;
-  lockEls.sLockBioHint.textContent = `${BioName} uses a passkey ${/ID/.test(bioName) ? 'kept in your Passwords app' : 'kept by this device'}, named Pocket Ledger. Backups don't include it. ${/ID/.test(bioName) ? `The phone may accept its own passcode instead, and your` : 'Your'} PIN here always works.`;
-  if (!canHash) lockEls.sLockHint.textContent = 'App lock needs the app opened from its https address, such as the GitHub Pages link.';
+  els.sLockBioWrap.hidden = !(on && bioAvail);
+  els.sLockBio.hidden = bioOn();
+  els.sLockBioOff.hidden = !bioOn();
+  els.sLockBio.textContent = `Use ${bioName} too`;
+  els.sLockBioOff.textContent = `Stop using ${bioName}`;
+  els.sLockBioHint.hidden = els.sLockBioWrap.hidden;
+  els.sLockBioHint.textContent = `${BioName} uses a passkey ${/ID/.test(bioName) ? 'kept in your Passwords app' : 'kept by this device'}, named Pocket Ledger. Backups don't include it. ${/ID/.test(bioName) ? `The phone may accept its own passcode instead, and your` : 'Your'} PIN here always works.`;
+  if (!canHash) els.sLockHint.textContent = 'App lock needs the app opened from its https address, such as the GitHub Pages link.';
 }
 
-lockEls.lockPad.addEventListener('click', (ev) => {
+els.lockPad.addEventListener('click', (ev) => {
   const key = ev.target.closest('.lock-key');
   if (!key) return;
   if (key.dataset.digit) padDigit(key.dataset.digit);
-  else if (key === lockEls.lockDel) padDelete();
-  else if (key === lockEls.lockForgotBtn) showForgot();
+  else if (key === els.lockDel) padDelete();
+  else if (key === els.lockForgotBtn) showForgot();
 });
-lockEls.lockCancel.addEventListener('click', cancelLock);
-lockEls.lockBio.addEventListener('click', () => bioUnlock(false));
-lockEls.sLockBio.addEventListener('click', bioRegister);
-lockEls.sLockBioOff.addEventListener('click', bioOff);
-lockEls.lockReset.addEventListener('click', startReset);
-lockEls.lockBack.addEventListener('click', backToPad);
+els.lockCancel.addEventListener('click', cancelLock);
+els.lockBio.addEventListener('click', () => bioUnlock(false));
+els.sLockBio.addEventListener('click', bioRegister);
+els.sLockBioOff.addEventListener('click', bioOff);
+els.lockReset.addEventListener('click', startReset);
+els.lockBack.addEventListener('click', backToPad);
 
-lockEls.sLockSet.addEventListener('click', () => showLock('set'));
-lockEls.sLockChange.addEventListener('click', () => showLock('verify', () => showLock('set')));
-lockEls.sLockOff.addEventListener('click', () => showLock('verify', () => {
+els.sLockSet.addEventListener('click', () => showLock('set'));
+els.sLockChange.addEventListener('click', () => showLock('verify', () => showLock('set')));
+els.sLockOff.addEventListener('click', () => showLock('verify', () => {
   lk.rec = null;
   lockStore();
   hideLock();
@@ -438,7 +434,7 @@ export function startLock() {
     if (!lk.mode || ev.metaKey || ev.ctrlKey || ev.altKey) return;
     if (/^[0-9]$/.test(ev.key)) {
       ev.preventDefault();
-      const key = lockEls.lockPad.querySelector(`[data-digit="${ev.key}"]`);
+      const key = els.lockPad.querySelector(`[data-digit="${ev.key}"]`);
       key.classList.add('is-press');
       setTimeout(() => key.classList.remove('is-press'), 110);
       padDigit(ev.key);
@@ -447,7 +443,7 @@ export function startLock() {
       padDelete();
     } else if (ev.key === 'Escape') {
       ev.preventDefault();
-      if (!lockEls.lockForgot.hidden) backToPad();
+      if (!els.lockForgot.hidden) backToPad();
       else cancelLock();
     }
   }, true);
@@ -458,7 +454,7 @@ export function startLock() {
       lk.hiddenAt = Date.now();
       lk.bioHid = lk.bioBusy;
       // A PIN reset only counts while the screen stays open.
-      if (lk.mode === 'unlock' && !lockEls.lockForgot.hidden) backToPad();
+      if (lk.mode === 'unlock' && !els.lockForgot.hidden) backToPad();
       // Right away: cover the screen before the phone takes its app-switcher snapshot.
       if (!held && !lk.bioBusy && lk.rec.after === 0) lockNow();
       return;
