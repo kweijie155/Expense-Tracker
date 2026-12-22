@@ -1,16 +1,15 @@
 // Bringing in a backup or a CSV, from a file or pasted.
 import { parseBackup, planRestore } from '../domain/backup.js';
 import { total } from '../domain/categories.js';
-import { learnCategories } from '../domain/categorize.js';
-import { parseCSV, rowsToEntries } from '../domain/csv.js';
 import { currencyName } from '../domain/money.js';
-import { dupKey, hasLimits } from '../domain/records.js';
+import { hasLimits } from '../domain/records.js';
 import { joinAnd, plural } from '../domain/text.js';
-import { applySortOther, backToExamples, leaveExamples, persist, putSnapshot, replaceLedger, restoreCats, snapshot } from '../storage/ledger.js';
-import { decimals, forgetLearned, learnedNow, state } from '../state.js';
+import { applySortOther, persist, putSnapshot, replaceLedger, snapshot } from '../storage/ledger.js';
+import { state } from '../state.js';
 import { els, mqFine } from './dom.js';
 import { notSaved } from './format.js';
 import { clearErrors, fieldError, syncSymbols } from './forms.js';
+import { importCSV } from './import-csv.js';
 import { render } from './redraw.js';
 import { entryRow, openReview } from './review-sheet.js';
 import { closeSheet, openSheet } from './sheet.js';
@@ -145,76 +144,6 @@ function applyRestore(plan, issues, undo, done) {
   } : undefined, 10000);
   done(true);
   return null;
-}
-
-function importCSV(text) {
-  const result = rowsToEntries(parseCSV(text), Date.now(), decimals(), state.examples ? learnCategories([]) : learnedNow());
-  if (result.error) return result.error;
-  if (!result.entries.length) {
-    if (result.incoming) return `No spending found. ${plural(result.incoming, 'incoming payment was', 'incoming payments were')} skipped.`;
-    if (result.credits) return `No spending found. ${plural(result.credits, 'payment or refund was', 'payments or refunds were')} skipped.`;
-    return `No usable rows found${result.skipped ? `, ${result.skipped} skipped` : ''}.`;
-  }
-  const firstEntries = state.examples || !state.expenses.length;
-  const cleared = leaveExamples();
-  // The app's own file says which currency it was in. An app with no entries yet switches to it.
-  let prevCurrency = null;
-  let currencyNote = '';
-  if (result.currency && result.currency !== state.currency) {
-    if (firstEntries) {
-      prevCurrency = state.currency;
-      state.currency = result.currency;
-      syncSymbols();
-      currencyNote = ` Currency set to ${result.currency}.`;
-    } else currencyNote = ` This file was in ${result.currency}. Your currency stays ${state.currency}.`;
-  }
-  // Rows already here are matched one for one, so two identical coffees on the same day both come in.
-  const have = new Map();
-  for (const e of state.expenses) have.set(dupKey(e), (have.get(dupKey(e)) || 0) + 1);
-  const fresh = [];
-  let dup = 0;
-  for (const e of result.entries) {
-    const k = dupKey(e);
-    const left = have.get(k) || 0;
-    if (left) {
-      have.set(k, left - 1);
-      dup += 1;
-      continue;
-    }
-    state.expenses.push(e);
-    fresh.push(e);
-  }
-  const added = fresh.length;
-  forgetLearned();
-  const freshIds = new Set(fresh.map((e) => e.id));
-  const older = applySortOther().filter((m) => !freshIds.has(m.id));
-  const saved = persist();
-  closeSheet();
-  render();
-  const unmatched = fresh.filter((e) => e.cat === 'other' && e.catSource !== 'user').length;
-  let msg = `Imported ${plural(added, 'entry', 'entries')}${result.incoming ? `, ${plural(result.incoming, 'incoming payment', 'incoming payments')} skipped` : ''}${result.credits ? `, ${plural(result.credits, 'payment or refund', 'payments or refunds')} skipped` : ''}.`;
-  if (dup) msg += ` ${dup} matched ${dup === 1 ? 'an entry' : 'entries'} already here and ${dup === 1 ? 'was' : 'were'} skipped.`;
-  if (result.skipped) msg += ` ${plural(result.skipped, 'row', 'rows')} had no date or amount.`;
-  if (added) msg += unmatched ? ` ${plural(unmatched, 'entry', 'entries')} had no match and went to Other.` : ' Every entry got a category.';
-  if (older.length) msg += ` ${plural(older.length, 'older entry', 'older entries')} sorted out of Other too.`;
-  msg += currencyNote + (saved ? '' : ` ${notSaved()}`);
-  const undo = { cleared, ids: freshIds, sorted: older, currency: prevCurrency };
-  toast(msg, added || older.length || prevCurrency ? { label: 'Undo', run: () => undoImport(undo) } : undefined, 10000);
-  return null;
-}
-// Takes the import back out: its entries, the older ones it sorted out of Other, and a currency it set.
-function undoImport(u) {
-  if (u.currency) state.currency = u.currency;
-  if (u.cleared) backToExamples();
-  else {
-    state.expenses = state.expenses.filter((e) => !u.ids.has(e.id));
-    restoreCats(u.sorted);
-    forgetLearned();
-    persist();
-  }
-  syncSymbols();
-  render();
-  toast('Import undone.');
 }
 
 els.sImport.addEventListener('change', onImport);

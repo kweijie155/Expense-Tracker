@@ -89,6 +89,10 @@ export function sanitizeSettings(raw) {
   return { budget: posInt(s.budget), income: posInt(s.income), joint, jointSince: since, limits: sanitizeLimits(s.limits) };
 }
 
+// Amounts set in one currency mean nothing in another, so they go rather than get relabelled.
+export const noMoneySettings = () => ({ budget: null, income: null, joint: null, jointSince: null, limits: {} });
+export const moneySettingsSet = (s) => [...['budget', 'income', 'joint'].filter((k) => s[k] != null), ...(hasLimits(s.limits) ? ['limits'] : [])];
+
 function sanitizeLimits(raw) {
   const out = {};
   if (!raw || typeof raw !== 'object') return out;

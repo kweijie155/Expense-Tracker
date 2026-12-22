@@ -2,7 +2,7 @@
 import { CAT_COLOR, CAT_LABEL, LIMIT_CATS } from '../domain/categories.js';
 import { isoDate } from '../domain/dates.js';
 import { EX } from '../domain/examples.js';
-import { CURRENCIES, parseAmount } from '../domain/money.js';
+import { CURRENCIES, currencyName, parseAmount } from '../domain/money.js';
 import { hasLimits } from '../domain/records.js';
 import { joinAnd, plural } from '../domain/text.js';
 import { eraseAll, leaveExamples, persist, putSnapshot, snapshot } from '../storage/ledger.js';
@@ -32,6 +32,7 @@ export function openSettings(focusId) {
   els.sBudgetHint.textContent = `${BUDGET_HINT}${exBudget ? ` The examples use ${whole(EX.budget)}.` : ''}`;
   els.sIncomeHint.textContent = `${INCOME_HINT}${exIncome ? ` The examples use ${whole(EX.income)}.` : ''}`;
   els.sCurrency.value = state.currency;
+  drawCurrency();
   renderLimitFields();
   disarmClear();
   els.sStorage.textContent = storageText();
@@ -60,17 +61,29 @@ function renderLimitFields() {
   els.sLimitsBox.open = n > 0;
 }
 
+// Picking another currency only changes the label, so with amounts in the ledger it has to be meant.
+const relabels = (code) => code !== state.currency && !state.examples && state.expenses.length + state.bills.length > 0;
+function drawCurrency() {
+  const code = els.sCurrency.value;
+  els.sCurrencyOkWrap.hidden = !relabels(code);
+  els.sCurrencyOk.checked = false;
+  const what = joinAnd([state.expenses.length ? plural(state.expenses.length, 'entry', 'entries') : '', state.bills.length ? plural(state.bills.length, 'bill', 'bills') : ''].filter(Boolean));
+  els.sCurrencyOkText.textContent = `Read all ${what} as ${currencyName(code)}, with the same numbers. This only corrects a wrong label.`;
+}
+
 function onSettingsSubmit(ev) {
   ev.preventDefault();
   clearErrors(els.settingsForm);
   const code = CURRENCIES[els.sCurrency.value] ? els.sCurrency.value : 'SGD';
   const dec = CURRENCIES[code][1];
+  // The amounts typed here are in the currency picked here.
+  const read = (raw) => parseAmount(raw, dec, code);
   const bRaw = els.sBudget.value.trim();
   const iRaw = els.sIncome.value.trim();
   const jRaw = els.sJoint.value.trim();
-  const joint = jRaw ? parseAmount(jRaw, dec) : null;
-  const budget = bRaw ? parseAmount(bRaw, dec) : null;
-  const income = iRaw ? parseAmount(iRaw, dec) : null;
+  const joint = jRaw ? read(jRaw) : null;
+  const budget = bRaw ? read(bRaw) : null;
+  const income = iRaw ? read(iRaw) : null;
   if (bRaw && budget == null) fieldError(els.sBudget, els.sBudgetBox, els.sBudgetError, 'Enter an amount above 0, or leave it blank.');
   if (iRaw && income == null) fieldError(els.sIncome, els.sIncomeBox, els.sIncomeError, 'Enter an amount above 0, or leave it blank.');
   if (jRaw && joint == null) fieldError(els.sJoint, els.sJointBox, els.sJointError, 'Enter an amount above 0, or leave it blank.');
@@ -78,12 +91,13 @@ function onSettingsSubmit(ev) {
   for (const input of els.sLimits.querySelectorAll('input[data-limit]')) {
     const raw = input.value.trim();
     if (!raw) continue;
-    const cents = parseAmount(raw, dec);
+    const cents = read(raw);
     if (cents == null) {
       els.sLimitsBox.open = true;
       fieldError(input, input.parentElement, els.sLimitsError, 'Each limit needs an amount above 0, or leave the box blank.');
     } else limits[input.dataset.limit] = cents;
   }
+  if (relabels(code) && !els.sCurrencyOk.checked) fieldError(els.sCurrencyOk, null, els.sCurrencyError, 'Tick the box to confirm, or pick the old currency again.');
   const bad = firstInvalid(els.settingsForm);
   if (bad) return bad.focus();
   // A new amount counts from this month; changing an amount keeps the month it started.
@@ -172,6 +186,11 @@ els.clearExamples.addEventListener('click', clearExamples);
 els.settingsBtn.addEventListener('click', () => openSettings());
 
 els.sClear.addEventListener('click', onClear);
+els.sCurrency.addEventListener('change', () => {
+  els.sCurrencyError.textContent = '';
+  els.sCurrencyOk.removeAttribute('aria-invalid');
+  drawCurrency();
+});
 
 els.settingsForm.addEventListener('submit', onSettingsSubmit);
 

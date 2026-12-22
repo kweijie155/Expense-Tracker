@@ -17,3 +17,21 @@ export const shiftMonth = ({ y, m }, delta) => {
 export const monthKey = ({ y, m }) => `${y}-${pad(m)}`;
 
 export const dayOf = (e) => Number(e.date.slice(8, 10));
+
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+const valid = (y, m, d) => {
+  const iso = `${y < 100 ? 2000 + y : y}-${pad(m)}-${pad(d)}`;
+  return isValidISO(iso) ? iso : null;
+};
+// A date as people and banks write it. "05/12/2026" can be read two ways, so the caller says which: day first or month
+// first. Null when it isn't a date.
+export function readDate(raw, monthFirst = false) {
+  const s = String(raw == null ? '' : raw).trim().replace(/^'/, '').replace(/[T ,]+\d{1,2}[:.]\d{2}([:.]\d{2}([.,]\d+)?)?\s*([ap]m)?\s*(Z|[+-]\d{2}:?\d{2})?$/i, '');
+  let m;
+  if ((m = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/.exec(s)) || (m = /^((?:19|20)\d{2})(\d{2})(\d{2})$/.exec(s))) return valid(+m[1], +m[2], +m[3]);
+  if ((m = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})$/.exec(s))) return monthFirst ? valid(+m[3], +m[1], +m[2]) : valid(+m[3], +m[2], +m[1]);
+  const month = (w) => MONTHS.indexOf(w.slice(0, 3).toLowerCase()) + 1;
+  if ((m = /^(?:[a-z]{3,9},? )?(\d{1,2})[-/. ]?([a-z]{3,9})\.?,?[-/. ]?(\d{4}|\d{2})$/i.exec(s)) && month(m[2])) return valid(+m[3], month(m[2]), +m[1]);
+  if ((m = /^(?:[a-z]{3,9},? )?([a-z]{3,9})\.? (\d{1,2}),? (\d{4})$/i.exec(s)) && month(m[1])) return valid(+m[3], month(m[1]), +m[2]);
+  return null;
+}

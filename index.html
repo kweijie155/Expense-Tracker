@@ -47,6 +47,7 @@
 <link rel="modulepreload" href="js/domain/money.js">
 <link rel="modulepreload" href="js/domain/quick-entry.js">
 <link rel="modulepreload" href="js/domain/records.js">
+<link rel="modulepreload" href="js/domain/statement.js">
 <link rel="modulepreload" href="js/domain/text.js">
 <link rel="modulepreload" href="js/domain/vocabulary.js">
 <link rel="modulepreload" href="js/offline.js">
@@ -70,6 +71,7 @@
 <link rel="modulepreload" href="js/ui/footer.js">
 <link rel="modulepreload" href="js/ui/format.js">
 <link rel="modulepreload" href="js/ui/forms.js">
+<link rel="modulepreload" href="js/ui/import-csv.js">
 <link rel="modulepreload" href="js/ui/import.js">
 <link rel="modulepreload" href="js/ui/one-offs.js">
 <link rel="modulepreload" href="js/ui/quick-add.js">
@@ -535,8 +537,11 @@
         <p id="sIncomeError" class="field-error" aria-live="polite"></p>
       </div>
       <div>
-        <label for="sCurrency" class="field-label">Currency</label>
-        <select id="sCurrency" class="input"></select>
+        <label for="sCurrency" class="field-label">Ledger currency</label>
+        <select id="sCurrency" class="input" aria-describedby="sCurrencyHint sCurrencyError"></select>
+        <p id="sCurrencyHint" class="field-hint">Changing this doesn't convert any amounts.</p>
+        <label id="sCurrencyOkWrap" class="check" hidden><input id="sCurrencyOk" type="checkbox"><span id="sCurrencyOkText"></span></label>
+        <p id="sCurrencyError" class="field-error" aria-live="polite"></p>
       </div>
       <button type="submit" class="btn btn-primary">Save settings</button>
       <div class="divider"></div>
@@ -591,6 +596,25 @@
     <!-- What an import or a restore would do, before it does it. -->
     <form id="importForm" class="sheet-form has-pinned" novalidate autocomplete="off" hidden>
       <p id="iLead" class="import-lead"></p>
+      <div id="iMap" class="import-map" hidden>
+        <details id="iColsBox">
+          <summary><span id="iColsSummary"></span></summary>
+          <div class="import-cols">
+            <div><label for="iDate" class="field-label">Date</label><select id="iDate" class="input"></select></div>
+            <div><label for="iDesc" class="field-label">Description</label><select id="iDesc" class="input"></select></div>
+            <div><label for="iOut" class="field-label">Amount or money out</label><select id="iOut" class="input"></select></div>
+            <div><label for="iIn" class="field-label">Money in</label><select id="iIn" class="input"></select></div>
+          </div>
+        </details>
+        <fieldset id="iSignBox" class="min-w-0" aria-describedby="iSignHint">
+          <legend class="field-label">Money you spent is written</legend>
+          <div class="import-signs">
+            <label class="chip"><input type="radio" name="iSign" value="minus"><span>With a minus<small id="iSignMinus"></small></span></label>
+            <label class="chip"><input type="radio" name="iSign" value="plus"><span>Without a minus<small id="iSignPlus"></small></span></label>
+          </div>
+          <p id="iSignHint" class="field-hint"></p>
+        </fieldset>
+      </div>
       <div id="iGroups" class="import-groups"></div>
       <div id="iConfirmWrap" hidden>
         <label class="check"><input id="iConfirm" type="checkbox" aria-describedby="iError"><span id="iConfirmText"></span></label>

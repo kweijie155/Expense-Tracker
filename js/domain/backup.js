@@ -1,7 +1,7 @@
 // Backup files: making one, reading one, and working out what a restore would change.
 import { isoDate } from './dates.js';
 import { CURRENCIES } from './money.js';
-import { badSettings, checkBills, checkEntries, dropBadLinks, hasLimits, sanitize, sanitizeBills, sanitizeSettings } from './records.js';
+import { badSettings, checkBills, checkEntries, dropBadLinks, hasLimits, moneySettingsSet, noMoneySettings, sanitize, sanitizeBills, sanitizeSettings } from './records.js';
 import { normalize } from './text.js';
 
 // Everything the app saves, in one file that restores anywhere.
@@ -58,8 +58,6 @@ export function parseBackup(text, newId) {
   };
 }
 
-const MONEY_SETTINGS = ['budget', 'income', 'joint'];
-
 // A fresh app takes everything in the backup, its currency included. Next to entries you already have, a restore only
 // adds: entries and bills that aren't here yet (matched by id), and settings that are still empty. Two currencies
 // never mix: a backup in another one is refused, because its amounts would be counted as if they were yours.
@@ -69,8 +67,8 @@ export function planRestore(cur, backup) {
   const base = fresh ? { expenses: [], bills: [] } : cur;
   const currency = fresh && backup.currency ? backup.currency : cur.currency;
   // Amounts set in the old currency mean nothing in the new one, so they go rather than get relabelled.
-  const mine = currency === cur.currency ? cur.settings : { budget: null, income: null, joint: null, jointSince: null, limits: {} };
-  const cleared = currency === cur.currency ? [] : [...MONEY_SETTINGS.filter((k) => cur.settings[k] != null), ...(hasLimits(cur.settings.limits) ? ['limits'] : [])];
+  const mine = currency === cur.currency ? cur.settings : noMoneySettings();
+  const cleared = currency === cur.currency ? [] : moneySettingsSet(cur.settings);
   const here = new Map(base.expenses.map((e) => [e.id, e]));
   const billIds = new Set(base.bills.map((b) => b.id));
   const remap = new Map();

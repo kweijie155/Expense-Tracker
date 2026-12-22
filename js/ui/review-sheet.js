@@ -34,31 +34,40 @@ export function drawGroups(groups, onInclude) {
 }
 export const entryRow = (e) => ({ title: e.note, detail: shortDate(e.date) + (e.date.slice(0, 4) === String(new Date().getFullYear()) ? '' : ` ${e.date.slice(0, 4)}`), amount: e.cents });
 
-// confirm: a sentence that has to be ticked first. go: null when there is nothing to do but read it.
-export function openReview({ title, lead, groups = [], confirm = null, go = null, run = null, onInclude = null }) {
-  clearErrors(els.importForm);
-  current = { run, confirm: Boolean(confirm) };
+// The parts of the sheet that follow from the plan. confirm: a sentence that has to be ticked first. go: the button's
+// text, or null when there is nothing to do but read. ready: what is still missing, said when the button is tapped.
+export function drawReview({ lead, groups = [], confirm = null, go = null, run = null, onInclude = null, missing = null }) {
+  current = { run, missing };
   els.iLead.textContent = lead;
   drawGroups(groups, onInclude);
   els.iConfirmWrap.hidden = !confirm;
-  els.iConfirm.checked = false;
+  if (els.iConfirmText.textContent !== (confirm || '')) els.iConfirm.checked = false;
   els.iConfirmText.textContent = confirm || '';
   els.iGo.hidden = !go;
   els.iGo.textContent = go || '';
   els.iCancel.textContent = go ? 'Cancel' : 'Close';
-  openSheet(els.importForm, title, null);
+}
+export function openReview(opts) {
+  clearErrors(els.importForm);
+  els.iGroups.replaceChildren();
+  els.iConfirm.checked = false;
+  els.iMap.hidden = !opts.map;
+  drawReview(opts);
+  openSheet(els.importForm, opts.title, null);
 }
 
 els.importForm.addEventListener('submit', (ev) => {
   ev.preventDefault();
   if (!current || !current.run) return;
   clearErrors(els.importForm);
-  if (!els.iConfirmWrap.hidden && !els.iConfirm.checked) {
-    els.iError.textContent = 'Tick the box above first.';
-    els.iConfirm.setAttribute('aria-invalid', 'true');
-    els.iConfirm.focus();
-    return;
-  }
+  const stop = (text, input) => {
+    els.iError.textContent = text;
+    input.setAttribute('aria-invalid', 'true');
+    input.focus();
+  };
+  if (current.missing) return stop(current.missing.text, current.missing.input);
+  if (!els.iConfirmWrap.hidden && !els.iConfirm.checked) return stop('Tick the box above first.', els.iConfirm);
   const problem = current.run();
   if (problem) els.iError.textContent = problem;
 });
+els.iConfirm.addEventListener('change', () => clearErrors(els.importForm));

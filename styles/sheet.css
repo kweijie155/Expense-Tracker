@@ -207,8 +207,8 @@ input[type="date"]::-webkit-calendar-picker-indicator { opacity: 0.55; cursor: p
 .import-group summary { list-style: none; cursor: pointer; border-radius: 8px; }
 .import-group summary::-webkit-details-marker { display: none; }
 .import-label { font-size: 15px; color: var(--ink); }
-.import-group summary .import-label::after { content: ""; display: inline-block; width: 6px; height: 6px; margin-left: 9px; vertical-align: 2px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: rotate(45deg); }
-.import-group details[open] summary .import-label::after { transform: rotate(-135deg); vertical-align: -1px; }
+.import-map summary span::after, .import-group summary .import-label::after { content: ""; display: inline-block; width: 6px; height: 6px; margin-left: 9px; vertical-align: 2px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: rotate(45deg); }
+.import-map details[open] summary span::after, .import-group details[open] summary .import-label::after { transform: rotate(-135deg); vertical-align: -1px; }
 .import-count { font-size: 14px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
 .import-total { min-width: 5.5em; text-align: right; font-size: 14px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .import-rows { padding-bottom: 8px; }
@@ -224,3 +224,13 @@ input[type="date"]::-webkit-calendar-picker-indicator { opacity: 0.55; cursor: p
 /* A bill that is only part paid: what is left, and the way to say that was all of it. */
 .bill-part-box { display: grid; gap: 12px; justify-items: start; padding: 14px; border: 1px solid var(--rule); border-radius: 16px; font-size: 14px; line-height: 1.5; color: var(--ink); }
 .field-hint.is-warn { color: var(--watch); }
+
+/* How a bank file is read: its columns, and which sign means spending. */
+.import-map { display: grid; gap: 16px; }
+.import-map summary { display: flex; align-items: center; min-height: 44px; font-size: 14px; color: var(--gold); cursor: pointer; list-style: none; border-radius: 8px; }
+.import-map summary::-webkit-details-marker { display: none; }
+.import-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 12px; padding-top: 6px; }
+.import-signs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.import-signs .chip span { width: 100%; height: auto; min-height: 44px; padding: 10px 14px; flex-direction: column; align-items: flex-start; justify-content: center; border-radius: 16px; text-align: left; white-space: normal; line-height: 1.35; }
+.import-signs small { display: block; margin-top: 2px; font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
+.import-signs small:empty { display: none; }
