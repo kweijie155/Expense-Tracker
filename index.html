@@ -9,9 +9,9 @@
 <meta name="color-scheme" content="dark">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Ledger">
+<meta name="apple-mobile-web-app-title" content="PL">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="pocket-ledger-version" content="pocket-ledger-uxreview-2026-12-21">
+<meta name="pocket-ledger-version" content="pocket-ledger-pl-so-far-2026-12-22">
 <script>
   // App lock: hide the ledger before anything paints when a PIN is set. The main script shows the keypad.
   try { if (localStorage.getItem('pocket-ledger:lock')) document.documentElement.classList.add('is-locked'); } catch (err) {}
@@ -154,6 +154,7 @@
   .lv-watch { --lv: var(--watch); }
   .lv-alert { --lv: var(--alert); }
   .lv-none { --lv: var(--faint); }
+  .lv-bills { --lv: var(--bills-c); }
   .status { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 500; color: var(--ink-2); white-space: nowrap; }
   .status i { width: 7px; height: 7px; border-radius: 50%; background: var(--lv, var(--faint)); flex: none; }
 
@@ -215,7 +216,7 @@
   .topbar { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; padding-block: 18px 16px; }
   @media (min-width: 768px) { .topbar { padding-block: 28px 22px; } }
   .brand { display: flex; align-items: center; gap: 8px; font-size: 11px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
-  .mark { display: inline-block; width: 14px; height: 8px; border-block: 2px solid var(--gold); }
+  .mark { flex: none; width: 17px; height: auto; }
   .today-title { margin-top: 6px; font-size: 24px; font-weight: 400; letter-spacing: -0.01em; color: var(--ink); }
   @media (min-width: 768px) { .today-title { font-size: 28px; } }
 
@@ -278,7 +279,6 @@
   .qp-date-input { height: 44px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--field-line); background: var(--card-2); color: var(--ink); font-size: 16px; }
   .quick-error { margin-top: 10px; padding-inline: 6px; font-size: 14px; color: var(--watch); }
   .quick-error:empty { display: none; }
-  .quick-hint { margin-top: 12px; padding-inline: 6px; font-size: 14px; color: var(--muted); }
   .quick-done {
     display: flex;
     align-items: center;
@@ -342,9 +342,24 @@
   .gauge-track { fill: none; stroke: var(--track); stroke-width: 8; }
   .gauge-bar { fill: none; stroke: var(--lv, var(--faint)); stroke-width: 8; stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: 100; }
   .ready .gauge-bar { transition: stroke-dashoffset 0.6s cubic-bezier(0.16, 1, 0.3, 1), stroke 0.3s ease, opacity 0.2s ease; }
+  /* At 320px, "Pay attention" under two rings in a row needs the room, and the S$ must stay off the ring. */
+  @media (max-width: 379px) {
+    .gauges { gap: 4px; margin-inline: -6px; }
+    .gauge-status { gap: 4px; font-size: 11.5px; letter-spacing: -0.01em; }
+    .gauge-status i { width: 6px; height: 6px; }
+    .gauge-value.is-long { font-size: 15px; }
+    .gauge-value.is-long .gauge-sym { font-size: 0.55em; margin-right: 0.04em; }
+  }
+  /* With bills: the bills arc runs under the everyday one, with a hairline of card between them. */
+  .gauge-bar.is-bills { stroke: var(--bills-c); }
+  .gauge-bar.is-everyday { stroke: var(--everyday-c); }
+  .gauge-bar.is-gap { stroke: var(--card); }
+  .gauge[aria-expanded="true"] .is-gap { stroke: var(--card-2); }
+  @media (hover: hover) { .gauge:hover .is-gap { stroke: var(--card-2); } }
   .gauge-tick { fill: var(--ink-2); stroke: var(--card); stroke-width: 1.5; }
   .gauge-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 14%; text-align: center; }
   .gauge-value { display: flex; align-items: flex-start; font-size: clamp(18px, 5.4vw, 23px); font-weight: 300; line-height: 1; letter-spacing: -0.02em; color: var(--ink); white-space: nowrap; }
+  .gauge-value.is-long { font-size: clamp(16px, 4.9vw, 23px); } /* five figures or more: clear of the ring at 320px */
   .gauge-sym { margin: 0.12em 0.08em 0 0; font-size: 0.5em; font-weight: 500; letter-spacing: 0; color: var(--muted); }
   .gauge-pct { margin: 0.12em 0 0 0.06em; }
   .gauge-unit { margin-top: 5px; font-size: 12.5px; line-height: 1.2; color: var(--muted); }
@@ -365,16 +380,67 @@
   .gauge-detail strong { font-weight: 600; color: var(--ink); }
   .gauge-detail .link-btn { justify-self: start; }
 
-  /* Today's focus */
-  .focus { position: relative; overflow: hidden; }
-  .focus::before { content: ""; position: absolute; inset: 0; background: radial-gradient(120% 140% at 0% 0%, var(--glow), transparent 62%); pointer-events: none; }
-  .focus > * { position: relative; }
-  .focus-eyebrow { display: flex; align-items: center; gap: 8px; }
-  .focus-eyebrow i { width: 7px; height: 7px; border-radius: 50%; background: var(--lv, var(--mood)); }
+  /* A line of text in a card that stands on its own (the recap on Today) */
   .focus-text { margin-top: 10px; font-size: 17px; line-height: 1.5; color: var(--ink); }
-  .focus .link-btn { display: inline-block; margin-top: 12px; }
 
-  /* This month so far */
+  /* This month so far: the line on the left, the biggest move on the right. Both plots share a height and a
+     baseline. The lines draw, the bars grow and the figures count up once per opening (is-cued waits for the card
+     to be on screen, is-playing runs it); without those classes everything simply sits at its final place. */
+  .sofar-cols { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); margin-top: 14px; }
+  .sofar-path, .sofar-rise { display: flex; flex-direction: column; align-items: stretch; min-width: 0; text-align: left; }
+  .sofar-path { padding-right: 14px; }
+  .sofar-rise { position: relative; padding-left: 14px; border-left: 1px solid var(--line); border-radius: 0; transition: opacity 0.15s ease; }
+  .sofar-rise::after { content: ""; position: absolute; inset: -10px -12px -10px 0; }
+  .sofar-rise:active { opacity: 0.7; }
+  .sofar-rise:disabled { opacity: 1; }
+  .sofar-rise:disabled .sofar-label svg { display: none; }
+  .sofar-label { display: flex; align-items: center; gap: 4px; font-size: 12.5px; line-height: 1.4; color: var(--muted); white-space: nowrap; }
+  .sofar-label svg { flex: none; color: var(--gold); }
+  @media (hover: hover) { .sofar-rise:hover .sofar-label { color: var(--ink); } }
+  .sofar-value { display: block; margin-top: 3px; font-size: 21px; font-weight: 300; line-height: 1.25; letter-spacing: -0.02em; color: var(--ink); white-space: nowrap; }
+  .sofar.is-playing .sofar-value { font-variant-numeric: tabular-nums; } /* so the count-up doesn't jitter */
+  .sofar-value small { font-size: 13px; font-weight: 500; letter-spacing: 0; color: var(--ink-2); }
+  .sofar-sub { display: block; margin-bottom: 12px; font-size: 12.5px; line-height: 1.4; color: var(--muted); overflow-wrap: anywhere; }
+  .sofar-rise .sofar-sub { color: var(--ink-2); }
+  .sofar-sub .cat-swatch { display: inline-block; margin-right: 6px; vertical-align: -1px; }
+  .sofar-plot { position: relative; height: 116px; margin-top: auto; }
+  .sofar-plot svg { display: block; width: 100%; height: 100%; overflow: visible; touch-action: pan-y; }
+  .sf-axis { stroke: var(--rule); stroke-width: 1; }
+  .sf-gap { fill: var(--mood); opacity: 0.13; }
+  .sf-line, .sf-prev { fill: none; stroke-linejoin: round; stroke-linecap: round; }
+  .sf-line { stroke: var(--mood); stroke-width: 2.5; }
+  .sf-prev { stroke: var(--muted); stroke-width: 1.75; }
+  .sf-dot { fill: var(--mood); stroke: var(--card); stroke-width: 2; }
+  .sf-dot.is-prev { fill: var(--muted); }
+  .sf-ping { fill: none; stroke: var(--mood); stroke-width: 1.5; opacity: 0; transform-box: fill-box; transform-origin: center; }
+  .sf-name { fill: var(--muted); font-family: var(--font-ui); font-size: 11px; font-weight: 500; }
+  .sf-name.is-now { fill: var(--ink); font-weight: 700; }
+  .sofar-bars { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; max-width: 132px; }
+  .sofar-bar { display: grid; grid-template-rows: minmax(0, 1fr) 20px; justify-items: stretch; text-align: center; min-width: 0; }
+  .sofar-bar > span { display: flex; flex-direction: column; justify-content: flex-end; min-height: 0; border-bottom: 1px solid var(--rule); }
+  .sofar-bar b { padding-bottom: 4px; font-size: 11.5px; font-weight: 500; line-height: 1.2; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+  .sofar-bar i { display: block; flex: none; height: var(--h); min-height: 2px; border-radius: 5px 5px 0 0; background: var(--sw, var(--faint)); transform-origin: bottom; }
+  .sofar-bar em { align-self: end; font-style: normal; font-size: 11px; font-weight: 500; line-height: 1.3; color: var(--muted); }
+  .sofar-bar.is-now :is(b, em) { color: var(--ink); font-weight: 700; }
+  .sofar.is-cued :is(.sf-line, .sf-prev), .sofar.is-playing :is(.sf-line, .sf-prev) { stroke-dasharray: 1; }
+  .sofar.is-cued :is(.sf-line, .sf-prev) { stroke-dashoffset: 1; }
+  .sofar.is-cued :is(.sf-gap, .sf-dot, .sf-name.is-end, .sf-num, .sofar-bar b) { opacity: 0; }
+  .sofar.is-cued .sofar-bar i { transform: scaleY(0); }
+  .sofar.is-playing .sf-prev { animation: sf-draw 0.8s cubic-bezier(0.45, 0, 0.2, 1) both; }
+  .sofar.is-playing .sf-line { animation: sf-draw 1.1s cubic-bezier(0.45, 0, 0.2, 1) 0.15s both; }
+  .sofar.is-playing :is(.sf-dot.is-prev, .sf-name.is-end:not(.is-now)) { animation: fade-in 0.2s ease-out 0.7s both; }
+  .sofar.is-playing :is(.sf-dot:not(.is-prev), .sf-name.is-now) { animation: fade-in 0.2s ease-out 1.15s both; }
+  .sofar.is-playing .sf-gap { animation: sf-shade 0.5s ease-out 1.05s both; }
+  .sofar.is-playing .sf-ping { animation: sf-ping 0.7s cubic-bezier(0.16, 1, 0.3, 1) 1.2s forwards; }
+  .sofar.is-playing .sofar-bar i { animation: sf-grow 0.7s cubic-bezier(0.16, 1, 0.3, 1) 0.15s both; }
+  .sofar.is-playing .sofar-bar.is-now i { animation-duration: 0.9s; animation-delay: 0.35s; }
+  .sofar.is-playing .sofar-bar b { animation: fade-in 0.2s ease-out 0.7s both; }
+  @keyframes sf-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+  @keyframes sf-shade { from { opacity: 0; } to { opacity: 0.13; } }
+  @keyframes sf-ping { from { opacity: 0.9; transform: scale(1); } to { opacity: 0; transform: scale(3.2); } }
+  @keyframes sf-grow { from { transform: scaleY(0); } to { transform: none; } }
+
+  /* Rows of label, detail and figure (the month's recap) */
   .contribs { margin-top: 6px; }
   .contrib { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 0; border-top: 1px solid var(--line); }
   .contrib:first-child { border-top: 0; }
@@ -383,7 +449,6 @@
   .contrib-detail { display: block; margin-top: 2px; font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
   .contrib-side { display: flex; flex: none; flex-direction: column; align-items: flex-end; gap: 4px; text-align: right; }
   .contrib-value { font-size: 14px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
-  .contribs:not(.is-open) .contrib:nth-child(n+4) { display: none; }
 
   /* Bills */
   .bills { margin-top: 8px; }
@@ -538,7 +603,7 @@
     color: var(--ink-2);
     font-size: 14px;
   }
-  .day { margin-top: 18px; }
+  .day { margin-top: 18px; scroll-margin-top: calc(12px + env(safe-area-inset-top, 0px)); }
   .day-head {
     display: flex;
     align-items: baseline;
@@ -571,7 +636,12 @@
   .entry-cat { display: flex; align-items: center; gap: 6px; margin-top: 1px; font-size: 12.5px; color: var(--muted); }
   .tag { display: inline-flex; align-items: center; height: 18px; padding: 0 7px; border-radius: 999px; border: 1px solid var(--rule); font-size: 11px; font-weight: 600; letter-spacing: 0.03em; color: var(--ink-2); }
   .entry-amt { font-size: 15px; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .entry.flash { animation: flash 1.6s ease-out; }
+  /* Big one-offs: the same rows as Entries, with the date */
+  #oneOffTitle svg { display: inline-block; margin-right: 8px; vertical-align: -1px; color: var(--watch); }
+  .oneoffs { margin-top: 6px; }
+  .oneoffs li + li { border-top: 1px solid var(--line); }
+  .oneoffs .cat-swatch { margin-right: 0; }
+  .entry.flash, .day-head.flash { animation: flash 1.6s ease-out; }
   @keyframes flash {
     0%, 30% { background-color: var(--gold-soft); }
     100% { background-color: transparent; }
@@ -799,34 +869,50 @@
     -webkit-user-select: none;
     user-select: none;
   }
-  .lock::before { content: ""; position: absolute; inset: 0 0 auto; height: 520px; pointer-events: none; background: radial-gradient(80% 60% at 50% -10%, var(--gold-soft), transparent 70%); }
+  .lock::before { content: ""; position: absolute; inset: 0 0 auto; height: 460px; pointer-events: none; background: radial-gradient(60% 55% at 50% 42%, rgba(216, 196, 135, 0.07), transparent 100%); }
   .lock.is-leaving { animation: lock-out 0.24s ease-in forwards; }
-  .lock-inner { position: relative; width: 100%; max-width: 340px; min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 30px; }
+  .lock-inner { position: relative; width: 100%; max-width: 340px; min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; }
   .lock-inner:focus { outline: none; }
   .lock-top { position: absolute; top: 4px; left: 0; right: 0; display: flex; align-items: center; justify-content: space-between; min-height: 44px; }
-  .lock-head { display: grid; justify-items: center; gap: 10px; text-align: center; margin-top: 36px; }
-  .lock-icon { display: grid; place-items: center; width: 58px; height: 58px; margin-bottom: 6px; border-radius: 50%; border: 1px solid var(--gold-line); background: var(--gold-soft); color: var(--gold); }
+  .lock-head { display: grid; justify-items: center; gap: 10px; text-align: center; margin-top: 36px; animation: lock-hero 0.5s cubic-bezier(0.16, 1, 0.3, 1); }
+  /* The ring at the top, with two fainter ones around it. */
+  .lock-hero { --hero: 132px; position: relative; display: grid; place-items: center; width: var(--hero); height: var(--hero); margin-bottom: 18px; border-radius: 50%; background: radial-gradient(circle at 50% 30%, var(--card-2), var(--card) 75%); }
+  .lock-hero::before, .lock-hero::after { content: ""; position: absolute; border-radius: 50%; border: 1px solid var(--rule); pointer-events: none; -webkit-mask-image: linear-gradient(#000 35%, transparent 78%); mask-image: linear-gradient(#000 35%, transparent 78%); }
+  .lock-hero::before { inset: -26px; opacity: 0.9; }
+  .lock-hero::after { inset: -62px; opacity: 0.5; }
+  .lock-dots { position: absolute; inset: 0; }
+  .lock-dots svg { display: block; width: 100%; height: 100%; overflow: visible; }
+  .lock-seg { fill: none; stroke: var(--rule); stroke-width: 5; stroke-linecap: round; stroke-dasharray: 84 316; transition: stroke 0.16s ease; }
+  .lock-seg:nth-child(1) { stroke-dashoffset: -8; }
+  .lock-seg:nth-child(2) { stroke-dashoffset: -108; }
+  .lock-seg:nth-child(3) { stroke-dashoffset: -208; }
+  .lock-seg:nth-child(4) { stroke-dashoffset: -308; }
+  .lock-seg.is-on { stroke: var(--gold); }
+  .lock-dots.is-error .lock-seg { stroke: var(--alert); }
+  .lock-dots.is-ok .lock-seg { stroke: var(--good); }
+  /* While Face ID is looking, an arc runs round the ring. */
+  .lock-sweep { fill: none; stroke: var(--gold); stroke-width: 5; stroke-linecap: round; stroke-dasharray: 70 330; opacity: 0; transform-origin: center; transform-box: fill-box; transition: opacity 0.2s ease; }
+  .lock-hero.is-asking .lock-sweep { opacity: 1; animation: lock-sweep 1.1s linear infinite; }
+  .lock-mark { width: 40%; height: auto; margin-left: 2%; }
+  .lock-bio { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 50%; color: var(--gold); transition: transform 0.12s cubic-bezier(0.16, 1, 0.3, 1), color 0.15s ease; }
+  .lock-bio:active { transform: scale(0.95); }
+  .lock-hero.has-bio .lock-mark { display: none; }
   .lock-title { font-size: 22px; font-weight: 400; letter-spacing: -0.01em; color: var(--ink); }
-  .lock-msg { min-height: 21px; max-width: 300px; font-size: 14px; color: var(--muted); }
+  .lock-msg { min-height: 42px; max-width: 300px; line-height: 1.5; font-size: 14px; color: var(--muted); }
   .lock-msg.is-error { color: var(--alert); }
-  .lock-dots { display: flex; gap: 20px; padding: 6px 0; }
-  .lock-dots i { width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid var(--ink-2); transition: background-color 0.12s ease, border-color 0.12s ease, transform 0.12s ease, box-shadow 0.12s ease; }
-  .lock-dots i.is-on { background: var(--gold); border-color: var(--gold); transform: scale(1.1); box-shadow: 0 0 14px var(--gold-line); }
-  .lock-dots.is-error i { background: var(--alert); border-color: var(--alert); box-shadow: none; }
-  .lock-dots.is-ok i { background: var(--good); border-color: var(--good); box-shadow: 0 0 14px var(--glow-good); }
-  .lock-dots.is-shake { animation: lock-shake 0.45s cubic-bezier(0.36, 0.07, 0.19, 0.97); }
-  .lock-pad { --key: 76px; display: grid; grid-template-columns: repeat(3, var(--key)); gap: 16px 26px; justify-content: center; }
+  .lock-hero:has(.is-shake) { animation: lock-shake 0.45s cubic-bezier(0.36, 0.07, 0.19, 0.97); }
+  .lock-pad { --key: 76px; display: grid; grid-template-columns: repeat(3, var(--key)); gap: 14px 24px; justify-content: center; }
   .lock-key {
     display: grid;
     place-items: center;
     width: var(--key);
     height: var(--key);
     border-radius: 50%;
-    border: 1px solid var(--line);
-    background: var(--card);
+    border: 1px solid transparent;
+    background: var(--card-2);
     color: var(--ink);
-    font-size: 28px;
-    font-weight: 300;
+    font-size: 29px;
+    font-weight: 400;
     font-variant-numeric: tabular-nums;
     touch-action: manipulation;
     transition: background-color 0.12s ease, border-color 0.12s ease, transform 0.08s ease, opacity 0.15s ease;
@@ -842,12 +928,17 @@
   .lock-meter { height: 6px; border-radius: 999px; background: var(--track); overflow: hidden; }
   .lock-meter span { display: block; width: var(--w, 0%); height: 100%; border-radius: inherit; background: var(--gold); transition: width 1s linear; }
   @media (max-height: 680px) {
-    .lock-pad { --key: 66px; gap: 12px 24px; }
-    .lock-icon { display: none; }
-    .lock-inner { gap: 22px; }
+    .lock-pad { --key: 62px; gap: 10px 24px; }
+    .lock-hero { --hero: 88px; margin-bottom: 8px; }
+    .lock-hero::before { inset: -14px; }
+    .lock-hero::after { display: none; }
+    .lock-bio svg { width: 34px; height: 34px; }
+    .lock-inner { gap: 10px; }
   }
   @keyframes lock-in { from { opacity: 0; } to { opacity: 1; } }
   @keyframes lock-out { from { opacity: 1; } to { opacity: 0; transform: scale(1.03); } }
+  @keyframes lock-hero { from { opacity: 0; transform: scale(0.94); } to { opacity: 1; transform: none; } }
+  @keyframes lock-sweep { to { transform: rotate(360deg); } }
   @keyframes lock-shake {
     10%, 90% { transform: translateX(-2px); }
     20%, 80% { transform: translateX(4px); }
@@ -877,7 +968,7 @@
   .shell { padding-bottom: calc(32px + env(safe-area-inset-bottom, 0px)); }
   html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   /* Last 6 months: one column per month, everyday at the bottom and bills on top. */
-  :root { --bills-c: #c98500; --joint-c: #4a63b8; }
+  :root { --everyday-c: #8a8f90; --bills-c: #c98500; --joint-c: #4a63b8; }
   .trend { position: relative; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 3px; margin-top: 14px; --plot: 120px; --lab: 40px; }
   .trend-col { display: grid; grid-template-rows: var(--plot) var(--lab); width: 100%; padding: 0; border-radius: 10px; text-align: center; transition: background-color 0.15s ease; }
   @media (hover: hover) { .trend-col:hover { background: var(--card-2); } }
@@ -886,7 +977,7 @@
   .trend-stack { display: flex; flex-direction: column-reverse; gap: 2px; width: 100%; max-width: 34px; height: var(--h); min-height: 2px; border-radius: 6px 6px 3px 3px; overflow: hidden; background: var(--track); }
   .trend-stack.has-parts { background: none; }
   .trend-stack i { display: block; flex: var(--g) 1 0; min-height: 2px; }
-  .trend-stack .f { background: #8a8f90; }
+  .trend-stack .f { background: var(--everyday-c); }
   .trend-stack .b { background: var(--bills-c); }
   .trend-stack .j { background: var(--joint-c); }
   .trend-col[aria-current="true"] .trend-mon { color: var(--ink); font-weight: 700; }
@@ -895,7 +986,7 @@
   .trend-amt { font-size: 11.5px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
   .trend-avg { position: absolute; left: 0; right: 0; bottom: calc(var(--lab) + var(--a) * var(--plot)); border-top: 1px dashed var(--gold-line); pointer-events: none; }
   .trend-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 10px; font-size: 12px; color: var(--muted); }
-  .trend-legend b { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 3px; vertical-align: -1px; background: #8a8f90; }
+  .trend-legend b { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 3px; vertical-align: -1px; background: var(--everyday-c); }
   .trend-legend b.is-bills { background: var(--bills-c); opacity: 1; }
   .trend-legend b.is-joint { background: var(--joint-c); opacity: 1; }
   .trend-legend b.is-avg { height: 0; border-radius: 0; border-top: 1px dashed var(--gold); background: none; opacity: 1; vertical-align: 3px; }
@@ -954,6 +1045,56 @@
 
   /* The "/" shortcut only means something with a keyboard. */
   @media not all and (pointer: fine) { .kbd-tip { display: none; } }
+
+  /* Day by day: a calendar of everyday spending. One blue ramp, dark for a little and light for a lot, so
+     on this dark card more spending reads brighter. Each step clears 3:1 against the card, and the day
+     number on it clears 4.5:1. A day with nothing spent has no fill. */
+  :root { --heat-1: #1b64be; --heat-2: #338ced; --heat-3: #84b9f3; --heat-4: #b6d5f8; --on-heat: #060708; }
+  .cal-week, .cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+  /* One slot: the same switch as By category, or the picked category's chip in its place. */
+  .cal-show { display: flex; align-items: center; min-height: 42px; margin-top: 12px; }
+  .cal-show .scope { flex: 1; margin-top: 0; }
+  @media (min-width: 600px) { .cal-show .scope { flex: none; } }
+  .cal-week { margin-top: 14px; }
+  .cal-week span { padding-bottom: 6px; text-align: center; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; color: var(--muted); }
+  .cal-day { position: relative; display: grid; place-items: center; height: 44px; border-radius: 10px; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--ink-2); border: 1px solid var(--line); transition: background-color 0.15s ease, box-shadow 0.15s ease; }
+  .cal-day[data-lv="1"] { background: var(--heat-1); border-color: transparent; color: var(--ink); }
+  .cal-day[data-lv="2"] { background: var(--heat-2); border-color: transparent; color: var(--on-heat); }
+  .cal-day[data-lv="3"] { background: var(--heat-3); border-color: transparent; color: var(--on-heat); }
+  .cal-day[data-lv="4"] { background: var(--heat-4); border-color: transparent; color: var(--on-heat); font-weight: 600; }
+  .cal-day.is-future { border-color: transparent; color: var(--muted); }
+  .cal-day.is-today::after { content: ""; position: absolute; bottom: 5px; left: 50%; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: currentColor; }
+  .cal-day[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--gold); }
+  .cal-day:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+  /* The key is the ramp itself: five steps in a row, each with the most it stands for underneath. */
+  .cal-key { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin-top: 16px; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; text-align: center; }
+  .cal-key span { display: grid; gap: 6px; min-width: 0; overflow-wrap: anywhere; }
+  .cal-key i { height: 8px; border-radius: 3px; border: 1px solid var(--rule); }
+  .cal-key i[data-lv="1"] { background: var(--heat-1); border: 0; }
+  .cal-key i[data-lv="2"] { background: var(--heat-2); border: 0; }
+  .cal-key i[data-lv="3"] { background: var(--heat-3); border: 0; }
+  .cal-key i[data-lv="4"] { background: var(--heat-4); border: 0; }
+  .cal-detail { scroll-margin-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom, 0px) + 16px); display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 14px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .cal-detail-text { font-size: 14px; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .cal-detail-text small { display: block; margin-top: 2px; font-size: 12.5px; color: var(--muted); }
+  .cal-detail .link-btn { padding-block: 12px; margin-block: -12px; }
+
+  /* A finished month, at a glance. */
+  .recap-lead { margin-top: 10px; font-size: 16px; line-height: 1.5; color: var(--ink); }
+  .recap-today-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: -10px -10px 0 0; }
+  .recap-today .focus-text { margin-top: 4px; }
+  .recap-today .link-btn { display: inline-block; margin-top: 12px; }
+  .contrib-label .cat-swatch { margin-right: 7px; }
+
+  /* An entry that looks like a bill nobody has set up yet. */
+  .bill-suggest { margin-top: 14px; padding: 14px; border-radius: 16px; border: 1px solid var(--rule); background: var(--card-2); }
+  .bill-suggest-text { font-size: 14px; line-height: 1.5; color: var(--ink); }
+  .bill-suggest-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; margin-top: 12px; }
+  .btn-sm { height: 44px; padding: 0 16px; font-size: 14px; }
+  .bill-suggest .link-btn { padding-block: 12px; }
+  .bill-move-hint { color: var(--ink-2); }
+
+  /* Face ID on the lock screen: one button under the message, the keypad stays below it. */
 </style>
 </head>
 <body data-tab="today">
@@ -962,7 +1103,7 @@
 <div class="shell">
   <header class="topbar">
     <div class="min-w-0">
-      <p class="brand"><span class="mark" aria-hidden="true"></span>Pocket Ledger</p>
+      <p class="brand"><svg class="mark" viewBox="80 96 352 324" fill="none" stroke-width="56" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M116 384V208a76 76 0 1 1 76 76" stroke="var(--gold)"/><path d="M334 132V384H398" stroke="var(--ink)"/></svg>Pocket Ledger</p>
       <h1 id="todayTitle" class="today-title">Today</h1>
     </div>
     <div class="flex items-center gap-2">
@@ -1025,7 +1166,6 @@
           </span>
           <button id="quickUndo" type="button" class="link-btn">Undo</button>
         </div>
-        <p id="quickHint" class="quick-hint" hidden>Type an amount and a word. The category and date fill in for you, and things you log often show up here for one tap.</p>
       </section>
 
       <section class="card" aria-label="At a glance">
@@ -1046,31 +1186,48 @@
             <span class="gauge-label">This month</span>
             <span class="gauge-status status"></span>
           </button>
-          <button id="ringSaving" type="button" class="gauge" data-ring="saving" aria-expanded="false" aria-controls="ringDetail">
+          <button id="ringBills" type="button" class="gauge" data-ring="bills" aria-expanded="false" aria-controls="ringDetail">
             <span class="gauge-viz" aria-hidden="true">
-              <svg viewBox="0 0 120 120"><g transform="rotate(-90 60 60)"><circle class="gauge-track" cx="60" cy="60" r="52"/><circle class="gauge-bar" cx="60" cy="60" r="52" pathLength="100"/></g></svg>
+              <svg viewBox="0 0 120 120"><g transform="rotate(-90 60 60)"><circle class="gauge-track" cx="60" cy="60" r="52"/><circle class="gauge-bar is-bills" cx="60" cy="60" r="52" pathLength="100"/><circle class="gauge-bar is-gap" cx="60" cy="60" r="52" pathLength="100"/><circle class="gauge-bar is-everyday" cx="60" cy="60" r="52" pathLength="100"/></g></svg>
               <span class="gauge-center"><span class="gauge-value"></span><span class="gauge-unit"></span></span>
             </span>
-            <span class="gauge-label">Savings</span>
+            <span class="gauge-label">With bills</span>
             <span class="gauge-status status"></span>
           </button>
         </div>
         <div id="ringDetail" class="gauge-detail" aria-live="polite" hidden></div>
       </section>
 
-      <section class="card focus" aria-labelledby="focusTitle">
-        <p id="focusTitle" class="eyebrow focus-eyebrow"><i id="focusDot" aria-hidden="true"></i>Today's focus</p>
-        <p id="focusText" class="focus-text"></p>
-        <button id="focusAction" type="button" class="link-btn" hidden></button>
+      <section id="recapToday" class="card recap-today" aria-labelledby="recapTodayTitle" hidden>
+        <div class="recap-today-head">
+          <p id="recapTodayTitle" class="eyebrow">Month in review</p>
+          <button id="recapTodayClose" type="button" class="icon-btn" aria-label="Dismiss the recap">
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+          </button>
+        </div>
+        <p id="recapTodayText" class="focus-text"></p>
+        <button id="recapTodaySee" type="button" class="link-btn">See the recap</button>
       </section>
 
-      <section class="card" aria-labelledby="contribTitle">
+      <section id="sofarCard" class="card sofar" aria-labelledby="sofarTitle" hidden>
         <div class="card-head">
-          <h2 id="contribTitle" class="card-title">This month so far</h2>
-          <span id="contribMeta" class="card-meta"></span>
+          <h2 id="sofarTitle" class="card-title">This month so far</h2>
+          <span id="sofarMeta" class="card-meta"></span>
         </div>
-        <ul id="contribs" class="contribs"></ul>
-        <button id="contribMore" type="button" class="link-btn mt-3" aria-expanded="false" aria-controls="contribs" hidden>Show more</button>
+        <div class="sofar-cols">
+          <div class="sofar-path">
+            <p id="sofarLabel" class="sofar-label">Everyday</p>
+            <p id="sofarGap" class="sofar-value"></p>
+            <p id="sofarSub" class="sofar-sub"></p>
+            <div id="sofarChart" class="sofar-plot" role="img"></div>
+          </div>
+          <button id="sofarRise" type="button" class="sofar-rise">
+            <span class="sofar-label"><span id="sofarRiseLabel">Biggest rise</span><svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M4.5 2.5 8 6l-3.5 3.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            <span id="sofarRiseValue" class="sofar-value"></span>
+            <span id="sofarRiseCat" class="sofar-sub"></span>
+            <span id="sofarBars" class="sofar-plot sofar-bars" aria-hidden="true"></span>
+          </button>
+        </div>
       </section>
 
       <section class="card" aria-labelledby="billsTitle">
@@ -1079,6 +1236,13 @@
           <button id="addBill" type="button" class="link-btn">Add bill</button>
         </div>
         <p id="billsSummary" class="card-sub"></p>
+        <div id="billSuggest" class="bill-suggest" hidden>
+          <p id="billSuggestText" class="bill-suggest-text"></p>
+          <div class="bill-suggest-actions">
+            <button id="billSuggestYes" type="button" class="btn btn-ghost btn-sm">Make it a bill</button>
+            <button id="billSuggestNo" type="button" class="link-btn">Not a bill</button>
+          </div>
+        </div>
         <ul id="billsList" class="bills"></ul>
       </section>
     </div>
@@ -1119,15 +1283,46 @@
         <div id="chart" class="chart" role="img" aria-label="Cumulative everyday spending this month"></div>
       </section>
 
+      <section id="recapCard" class="card" aria-labelledby="recapTitle" hidden>
+        <div class="card-head">
+          <h2 id="recapTitle" class="card-title">Month in review</h2>
+          <span id="recapMeta" class="card-meta"></span>
+        </div>
+        <p id="recapLead" class="recap-lead"></p>
+        <ul id="recapList" class="contribs"></ul>
+      </section>
+
+      <section id="calCard" class="card" aria-labelledby="calTitle">
+        <div class="card-head">
+          <h2 id="calTitle" class="card-title">Day by day</h2>
+          <span id="calMeta" class="card-meta"></span>
+        </div>
+        <div class="cal-show">
+          <div id="calScope" class="scope" role="group" aria-label="What the calendar includes">
+            <button type="button" data-scope="everyday" aria-pressed="true">Everyday</button>
+            <button type="button" data-scope="all" aria-pressed="false">With bills</button>
+            <button type="button" data-scope="everything" aria-pressed="false">Everything</button>
+          </div>
+          <button id="calFilter" type="button" class="filter-chip" hidden></button>
+        </div>
+        <div class="cal-week" aria-hidden="true"><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span></div>
+        <div id="calendar" class="cal" role="group" aria-label="Everyday spending per day"></div>
+        <div id="calKey" class="cal-key" aria-hidden="true"></div>
+        <div id="calDetail" class="cal-detail" aria-live="polite" hidden>
+          <p id="calDetailText" class="cal-detail-text"></p>
+          <button id="calSee" type="button" class="link-btn">See entries ↓</button>
+        </div>
+      </section>
+
       <section id="catCard" class="card" aria-labelledby="catTitle">
         <div class="card-head">
           <h2 id="catTitle" class="card-title">By category</h2>
           <span id="catMeta" class="card-meta"></span>
         </div>
         <div class="scope" role="group" aria-label="What the chart includes">
-          <button id="scopeFlex" type="button" aria-pressed="true">Everyday</button>
-          <button id="scopeAll" type="button" aria-pressed="false">With bills</button>
-          <button id="scopeEverything" type="button" aria-pressed="false">Everything</button>
+          <button id="scopeFlex" type="button" data-scope="everyday" aria-pressed="true">Everyday</button>
+          <button id="scopeAll" type="button" data-scope="all" aria-pressed="false">With bills</button>
+          <button id="scopeEverything" type="button" data-scope="everything" aria-pressed="false">Everything</button>
         </div>
         <div id="donutWrap" class="donut-wrap" role="img"></div>
         <ul id="breakdown" class="breakdown"></ul>
@@ -1145,6 +1340,15 @@
           <span id="trendLegJoint"><b class="is-joint"></b>Joint account</span>
           <span id="trendLegAvg"><b class="is-avg"></b>Everyday average</span>
         </div>
+      </section>
+
+      <section id="oneOffCard" class="card" aria-labelledby="oneOffTitle" hidden>
+        <div class="card-head">
+          <h2 id="oneOffTitle" class="card-title"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M3 12.5v-11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M3 2h7.6L8.8 4.75l1.8 2.75H3z" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>Big one-offs</h2>
+          <span id="oneOffMeta" class="card-meta"></span>
+        </div>
+        <p id="oneOffNote" class="card-sub"></p>
+        <ul id="oneOffs" class="oneoffs"></ul>
       </section>
 
       <section id="ledgerCard" class="card" aria-labelledby="ledgerTitle">
@@ -1265,6 +1469,7 @@
         </div>
       </div>
       <p class="field-hint">Bills stay out of your everyday budget and daily allowance. Yearly bills show a monthly amount to set aside.</p>
+      <p id="bSuggestHint" class="field-hint bill-move-hint" hidden></p>
       <div class="sheet-actions is-pinned">
         <button id="bDelete" type="button" class="btn btn-quiet" hidden>Delete</button>
         <button type="submit" class="btn btn-primary">Save bill</button>
@@ -1293,7 +1498,7 @@
       <details id="sLimitsBox" class="limits-box">
         <summary><span class="field-label" style="margin: 0">Category limits <span class="font-normal text-muted">optional</span></span><span id="sLimitsMeta" class="card-meta"></span></summary>
         <div id="sLimits" class="limit-grid"></div>
-        <p class="field-hint">A monthly cap for single categories, such as Food or Shopping. Leave a box blank for no cap. Each limit shows as a bar under By category, and Today's focus warns you as one gets close.</p>
+        <p class="field-hint">A monthly cap for single categories, such as Food or Shopping. Leave a box blank for no cap. Each limit shows as a bar under By category on the Month tab, and changes colour as you get close.</p>
         <p id="sLimitsError" class="field-error" aria-live="polite"></p>
       </details>
       <div>
@@ -1302,7 +1507,7 @@
           <span class="amount-prefix" data-sym aria-hidden="true">S$</span>
           <input id="sIncome" type="text" inputmode="decimal" placeholder="After tax and CPF" aria-describedby="sIncomeHint sIncomeError">
         </div>
-        <p id="sIncomeHint" class="field-hint">Only used to work out your savings rate.</p>
+        <p id="sIncomeHint" class="field-hint">Only used to work out your savings rate, shown when you tap the With bills ring and in each month's recap.</p>
         <p id="sIncomeError" class="field-error" aria-live="polite"></p>
       </div>
       <div>
@@ -1338,6 +1543,10 @@
           <button id="sLockChange" type="button" class="btn btn-ghost" hidden>Change PIN</button>
           <button id="sLockOff" type="button" class="btn btn-ghost" hidden>Turn off</button>
         </div>
+        <div id="sLockBioWrap" class="data-actions" style="margin-top: 10px" hidden>
+          <button id="sLockBio" type="button" class="btn btn-ghost" hidden>Use Face ID too</button>
+          <button id="sLockBioOff" type="button" class="btn btn-ghost" hidden>Stop using Face ID</button>
+        </div>
         <fieldset id="sLockAfterWrap" class="min-w-0" style="margin-top: 14px" hidden>
           <legend class="field-label">Ask again after leaving the app</legend>
           <div class="chips">
@@ -1347,6 +1556,7 @@
           </div>
         </fieldset>
         <p id="sLockHint" class="field-hint">Asks for a PIN when you open the app and when you come back to it. It keeps other people from looking through this phone, but it doesn't encrypt your data. The PIN stays on this phone only: it isn't in backups or your Google Sheet.</p>
+        <p id="sLockBioHint" class="field-hint" hidden></p>
       </div>
       <div class="danger-zone">
         <button id="sClear" type="button" class="btn btn-quiet">Clear examples</button>
@@ -1403,18 +1613,24 @@
 <div id="lock" class="lock" role="dialog" aria-modal="true" aria-labelledby="lockTitle" hidden>
   <div id="lockInner" class="lock-inner" tabindex="-1">
     <div class="lock-top">
-      <p class="brand"><span class="mark" aria-hidden="true"></span>Pocket Ledger</p>
+      <p class="brand">Pocket Ledger</p>
       <button id="lockCancel" type="button" class="link-btn" hidden>Cancel</button>
     </div>
     <div class="lock-head">
-      <div class="lock-icon" aria-hidden="true">
-        <svg width="22" height="22" viewBox="0 0 22 22" fill="none"><rect x="4" y="9.5" width="14" height="10" rx="3" stroke="currentColor" stroke-width="1.6"/><path d="M7.5 9.5V7a3.5 3.5 0 0 1 7 0v2.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="11" cy="14.5" r="1.4" fill="currentColor"/></svg>
+      <!-- The ring is the PIN's progress: a quarter lights up per digit. In the middle: the app's mark, or Face ID. -->
+      <div id="lockHero" class="lock-hero">
+        <div id="lockDots" class="lock-dots" role="img" aria-label="0 of 4 digits entered">
+          <svg viewBox="0 0 120 120" aria-hidden="true"><g transform="rotate(-90 60 60)"><circle class="lock-seg" cx="60" cy="60" r="54" pathLength="400"/><circle class="lock-seg" cx="60" cy="60" r="54" pathLength="400"/><circle class="lock-seg" cx="60" cy="60" r="54" pathLength="400"/><circle class="lock-seg" cx="60" cy="60" r="54" pathLength="400"/></g><circle class="lock-sweep" cx="60" cy="60" r="54" pathLength="400"/></svg>
+        </div>
+        <svg class="lock-mark" viewBox="80 96 352 324" fill="none" stroke-width="44" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M192 284a76 76 0 0 1-76-76" stroke="var(--rule)"/><path d="M116 384V208a76 76 0 1 1 76 76" stroke="var(--gold)"/><path d="M334 132V384H398" stroke="var(--ink)"/></svg>
+        <button id="lockBio" type="button" class="lock-bio" hidden>
+          <svg width="46" height="46" viewBox="0 0 46 46" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13V9.5A6.5 6.5 0 0 1 9.5 3H13M33 3h3.5A6.5 6.5 0 0 1 43 9.5V13M43 33v3.5a6.5 6.5 0 0 1-6.5 6.5H33M13 43H9.5A6.5 6.5 0 0 1 3 36.5V33"/><path d="M15 16.5v3.6M31 16.5v3.6M24 16.5v8.6a1.8 1.8 0 0 1-1.8 1.8h-1M15.6 31.6a10.6 10.6 0 0 0 14.8 0"/></svg>
+        </button>
       </div>
       <h2 id="lockTitle" class="lock-title">Enter your PIN</h2>
       <p id="lockMsg" class="lock-msg" aria-live="polite"></p>
     </div>
     <div id="lockEntry" style="display: contents">
-      <div id="lockDots" class="lock-dots" role="img" aria-label="0 of 4 digits entered"><i></i><i></i><i></i><i></i></div>
       <div id="lockPad" class="lock-pad">
         <button type="button" class="lock-key" data-digit="1">1</button>
         <button type="button" class="lock-key" data-digit="2">2</button>
@@ -1973,6 +2189,14 @@
     return { kind: row.paidLinked ? 'paid' : 'link', id: row.paidId, date: row.paidDate };
   }
 
+  // Running total after each day, 1 to days, for one month's entries.
+  function runningTotals(list, days) {
+    const out = Array.from({ length: days }, () => 0);
+    for (const e of list) if (dayOf(e) <= days) out[dayOf(e) - 1] += e.cents;
+    for (let i = 1; i < days; i++) out[i] += out[i - 1];
+    return out;
+  }
+
   // Everything the Today view needs, for the current month.
   function dashboard({ entries, bills, budget, income, joint = null, today }) {
     const y = today.getFullYear();
@@ -2002,37 +2226,41 @@
     for (const e of flex) if (e.date <= tISO) curCats.set(e.cat, (curCats.get(e.cat) || 0) + e.cents);
     const prevCats = new Map();
     for (const e of prevFlex) prevCats.set(e.cat, (prevCats.get(e.cat) || 0) + e.cents);
+    // The category that has moved most each way since the same days last month.
     let mover = null;
-    for (const [cat, cents] of curCats) {
+    let faller = null;
+    for (const cat of new Set([...curCats.keys(), ...prevCats.keys()])) {
+      const cents = curCats.get(cat) || 0;
       const before = prevCats.get(cat) || 0;
       const delta = cents - before;
-      if (delta > 0 && (!mover || delta > mover.delta)) mover = { cat, cents, before, delta, pct: before > 0 ? delta / before : null };
+      const row = { cat, cents, before, delta, pct: before > 0 ? delta / before : null };
+      if (delta > 0 && (!mover || delta > mover.delta)) mover = row;
+      if (delta < 0 && (!faller || delta < faller.delta)) faller = row;
     }
+    const topCat = [...curCats].map(([cat, cents]) => ({ cat, cents })).sort(byCents)[0] || null;
+    // Running everyday totals, day by day: this month up to today, last month up to the same day.
+    const path = runningTotals(flex.filter((e) => e.date <= tISO), d);
+    const prevPath = runningTotals(prevFlex, cutoff);
 
     const forecastFlex = Math.round(flexToDate + flexLater + (flexToDate / d) * (dim - d));
     const billRows = billStatuses(bills, entries, today);
     const billsPaid = total(month.filter(isBill));
+    // Logged with a date still to come: in the month, but not spent yet.
+    const billsLater = total(month.filter((e) => isBill(e) && e.date > tISO));
     const billsDue = billRows.filter((b) => b.dueThisMonth && !b.paid).reduce((s, b) => s + b.cents, 0);
     const jointPaid = total(month.filter(isJoint));
     const jointSet = joint > 0 ? joint : null;
     const jointDue = jointSet ? Math.max(0, jointSet - jointPaid) : 0;
     const forecastTotal = forecastFlex + billsPaid + billsDue + jointPaid + jointDue;
 
-    const flexDays = new Set(flex.map((e) => e.date));
-    let noSpendDays = 0;
-    for (let day = 1; day < d; day++) if (!flexDays.has(`${key}-${pad(day)}`)) noSpendDays += 1;
-    const since = isoDate(addDays(today, -6));
-    const loggedDays = new Set(entries.filter((e) => e.date >= since && e.date <= tISO).map((e) => e.date)).size;
-
     const out = {
       y, m, d, dim, daysLeft, tISO,
       budget: budget > 0 ? budget : null,
       income: income > 0 ? income : null,
       flexBefore, flexToday, flexLater, flexToDate,
-      prev, cutoff, partial: cutoff < prevDays, prevToDate, change, mover,
-      forecastFlex, billRows, billsPaid, billsDue, jointSet, jointPaid, jointDue, forecastTotal,
+      prev, cutoff, partial: cutoff < prevDays, prevToDate, change, mover, faller, topCat, path, prevPath,
+      forecastFlex, billRows, billsPaid, billsLater, billsDue, jointSet, jointPaid, jointDue, forecastTotal,
       savings: income > 0 ? (income - forecastTotal) / income : null,
-      noSpendDays, loggedDays,
       allowance: null, leftToday: null, leftMonth: null, tomorrow: null, expected: null, pace: null,
     };
     if (out.budget) {
@@ -2144,6 +2372,14 @@
     for (const r of rows) r.share = sum ? r.cents / sum : 0;
     rows.sort(byCents);
     return { rows, total: sum, count: rows.reduce((s, r) => s + r.count, 0) };
+  }
+
+  // Spending on each day of the month, for the same switch as the categories, or for one category if one is picked.
+  function dayTotals(rv, scope, cat = null) {
+    const wanted = (e) => (cat ? e.cat === cat : isFlex(e) || (isBill(e) && scopeHasBills(scope)) || (isJoint(e) && scopeHasJoint(scope)));
+    const out = Array.from({ length: rv.dim }, () => 0);
+    for (const e of rv.inMonth) if (wanted(e)) out[dayOf(e) - 1] += e.cents;
+    return out;
   }
 
   // Slices of a ring in degrees, clockwise from 12 o'clock, in the order given, with a small gap between neighbours.
@@ -2525,6 +2761,177 @@
     yearly: ['Life insurance', 186000, 12],
   };
 
+  // Calendar heatmap: 0 for a day with nothing spent, then 1-4. With a budget the steps are half a day's worth,
+  // a day's worth and two days' worth of it. Without one they split the different daily amounts into four even
+  // groups, so a single huge day (the rent) doesn't flatten all the others into the first step.
+  function heatLevels(daily, budget, dim) {
+    const max = Math.max(0, ...daily);
+    const unit = budget > 0 ? budget / dim : null;
+    const cuts = unit ? [unit / 2, unit, unit * 2] : quarterCuts(daily) || [max / 4, max / 2, (max * 3) / 4];
+    const r = cuts.map((c) => Math.round(c));
+    const levels = daily.map((c) => (c <= 0 ? 0 : c <= r[0] ? 1 : c <= r[1] ? 2 : c <= r[2] ? 3 : 4));
+    return { cuts: r, levels };
+  }
+  // The quarter marks of the different amounts, rounded to one figure where that still tells the steps apart.
+  function quarterCuts(daily) {
+    const v = [...new Set(daily.filter((c) => c > 0))].sort((a, b) => a - b);
+    if (v.length < 4) return null;
+    const at = (q) => {
+      const i = (v.length - 1) * q;
+      const lo = Math.floor(i);
+      return v[lo] + ((v[lo + 1] ?? v[lo]) - v[lo]) * (i - lo);
+    };
+    const raw = [at(0.25), at(0.5), at(0.75)];
+    const neat = raw.map((c) => {
+      const p = 10 ** Math.floor(Math.log10(c));
+      return Math.round(c / p) * p;
+    });
+    const climbs = (c) => c[0] < c[1] && c[1] < c[2] && c[2] < v[v.length - 1] && c[0] >= v[0];
+    return climbs(neat) ? neat : raw;
+  }
+
+  // The first day of a month (1 to 31) that was tracked: the 1st, unless the ledger only began during that month.
+  // Past the end of the month when it began later still.
+  function firstTracked(entries, key) {
+    let first = '';
+    for (const e of entries) if (!first || e.date < first) first = e.date;
+    if (!first || first.slice(0, 7) < key) return 1;
+    return first.slice(0, 7) === key ? Number(first.slice(8, 10)) : 32;
+  }
+
+  // A finished month at a glance: everyday spending against the budget and the month before (whole months),
+  // where it went, bills and the joint account, and the shape of the days. Null when nothing was logged.
+  function monthRecap(entries, view, { budget = null, income = null, jointPlan = null, today } = {}) {
+    const key = monthKey(view);
+    const todayKey = monthKey({ y: today.getFullYear(), m: today.getMonth() + 1 });
+    const inMonth = entries.filter((e) => e.date.slice(0, 7) === key);
+    if (!inMonth.length) return null;
+    const prev = shiftMonth(view, -1);
+    const prevKey = monthKey(prev);
+    const flexList = inMonth.filter(isFlex);
+    const flex = total(flexList);
+    const prevFlexList = entries.filter((e) => e.date.slice(0, 7) === prevKey && isFlex(e));
+    const prevFlex = total(prevFlexList);
+    const sumBy = (list) => {
+      const m = new Map();
+      for (const e of list) m.set(e.cat, (m.get(e.cat) || 0) + e.cents);
+      return m;
+    };
+    const cur = sumBy(flexList);
+    const before = sumBy(prevFlexList);
+    const top = [...cur.entries()]
+      .map(([cat, cents]) => {
+        const b = before.get(cat) || 0;
+        return { cat, cents, share: flex ? cents / flex : 0, before: b, change: b > 0 ? (cents - b) / b : null };
+      })
+      .sort(byCents)
+      .slice(0, 3);
+    let rise = null;
+    for (const [cat, cents] of cur) {
+      const delta = cents - (before.get(cat) || 0);
+      if (delta > 0 && (!rise || delta > rise.delta)) rise = { cat, cents, before: before.get(cat) || 0, delta };
+    }
+    const billList = inMonth.filter(isBill);
+    const bills = total(billList);
+    const joint = Math.max(total(inMonth.filter(isJoint)), jointPlanFor(jointPlan, key, todayKey));
+    const dim = daysInMonth(view.y, view.m);
+    const daily = Array.from({ length: dim }, () => 0);
+    for (const e of flexList) daily[dayOf(e) - 1] += e.cents;
+    let busiest = null;
+    daily.forEach((cents, i) => {
+      if (cents > 0 && (!busiest || cents > busiest.cents)) busiest = { date: `${key}-${pad(i + 1)}`, cents };
+    });
+    const out = flex + bills + joint;
+    // Days before the very first entry weren't tracked, so they don't count as days without spending.
+    const from = firstTracked(entries, key);
+    return {
+      key, view, prev, dim, count: inMonth.length,
+      flex, budget: budget > 0 ? budget : null, budgetLeft: budget > 0 ? budget - flex : null,
+      prevFlex, change: prevFlex > 0 ? (flex - prevFlex) / prevFlex : null,
+      top, rise, bills, billCount: billList.length, joint, out,
+      savings: income > 0 ? (income - out) / income : null,
+      daily, busiest, trackedDays: dim - from + 1, noSpendDays: daily.filter((c, i) => c === 0 && i + 1 >= from).length, perDay: flex / dim,
+    };
+  }
+
+  // Big one-offs in a month: everyday entries under a name logged in no other month, at most twice, and large
+  // for this ledger (at least 50, three times a typical entry and 5% of an ordinary month). Biggest first.
+  function bigOneOffs(entries, view, limit = 5) {
+    const key = monthKey(view);
+    const prevKey = monthKey(shiftMonth(view, -1));
+    const monthOf = (e) => e.date.slice(0, 7);
+    const flex = entries.filter(isFlex);
+    const cur = flex.filter((e) => monthOf(e) === key);
+    const elsewhere = new Set(entries.filter((e) => monthOf(e) !== key).map((e) => normalize(e.note)));
+    const times = new Map();
+    for (const e of cur) times.set(normalize(e.note), (times.get(normalize(e.note)) || 0) + 1);
+    const sum = total(cur);
+    const prev = flex.filter((e) => monthOf(e) === prevKey);
+    const usual = total(cur.filter((e) => elsewhere.has(normalize(e.note))));
+    const month = prev.length ? Math.max(total(prev), usual) : sum;
+    const sizes = [...cur, ...prev].map((e) => e.cents).sort((a, b) => a - b);
+    const typical = sizes.length ? sizes[Math.floor((sizes.length - 1) / 2)] : 0;
+    const min = Math.max(5000, typical * 3, month * 0.05);
+    const all = cur
+      .filter((e) => e.cents >= min && !elsewhere.has(normalize(e.note)) && times.get(normalize(e.note)) <= 2)
+      .sort((a, b) => b.cents - a.cents || a.date.localeCompare(b.date));
+    const items = all.slice(0, limit);
+    return { items, more: all.length - items.length, total: total(items), share: sum ? total(items) / sum : 0 };
+  }
+
+  // Entries that look like a bill nobody set up: once a month for the latest months in a row (this month
+  // or last), about the same day, and the same amount (Bills entries may vary). Two months will do when
+  // the amount is identical or it's already logged as Bills; otherwise it takes three. Only the last six
+  // months are judged, but `ids` holds every entry of that name, so its history isn't split in two.
+  function repeatingBills(entries, bills, today, dismissed = []) {
+    const thisKey = monthKey({ y: today.getFullYear(), m: today.getMonth() + 1 });
+    const lastKey = monthKey(shiftMonth({ y: today.getFullYear(), m: today.getMonth() + 1 }, -1));
+    const since = monthKey(shiftMonth({ y: today.getFullYear(), m: today.getMonth() + 1 }, -5));
+    const skip = new Set([...bills.map((b) => normalize(b.name)), ...dismissed]);
+    const groups = new Map();
+    for (const e of entries) {
+      if (e.billId || isJoint(e)) continue;
+      const k = normalize(e.note);
+      if (!k || skip.has(k)) continue;
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push(e);
+    }
+    const before = (mk) => {
+      const [y, m] = mk.split('-').map(Number);
+      return monthKey(shiftMonth({ y, m }, -1));
+    };
+    const found = [];
+    for (const [k, all] of groups) {
+      const list = all.filter((e) => e.date.slice(0, 7) >= since);
+      if (!list.length) continue;
+      const byMonth = new Map();
+      for (const e of list) byMonth.set(e.date.slice(0, 7), [...(byMonth.get(e.date.slice(0, 7)) || []), e]);
+      if ([...byMonth.values()].some((x) => x.length > 1)) continue;
+      const months = [...byMonth.keys()].sort();
+      const latest = months[months.length - 1];
+      if (latest !== thisKey && latest !== lastKey) continue;
+      // The run of consecutive months that ends with the latest one.
+      const run = [latest];
+      for (let i = months.length - 2; i >= 0 && months[i] === before(run[0]); i--) run.unshift(months[i]);
+      const items = run.map((mk) => byMonth.get(mk)[0]);
+      const last = items[items.length - 1];
+      const billsCat = items.every(isBill);
+      const amounts = items.map((e) => e.cents);
+      const same = amounts.every((c) => c === amounts[0]);
+      const close = Math.max(...amounts) <= Math.min(...amounts) * 1.1;
+      const days = items.map(dayOf);
+      if (Math.max(...days) - Math.min(...days) > 6) continue;
+      if (!billsCat && !close) continue;
+      if (run.length < (same || billsCat ? 2 : 3)) continue;
+      // How long it has really been going, further back than the six months judged.
+      const every = new Set(all.map((e) => e.date.slice(0, 7)));
+      let count = run.length;
+      for (let mk = before(run[0]); every.has(mk); mk = before(mk)) count += 1;
+      found.push({ key: k, name: last.note, cents: last.cents, day: dayOf(last), cat: last.cat, months: count, ids: all.map((e) => e.id), billsCat });
+    }
+    return found.sort((a, b) => Number(b.billsCat) - Number(a.billsCat) || b.months - a.months || b.cents - a.cents);
+  }
+
   function makeExamples(today) {
     const y = today.getFullYear();
     const m = today.getMonth() + 1;
@@ -2583,11 +2990,11 @@
   [
     'todayTitle', 'exportBtn', 'settingsBtn',
     'quickForm', 'quickInput', 'quickPreview', 'qpAmount', 'qpNote', 'qpCat', 'qpCatLabel', 'qpDate', 'qpDateLabel', 'qpCats', 'qpDates', 'qpOtherDate', 'qpGuess',
-    'quickError', 'quickDone', 'quickDoneText', 'quickUndo', 'repeatsWrap', 'repeats', 'quickHint',
-    'ringToday', 'ringMonth', 'ringSaving', 'ringTick', 'ringDetail',
-    'focusDot', 'focusText', 'focusAction', 'contribMeta', 'contribs', 'contribMore', 'addBill', 'billsSummary', 'billsList',
+    'quickError', 'quickDone', 'quickDoneText', 'quickUndo', 'repeatsWrap', 'repeats',
+    'ringToday', 'ringMonth', 'ringBills', 'ringTick', 'ringDetail',
+    'sofarCard', 'sofarMeta', 'sofarLabel', 'sofarGap', 'sofarSub', 'sofarChart', 'sofarRise', 'sofarRiseLabel', 'sofarRiseValue', 'sofarRiseCat', 'sofarBars', 'addBill', 'billsSummary', 'billsList',
     'prevMonth', 'nextMonth', 'thisMonth', 'monthLabel', 'chartTotal', 'chartNote', 'legPace', 'legFc', 'chart',
-    'catMeta', 'scopeFlex', 'scopeAll', 'scopeEverything', 'donutWrap', 'breakdown', 'trend', 'trendMeta', 'trendLegAvg', 'trendLegJoint', 'entryCount', 'filterChip', 'search', 'searchAll', 'exampleNote', 'clearExamples', 'ledger', 'ledgerHint', 'storageNote',
+    'catMeta', 'donutWrap', 'breakdown', 'trend', 'trendMeta', 'trendLegAvg', 'trendLegJoint', 'entryCount', 'filterChip', 'search', 'searchAll', 'exampleNote', 'clearExamples', 'ledger', 'ledgerHint', 'storageNote',
     'sheet', 'sheetTitle',
     'entryForm', 'eAmountBox', 'eAmount', 'eAmountError', 'eNote', 'eCats', 'eDate', 'eDateError', 'eBillNote', 'eDelete',
     'billForm', 'bName', 'bNameError', 'bAmountBox', 'bAmount', 'bAmountError', 'bDay', 'bDayError', 'bMonthWrap', 'bMonth', 'bDelete',
@@ -2597,6 +3004,8 @@
     'toast', 'toastMsg', 'toastAction',
     'tabbar', 'tabToday', 'tabLog', 'tabMonth', 'todayPanel', 'monthPanel', 'monthSub', 'monthEmpty', 'monthEmptyLog',
     'reviewCard', 'catCard', 'trendCard', 'ledgerCard', 'storageBanner', 'storageBackup', 'sheetPanel', 'sheetTop', 'sBudgetHint', 'sIncomeHint',
+    'oneOffCard', 'oneOffMeta', 'oneOffNote', 'oneOffs', 'calScope', 'calFilter', 'recapCard', 'recapTitle', 'recapMeta', 'recapLead', 'recapList', 'calCard', 'calMeta', 'calendar', 'calKey', 'calDetail', 'calDetailText', 'calSee',
+    'recapToday', 'recapTodayTitle', 'recapTodayClose', 'recapTodayText', 'recapTodaySee', 'billSuggest', 'billSuggestText', 'billSuggestYes', 'billSuggestNo', 'bSuggestHint',
   ].forEach((id) => { els[id] = $(id); });
 
   const mqWide = matchMedia('(min-width: 900px)');
@@ -2620,10 +3029,10 @@
     catScope: 'everyday',
     search: '',
     ring: null,
-    contribOpen: false,
     billsOpen: false,
     editingId: null,
     editingBillId: null,
+    billFrom: null,
     editCatTouched: false,
     editOrig: null,
     // A pick remembers the description it was made for (catNote, whenNote): see quickPickApplies.
@@ -2748,6 +3157,15 @@
   }
   // Remembered per phone, not part of the ledger: which way the category chart is shown.
   const PREFS_KEY = 'pocket-ledger:prefs';
+  // Small choices kept on this phone only: the By category scope, the recap you put away, and names you said aren't bills.
+  const prefs = { catScope: 'everyday', recapSeen: '', notBills: [] };
+  function loadPrefs() {
+    const p = parseJSON(read(PREFS_KEY)) || {};
+    prefs.catScope = SCOPES.includes(p.catScope) ? p.catScope : 'everyday';
+    prefs.recapSeen = typeof p.recapSeen === 'string' ? p.recapSeen : '';
+    prefs.notBills = Array.isArray(p.notBills) ? p.notBills.filter((x) => typeof x === 'string').slice(-100) : [];
+  }
+  const savePrefs = () => write(PREFS_KEY, JSON.stringify(prefs));
 
   // The first real entry, bill or import replaces the examples.
   function leaveExamples() {
@@ -2772,9 +3190,9 @@
     els.todayTitle.textContent = today.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: mqNarrow.matches ? 'short' : 'long' });
     renderRepeats();
     renderRings();
-    renderFocus();
-    renderContribs();
+    renderSofar();
     renderBills();
+    renderRecapToday();
     renderReview();
     renderFooter();
   }
@@ -2802,7 +3220,6 @@
     );
     const typing = els.quickInput.value.trim() !== '';
     els.repeatsWrap.hidden = typing || !items.length;
-    els.quickHint.hidden = typing || !els.quickDone.hidden || items.length > 0;
   }
 
   const symSpan = () => h('span', { class: 'gauge-sym' }, sym());
@@ -2811,10 +3228,18 @@
     // Over budget, the ring fills completely in the alert colour, so it reads as "past the limit"
     // rather than an empty, finished ring.
     bar.setAttribute('class', `gauge-bar lv-${opt.over ? 'alert' : opt.status.level}`);
-    const frac = opt.over ? 1 : Math.max(0, Math.min(1, opt.frac || 0));
+    setArc(bar, opt.over ? 1 : opt.frac);
+    setRingText(btn, opt);
+  }
+  function setArc(bar, share) {
+    const frac = Math.max(0, Math.min(1, share || 0));
     bar.style.strokeDashoffset = String(100 - frac * 100);
     bar.style.opacity = frac > 0.001 ? '1' : '0'; // a round cap would leave a dot on an empty ring
-    btn.querySelector('.gauge-value').replaceChildren(...opt.value);
+  }
+  function setRingText(btn, opt) {
+    const value = btn.querySelector('.gauge-value');
+    value.replaceChildren(...opt.value);
+    value.classList.toggle('is-long', String(opt.value[opt.value.length - 1]).length > 4);
     const unit = btn.querySelector('.gauge-unit');
     unit.textContent = opt.unit;
     unit.classList.toggle('is-over', Boolean(opt.over));
@@ -2825,6 +3250,8 @@
     btn.setAttribute('aria-expanded', String(state.ring === btn.dataset.ring));
   }
 
+  // This month's bills: gone out by today, and still to come (due, or logged with a later date).
+  const billsSoFar = (ds) => ({ paid: ds.billsPaid - ds.billsLater, due: ds.billsDue + ds.billsLater });
   function renderRings() {
     const ds = state.dash;
     const t = todayStatus(ds) || { level: 'none', word: 'No budget' };
@@ -2860,18 +3287,23 @@
     els.ringTick.setAttribute('transform', `rotate(${((1 - ds.d / ds.dim) * 360).toFixed(1)} 60 60)`);
     els.ringTick.style.display = ds.budget ? '' : 'none';
 
-    const s = savingsStatus(ds.savings) || { level: 'none', word: 'Not set' };
-    if (ds.income) {
-      setRing(els.ringSaving, {
-        frac: Math.max(0, ds.savings) / 0.2,
-        value: [String(Math.round(ds.savings * 100)), h('span', { class: 'gauge-sym gauge-pct' }, '%')],
-        unit: 'of pay',
-        status: s,
-        aria: `Savings rate: about ${Math.round(ds.savings * 100)}% of take-home pay this month. ${s.word}.`,
-      });
-    } else {
-      setRing(els.ringSaving, { frac: 0, value: ['-'], unit: 'of pay', status: s, aria: 'Savings rate: add your take-home pay to see it.' });
-    }
+    // This month with bills. The whole ring is what the month comes to so far plus the bills still due, so the open
+    // end is what is still to come.
+    const { paid, due } = billsSoFar(ds);
+    const spent = ds.flexToDate + paid;
+    const full = spent + due;
+    const [billsArc, gapArc, dayArc] = ['is-bills', 'is-gap', 'is-everyday'].map((c) => els.ringBills.querySelector(`.${c}`));
+    const daily = full ? ds.flexToDate / full : 0;
+    const both = ds.flexToDate > 0 && paid > 0;
+    setArc(billsArc, full && paid ? spent / full : 0);
+    setArc(gapArc, both ? daily + 0.014 : 0);
+    setArc(dayArc, daily);
+    setRingText(els.ringBills, {
+      value: [symSpan(), compactWhole(spent)],
+      unit: 'spent',
+      status: paid ? { level: 'bills', word: `${compactWhole(paid)} bills` } : { level: 'none', word: due ? 'None paid yet' : 'No bills' },
+      aria: `With bills: ${whole(spent)} this month. ${whole(ds.flexToDate)} everyday, ${whole(paid)} in bills.${due ? ` ${whole(due)} in bills still to come.` : ''}`,
+    });
     renderRingDetail();
   }
 
@@ -2889,7 +3321,11 @@
     };
     const kids = [];
     if ((which === 'today' || which === 'month') && !ds.budget) {
-      kids.push(p(b(money(ds.flexToday)), ' spent today, ', b(money(ds.flexToDate)), ' so far this month on everyday costs.'));
+      kids.push(
+        p(b(money(ds.flexToday)), ' spent today, ', b(money(ds.flexToDate)), ' so far this month on everyday costs.'),
+        p('With an everyday budget, this ring shows what is left of it.'),
+        action('Set a budget', () => openSettings('sBudget'))
+      );
     } else if (which === 'today') {
       kids.push(
         p("Today's allowance is ", b(whole(ds.allowance)), `: your ${whole(ds.budget)} budget, less ${whole(ds.flexBefore + ds.flexLater)} already spent this month, spread over the ${plural(ds.daysLeft, 'day', 'days')} left. You've spent `, b(money(ds.flexToday)), ' today.'),
@@ -2900,39 +3336,27 @@
         p(b(whole(ds.flexToDate)), ` of your ${whole(ds.budget)} everyday budget is used (${Math.round((ds.flexToDate / ds.budget) * 100)}%), with ${Math.round((ds.d / ds.dim) * 100)}% of the month gone. The ring drains as you spend; the dot marks an even pace, so a ring reaching past it means you're under.`),
         p('At this rate you finish near ', b(`~${whole(ds.forecastFlex)}`), '. Bills are tracked separately.')
       );
-    } else if (!ds.income) {
-      kids.push(p("Add your monthly take-home pay to see what share of it you're keeping this month."), action('Add take-home pay', () => openSettings('sIncome')));
     } else {
-      const left = ds.income - ds.forecastTotal;
+      const { paid, due } = billsSoFar(ds);
       kids.push(
-        p(`Take-home ${whole(ds.income)}, less a forecast ${whole(ds.forecastTotal)} of spending (${joinAnd([`${whole(ds.forecastFlex)} everyday`, `${whole(ds.billsPaid + ds.billsDue)} in bills`, ds.jointPaid + ds.jointDue ? `${whole(ds.jointPaid + ds.jointDue)} to the joint account` : ''].filter(Boolean))}), leaves about `, b(whole(left)), left < 0 ? ' short.' : '.'),
-        p(`That is a savings rate of `, b(`${Math.round(ds.savings * 100)}%`), '. A common benchmark is 20% of take-home pay.')
+        p(b(money(ds.flexToDate)), ' everyday and ', b(money(paid)), ` in bills, ${money(ds.flexToDate + paid)} so far this month.${ds.jointPaid ? ` The ${whole(ds.jointPaid)} to the joint account is on top.` : ''}`),
+        due ? p('The open part of the ring is ', b(money(due)), ' in bills still to come.') : ds.billRows.length ? p('Every bill due this month is paid.') : null
       );
+      if (!ds.income) kids.push(action('Add take-home pay to see your savings rate', () => openSettings('sIncome')));
+      else {
+        const left = ds.income - ds.forecastTotal;
+        kids.push(
+          p(`Take-home ${whole(ds.income)}, less a forecast ${whole(ds.forecastTotal)} of spending (${joinAnd([`${whole(ds.forecastFlex)} everyday`, `${whole(ds.billsPaid + ds.billsDue)} in bills`, ds.jointPaid + ds.jointDue ? `${whole(ds.jointPaid + ds.jointDue)} to the joint account` : ''].filter(Boolean))}), leaves about `, b(whole(left)), left < 0 ? ' short: ' : ': ', 'a savings rate of ', b(`${Math.round(ds.savings * 100)}%`), '. A common benchmark is 20%.')
+        );
+      }
     }
-    els.ringDetail.replaceChildren(...kids);
+    els.ringDetail.replaceChildren(...kids.filter(Boolean));
   }
 
-  let focusRun = null;
-  // The category limit most worth a word today: one already over, else one running well ahead.
-  function limitFocus() {
+  // One category's entries for a month (this month unless told otherwise), on the Month tab.
+  function showCategory(cat, view = null) {
     const t = parseISO(state.today);
-    const rows = limitRows(state.expenses, effLimits(), { y: t.getFullYear(), m: t.getMonth() + 1 }, t);
-    const over = rows.filter((r) => r.level === 'alert').sort((a, b) => a.left - b.left)[0];
-    if (over) {
-      return { level: 'alert', text: `${CAT_LABEL[over.cat]} is ${whole(-over.left)} over its ${whole(over.limit)} limit this month. Anything more there adds to the overspend.`, action: { label: 'See entries', run: () => showCategory(over.cat) } };
-    }
-    const close = rows.filter((r) => r.level === 'watch').sort((a, b) => b.used - a.used)[0];
-    if (close) {
-      const days = close.daysLeft > 0 ? ` with ${plural(close.daysLeft, 'day', 'days')} to go` : '';
-      return { level: 'watch', text: `${CAT_LABEL[close.cat]} has used ${formatPct(close.used)} of its ${whole(close.limit)} limit${days}. ${whole(close.left)} is left for the rest of the month.`, action: { label: 'See entries', run: () => showCategory(close.cat) } };
-    }
-    return null;
-  }
-
-  // "See entries": this month's entries in that category, on the Month tab.
-  function showCategory(cat) {
-    const t = parseISO(state.today);
-    state.view = { y: t.getFullYear(), m: t.getMonth() + 1 };
+    state.view = view || { y: t.getFullYear(), m: t.getMonth() + 1 };
     state.filter = cat;
     render();
     showEntries(setTab('month', { keepScroll: true }) ? 'auto' : smooth());
@@ -2941,113 +3365,214 @@
     els.ledgerCard.scrollIntoView({ behavior, block: 'start' });
   }
 
-  function pickFocus(ds) {
-    const overdue = ds.billRows.filter((x) => x.status === 'overdue');
-    const dueSoon = ds.billRows.filter((x) => x.status === 'today' || (x.status === 'soon' && x.daysUntil <= 3));
-    const pace = paceStatus(ds);
-    const lim = limitFocus();
-    if (!ds.budget && lim) return lim;
-    if (!ds.budget) {
-      return { level: 'steady', text: 'Set an everyday budget and this becomes a daily allowance, with a pace check and a month-end forecast.', action: { label: 'Set budget', run: () => openSettings('sBudget') } };
-    }
-    if (overdue.length) {
-      const x = overdue[0];
-      return { level: 'alert', text: `${x.name} (${money(x.cents)}) was due on ${shortDate(x.dueISO)}. Mark it paid once it has gone out.`, action: { label: 'Mark paid', run: () => markPaid(x.id) } };
-    }
-    if (ds.leftMonth < 0) {
-      return { level: 'alert', text: `Everyday spending is ${whole(ds.leftMonth)} over this month's ${whole(ds.budget)} budget. Holding optional spending until the 1st is the quickest fix. If the budget was unrealistic, adjust it.`, action: { label: 'Adjust budget', run: () => openSettings('sBudget') } };
-    }
-    if (lim && lim.level === 'alert') return lim;
-    if (ds.leftToday < 0) {
-      const tail = ds.tomorrow != null ? ` Tomorrow's allowance adjusts to ${whole(ds.tomorrow)}, so the month still balances.` : '';
-      return { level: 'watch', text: `You're ${whole(ds.leftToday)} over today's ${whole(ds.allowance)} allowance.${tail}` };
-    }
-    if (pace && (pace.level === 'watch' || pace.level === 'alert')) {
-      const perDay = ds.d < ds.dim ? Math.max(0, ds.leftMonth) / (ds.dim - ds.d) : ds.leftToday;
-      return { level: pace.level, text: `Everyday spending is ${whole(ds.flexToDate - ds.expected)} ahead of pace. Keeping to about ${whole(perDay)} a day from tomorrow lands the month on budget.` };
-    }
-    if (lim) return lim;
-    if (dueSoon.length) {
-      const x = dueSoon[0];
-      return { level: 'steady', text: `${x.name} (${money(x.cents)}) is due ${x.status === 'today' ? 'today' : `on ${shortDate(x.dueISO)}`}.`, action: { label: 'Mark paid', run: () => markPaid(x.id) } };
-    }
-    const mv = ds.mover;
-    if (mv && mv.delta >= 3000 && (mv.pct == null || mv.pct >= 0.25)) {
-      const what = mv.pct == null ? `${CAT_LABEL[mv.cat]} is new this month: ${money(mv.cents)} so far, against nothing on the same days last month.` : `${CAT_LABEL[mv.cat]} is up ${formatPct(mv.pct)} on the same days last month: ${money(mv.cents)} against ${money(mv.before)}.`;
-      return { level: 'watch', text: what };
-    }
-    if (ds.expected - ds.flexToDate >= 100) {
-      return { level: 'good', text: `You're ${whole(ds.expected - ds.flexToDate)} under pace. Unspent allowance rolls forward, so today you can spend up to ${whole(ds.leftToday)} and stay on track.` };
-    }
-    return { level: 'good', text: `Right on pace. ${whole(ds.leftToday)} left today, and whatever you don't spend rolls into tomorrow.` };
+  // This month so far (Today): everyday spending day by day against the same days last month, and the category
+  // that moved most.
+  const sofar = { state: 'idle', seen: false, nums: [], hide: null, timer: 0, hiddenAt: 0 };
+  // What the right side shows: the biggest rise; if nothing is up, the biggest fall; with nothing to compare, the top category.
+  function sofarMove(ds) {
+    if (!ds.prevToDate) return ds.topCat ? { ...ds.topCat, kind: 'top' } : null;
+    // Moves that round to nothing don't count.
+    if (ds.mover && ds.mover.delta >= 50) return { ...ds.mover, kind: 'rise' };
+    return ds.faller && ds.faller.delta <= -50 ? { ...ds.faller, kind: 'fall' } : null;
   }
-
-  function renderFocus() {
-    const f = pickFocus(state.dash);
-    els.focusDot.className = `lv-${f.level}`;
-    els.focusText.textContent = f.text;
-    els.focusAction.hidden = !f.action;
-    focusRun = f.action ? f.action.run : null;
-    if (f.action) els.focusAction.textContent = f.action.label;
+  // A figure that can count up: its parts are redrawn for each step.
+  function sofarNum(el, cents, parts) {
+    const paint = (share) => el.replaceChildren(...parts(Math.round(cents * share)));
+    el.classList.add('sf-num');
+    paint(1);
+    sofar.nums.push(paint);
   }
-
-  function contribRows(ds) {
-    const rows = [];
-    const pace = paceStatus(ds);
-    if (ds.budget) {
-      rows.push({ label: 'Pace', detail: `${whole(ds.flexToDate)} of ${whole(ds.budget)}, day ${ds.d} of ${ds.dim}`, value: `${Math.round((ds.flexToDate / ds.budget) * 100)}% used`, status: pace });
-      const ratio = ds.forecastFlex / ds.budget;
-      rows.push({
-        label: 'Month-end forecast',
-        detail: "everyday, at today's rate",
-        value: `~${whole(ds.forecastFlex)}`,
-        status: ratio <= 1 ? LADDER.good : ratio <= 1.1 ? LADDER.watch : LADDER.alert,
-      });
-    } else {
-      rows.push({ label: 'Pace', detail: 'needs an everyday budget', value: `${whole(ds.flexToDate)} spent`, status: { level: 'none', word: 'Not set' } });
-    }
-    const label = `Vs ${ds.partial ? range(ds.cutoff, ds.prev) : monthLong(ds.prev)}`;
-    if (ds.change == null) rows.push({ label, detail: 'nothing logged on those days', value: '-', status: null });
-    else {
-      rows.push({
-        label,
-        detail: `${money(ds.prevToDate)} on the same days`,
-        value: arrowPct(ds.change),
-        status: ds.change >= 0.1 ? LADDER.watch : null,
-      });
-    }
-    const mv = ds.mover;
-    if (mv) {
-      const notable = mv.delta >= 3000 && (mv.pct == null || mv.pct >= 0.25);
-      rows.push({ label: 'Biggest rise', detail: `${CAT_LABEL[mv.cat]}: ${money(mv.cents)} vs ${money(mv.before)}`, value: mv.pct == null ? 'New' : `+${formatPct(mv.pct)}`, status: notable ? LADDER.watch : null });
-    } else {
-      rows.push({ label: 'Biggest rise', detail: 'no category is up on last month', value: '-', status: null });
-    }
-    rows.push({ label: 'No-spend days', detail: 'days without everyday spending', value: String(ds.noSpendDays), status: null });
-    rows.push({ label: 'Logging', detail: 'days with an entry, last 7', value: `${ds.loggedDays} of 7`, status: ds.loggedDays >= 5 ? LADDER.good : LADDER.watch });
-    return rows;
-  }
-
-  function renderContribs() {
+  const sofarGapParts = (cents, word) => [`${sym()}${compactWhole(cents)} `, h('small', null, word)];
+  function renderSofar() {
     const ds = state.dash;
-    els.contribMeta.textContent = range(ds.d, { y: ds.y, m: ds.m });
-    els.contribs.replaceChildren(
-      ...contribRows(ds).map((r) =>
-        h(
-          'li',
-          { class: 'contrib' },
-          h('div', { class: 'contrib-main' }, h('span', { class: 'contrib-label' }, r.label), h('span', { class: 'contrib-detail' }, r.detail)),
-          h('div', { class: 'contrib-side' }, h('span', { class: 'contrib-value' }, r.value), r.status ? h('span', { class: `status lv-${r.status.level}` }, h('i'), r.status.word) : null)
-        )
-      )
+    const none = !ds.flexToDate && !ds.prevToDate;
+    els.sofarCard.hidden = none;
+    if (none) return;
+    const compare = ds.prevToDate > 0;
+    const same = range(ds.cutoff, ds.prev);
+    const period = ds.partial ? same : monthLong(ds.prev);
+    els.sofarMeta.textContent = compare ? `vs ${period}` : range(ds.d, { y: ds.y, m: ds.m });
+    sofar.nums = [];
+    sofar.hide = null;
+    sofarHead();
+    renderSofarChart(compare);
+
+    const mv = sofarMove(ds);
+    els.sofarRise.disabled = !mv;
+    if (!mv) {
+      els.sofarRiseLabel.textContent = 'Biggest rise';
+      els.sofarRiseValue.textContent = 'None';
+      els.sofarRiseCat.textContent = ds.flexToDate ? 'no category has moved' : 'nothing logged yet';
+      els.sofarBars.replaceChildren();
+      els.sofarRise.removeAttribute('aria-label');
+      return;
+    }
+    const top = mv.kind === 'top';
+    const name = catName(mv.cat);
+    const label = { rise: 'Biggest rise', fall: 'Biggest fall', top: 'Most so far' }[mv.kind];
+    const amount = top ? mv.cents : Math.abs(mv.delta);
+    const mark = { rise: '+', fall: '-', top: '' }[mv.kind];
+    els.sofarRiseLabel.textContent = label;
+    sofarNum(els.sofarRiseValue, amount, (c) => [`${mark}${sym()}${compactWhole(c)}`]);
+    els.sofarRiseCat.replaceChildren(h('span', { class: 'cat-swatch', style: `--sw: ${CAT_COLOR[mv.cat]}` }), name);
+    // Two bars: last month then this one, or the category against everything when there is no last month.
+    const share = top ? mv.cents / ds.flexToDate : null;
+    const bars = top
+      ? [{ cents: mv.cents, text: shareText(share), now: true }, { cents: ds.flexToDate, text: 'All' }]
+      : [{ cents: mv.before, text: monthShort(ds.prev) }, { cents: mv.cents, text: monthShort(ds), now: true }];
+    const max = Math.max(...bars.map((x) => x.cents));
+    els.sofarBars.replaceChildren(
+      ...bars.map((x) => h('span', { class: `sofar-bar${x.now ? ' is-now' : ''}` },
+        h('span', null, h('b', null, compactWhole(x.cents)), h('i', { style: `--h: ${((x.cents / max) * 76).toFixed(1)}px${x.now ? `; --sw: ${CAT_COLOR[mv.cat]}` : ''}` })),
+        h('em', null, x.text)))
     );
-    const extra = Math.max(0, els.contribs.children.length - 3);
-    els.contribs.classList.toggle('is-open', state.contribOpen);
-    els.contribMore.hidden = extra === 0;
-    els.contribMore.textContent = state.contribOpen ? 'Show less' : `Show ${extra} more`;
-    els.contribMore.setAttribute('aria-expanded', String(state.contribOpen));
+    els.sofarRise.setAttribute('aria-label', top
+      ? `Most so far: ${name}, ${whole(mv.cents)}, ${shareText(share)} of everyday spending. See these entries`
+      : `${label}: ${name}, ${mv.kind === 'rise' ? 'up' : 'down'} ${whole(amount)}. ${whole(mv.cents)} so far, ${whole(mv.before)} on the same days in ${monthLong(ds.prev)}. See these entries`);
+  }
+  // The figures over the line: to today, or by the day being touched.
+  function sofarHead(day = null) {
+    const ds = state.dash;
+    const cur = day ? ds.path[Math.min(day, ds.d) - 1] : ds.flexToDate;
+    const prev = day ? ds.prevPath[Math.min(day, ds.cutoff) - 1] : ds.prevToDate;
+    els.sofarLabel.textContent = day ? `By day ${day}` : 'Everyday';
+    if (!ds.prevToDate) {
+      const parts = (c) => sofarGapParts(c, 'spent');
+      if (day) els.sofarGap.replaceChildren(...parts(cur));
+      else sofarNum(els.sofarGap, cur, parts);
+      els.sofarSub.textContent = `nothing on ${range(ds.cutoff, ds.prev)}`;
+      return;
+    }
+    const gap = cur - prev;
+    const parts = (c) => (Math.abs(gap) < 50 ? ['No change'] : sofarGapParts(c, gap > 0 ? 'more' : 'less'));
+    if (day) els.sofarGap.replaceChildren(...parts(gap));
+    else sofarNum(els.sofarGap, gap, parts);
+    els.sofarSub.textContent = `${compactWhole(cur)} vs ${compactWhole(prev)}`;
+  }
+  function renderSofarChart(compare) {
+    const ds = state.dash;
+    const host = els.sofarChart;
+    const W = Math.max(110, Math.round(host.clientWidth || 180));
+    const H = 116;
+    const P = { l: 1, r: 31, t: 8, b: 20 };
+    const days = compare ? Math.max(ds.d, ds.cutoff) : ds.d;
+    const top = Math.max(1, ds.path[ds.d - 1], compare ? ds.prevPath[ds.cutoff - 1] : 0);
+    const X = (day) => P.l + (day / days) * (W - P.l - P.r);
+    const Y = (v) => P.t + (1 - v / top) * (H - P.t - P.b);
+    const f = (n) => n.toFixed(1);
+    const pts = (list) => [[X(0), Y(0)], ...list.map((v, i) => [X(i + 1), Y(v)])];
+    const d = (list) => pts(list).map(([x, y], i) => `${i ? 'L' : 'M'}${f(x)},${f(y)}`).join('');
+    const svg = sv('svg', { viewBox: `0 0 ${W} ${H}`, 'aria-hidden': 'true' });
+    const add = (tag, attrs, text) => {
+      const el = sv(tag, attrs);
+      if (text != null) el.textContent = text;
+      svg.append(el);
+      return el;
+    };
+    add('line', { class: 'sf-axis', x1: f(X(0)), x2: f(X(days)), y1: f(Y(0)), y2: f(Y(0)) });
+    const end = { x: X(ds.d), y: Y(ds.path[ds.d - 1]) };
+    const names = [{ y: end.y, x: end.x, text: monthShort(ds), now: true }];
+    if (compare) {
+      // The shaded part is the gap between the two months.
+      const n = Math.min(ds.d, ds.cutoff);
+      const back = pts(ds.prevPath.slice(0, n)).reverse();
+      add('path', { class: 'sf-gap', d: `${d(ds.path.slice(0, n))}${back.map(([x, y]) => `L${f(x)},${f(y)}`).join('')}Z` });
+      add('path', { class: 'sf-prev', d: d(ds.prevPath), pathLength: '1' });
+      const y = Y(ds.prevPath[ds.cutoff - 1]);
+      add('circle', { class: 'sf-dot is-prev', cx: f(X(ds.cutoff)), cy: f(y), r: 3.5 });
+      names.push({ y, x: X(ds.cutoff), text: monthShort(ds.prev), now: false });
+    }
+    add('path', { class: 'sf-line', d: d(ds.path), pathLength: '1' });
+    add('circle', { class: 'sf-ping', cx: f(end.x), cy: f(end.y), r: 4 });
+    add('circle', { class: 'sf-dot', cx: f(end.x), cy: f(end.y), r: 4.5 });
+    // Names at the ends of the lines, kept apart and above the axis.
+    names.sort((a, b) => a.y - b.y);
+    const low = Y(0) - 1;
+    for (const x of names) x.at = Math.max(P.t + 2, Math.min(low, x.y));
+    if (names[1] && names[1].at - names[0].at < 13) {
+      names[1].at = Math.min(low, names[0].at + 13);
+      names[0].at = names[1].at - 13;
+    }
+    for (const x of names) add('text', { class: `sf-name is-end${x.now ? ' is-now' : ''}`, x: f(X(days) + 9), y: f(x.at + 4) }, x.text);
+    add('text', { class: 'sf-name', x: f(X(0)), y: H - 4 }, '1');
+    if (days > 1) add('text', { class: 'sf-name', x: f(X(days)), y: H - 4, 'text-anchor': 'middle' }, String(days));
+    const cross = add('line', { class: 'ch-cross', x1: 0, x2: 0, y1: P.t, y2: f(Y(0)), visibility: 'hidden' });
+    const onPrev = compare ? add('circle', { class: 'sf-dot is-prev', r: 3.5, visibility: 'hidden' }) : null;
+    const onLine = add('circle', { class: 'sf-dot', r: 4, visibility: 'hidden' });
+    add('rect', { class: 'ch-hit', x: 0, y: 0, width: W, height: H });
+    host.replaceChildren(svg);
+    const upTo = `${ds.d} ${monthLong(ds)}`;
+    host.setAttribute('aria-label', `Everyday spending day by day: ${whole(ds.flexToDate)} by ${upTo}${compare ? `, against ${whole(ds.prevToDate)} on the same days in ${monthLong(ds.prev)}` : ''}.`);
+
+    const marks = [cross, onPrev, onLine].filter(Boolean);
+    const show = (ev) => {
+      const box = svg.getBoundingClientRect();
+      const x = (ev.clientX - box.left) * (W / box.width);
+      const day = Math.max(1, Math.min(days, Math.round(((x - P.l) / (W - P.l - P.r)) * days)));
+      sofarDone();
+      cross.setAttribute('x1', f(X(day)));
+      cross.setAttribute('x2', f(X(day)));
+      const place = (el, list) => {
+        const i = Math.min(day, list.length);
+        el.setAttribute('cx', f(X(i)));
+        el.setAttribute('cy', f(Y(list[i - 1])));
+      };
+      place(onLine, ds.path);
+      if (onPrev) place(onPrev, ds.prevPath);
+      for (const m of marks) m.setAttribute('visibility', 'visible');
+      sofarHead(day);
+      sofar.hide = hide;
+    };
+    const hide = () => {
+      for (const m of marks) m.setAttribute('visibility', 'hidden');
+      sofar.hide = null;
+      sofarHead();
+    };
+    svg.addEventListener('pointerdown', show);
+    svg.addEventListener('pointermove', show);
+    svg.addEventListener('pointerleave', (ev) => {
+      if (ev.pointerType === 'mouse' && sofar.hide) hide();
+    });
+  }
+  // The entrance plays once each time the app is opened, when the card is on screen and the lock is off.
+  function sofarCue() {
+    if (mqReduce.matches || !window.IntersectionObserver || sofar.state === 'playing') return;
+    if (sofar.hide) sofar.hide(); // a day still being looked at
+    sofar.state = 'cued';
+    els.sofarCard.classList.add('is-cued');
+    sofarTry();
+  }
+  function sofarTry() {
+    if (sofar.state !== 'cued' || !sofar.seen || document.hidden || document.documentElement.classList.contains('is-locked')) return;
+    sofar.state = 'playing';
+    els.sofarCard.classList.replace('is-cued', 'is-playing');
+    let t0 = null;
+    const step = (t) => {
+      if (sofar.state !== 'playing') return;
+      if (t0 == null) t0 = t;
+      const x = Math.min(1, (t - t0) / 1100);
+      for (const paint of sofar.nums) paint(1 - (1 - x) ** 3);
+      if (x < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+    clearTimeout(sofar.timer);
+    sofar.timer = setTimeout(sofarDone, 2000);
+  }
+  function sofarDone() {
+    clearTimeout(sofar.timer);
+    if (sofar.state === 'idle') return;
+    sofar.state = 'idle';
+    els.sofarCard.classList.remove('is-cued', 'is-playing');
+    if (!sofar.hide) for (const paint of sofar.nums) paint(1);
   }
 
+  const contribLi = (r) =>
+    h(
+      'li',
+      { class: 'contrib' },
+      h('div', { class: 'contrib-main' }, h('span', { class: 'contrib-label' }, r.label), h('span', { class: 'contrib-detail' }, r.detail)),
+      h('div', { class: 'contrib-side' }, h('span', { class: 'contrib-value' }, r.value), r.status ? h('span', { class: `status lv-${r.status.level}` }, h('i'), r.status.word) : null)
+    );
   function renderBills() {
     const rows = state.dash.billRows;
     const monthlyTotal = total(state.bills.filter((x) => x.freq !== 'yearly'));
@@ -3068,6 +3593,20 @@
       if (state.billsOpen) items.push(...rest.map(billRow));
     }
     els.billsList.replaceChildren(...items);
+    renderBillSuggest();
+  }
+
+  // An entry that comes once a month like a bill but isn't one: offer to set it up (one at a time).
+  const ordinal = (n) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'}`;
+  let suggestShown = null;
+  function renderBillSuggest() {
+    const sg = state.examples ? null : repeatingBills(state.expenses, state.bills, new Date(), prefs.notBills)[0] || null;
+    suggestShown = sg;
+    els.billSuggest.hidden = !sg;
+    if (!sg) return;
+    els.billSuggestText.textContent = sg.billsCat
+      ? `${sg.name} is logged under Bills every month, ${sg.months} months running. Set it up as a bill to see when it's due and mark it paid in a tap.`
+      : `${sg.name} looks like a monthly bill: ${money(sg.cents)} around the ${ordinal(sg.day)}, ${sg.months} months running.`;
   }
 
   function billRow(x) {
@@ -3098,7 +3637,7 @@
     // Nothing logged at all (and no examples): one card instead of four empty ones.
     const blank = !state.examples && state.expenses.length === 0;
     els.monthEmpty.hidden = !blank;
-    for (const card of [els.reviewCard, els.catCard, els.trendCard, els.ledgerCard]) card.hidden = blank;
+    for (const card of [els.reviewCard, els.calCard, els.catCard, els.trendCard, els.ledgerCard]) card.hidden = blank;
     els.monthLabel.textContent = monthYear(state.view);
     els.thisMonth.hidden = rv.isCurrent;
     els.monthSub.hidden = !rv.isCurrent;
@@ -3113,9 +3652,141 @@
     els.legPace.hidden = !budget;
     els.legFc.hidden = !rv.isCurrent;
     renderChart();
+    renderRecap(blank);
+    renderCalendar();
     renderBreakdown();
     renderTrend();
+    renderOneOffs();
     renderLedger();
+  }
+
+  // ---- Month in review: a finished month at a glance (Month tab), and last month's in the first week (Today). ----
+  const recapFor = (view) => monthRecap(state.expenses, view, { budget: effBudget(), income: effIncome(), jointPlan: jointPlan(), today: new Date() });
+  const recapMonthName = (v) => (String(v.y) === state.today.slice(0, 4) ? monthLong(v) : monthYear(v));
+  function recapLeadText(r) {
+    const parts = [];
+    if (r.budget) parts.push(r.budgetLeft > 0 ? `${whole(r.budgetLeft)} under your ${whole(r.budget)} budget` : r.budgetLeft < 0 ? `${whole(-r.budgetLeft)} over your ${whole(r.budget)} budget` : `right on your ${whole(r.budget)} budget`);
+    if (r.change != null) parts.push(Math.abs(r.change) < 0.005 ? `the same as ${monthLong(r.prev)}` : `${formatPct(Math.abs(r.change))} ${r.change > 0 ? 'more' : 'less'} than ${monthLong(r.prev)}`);
+    return `${whole(r.flex)} on everyday spending${parts.length ? `: ${joinAnd(parts)}` : ''}.`;
+  }
+  function recapRows(r) {
+    const rows = [];
+    if (r.budget) {
+      const ratio = r.flex / r.budget;
+      rows.push({ label: 'Everyday', detail: `against your ${whole(r.budget)} budget`, value: money(r.flex), status: ratio <= 1 ? LADDER.good : ratio <= 1.05 ? LADDER.watch : LADDER.alert });
+    } else rows.push({ label: 'Everyday', detail: `about ${whole(r.perDay)} a day`, value: money(r.flex), status: null });
+    if (r.change != null) rows.push({ label: `Vs ${monthLong(r.prev)}`, detail: `${money(r.prevFlex)} that month`, value: arrowPct(r.change), status: null });
+    for (const c of r.top) {
+      const move = c.change == null ? '' : Math.abs(c.change) < 0.005 ? ', same as before' : `, ${c.change > 0 ? 'up' : 'down'} ${formatPct(Math.abs(c.change))}`;
+      rows.push({ label: [h('span', { class: 'cat-swatch', style: `--sw: ${CAT_COLOR[c.cat]}`, 'aria-hidden': 'true' }), catName(c.cat)], detail: `${shareText(c.share)} of everyday${move}`, value: money(c.cents), status: null });
+    }
+    const rise = r.rise;
+    if (rise && !r.top.some((c) => c.cat === rise.cat) && rise.delta >= 3000) {
+      rows.push({ label: 'Biggest rise', detail: `${catName(rise.cat)}: ${money(rise.cents)} vs ${money(rise.before)}`, value: rise.before ? `+${formatPct(rise.delta / rise.before)}` : 'New', status: null });
+    }
+    if (r.bills) rows.push({ label: 'Bills', detail: plural(r.billCount, 'payment', 'payments'), value: money(r.bills), status: null });
+    if (r.joint) rows.push({ label: 'Joint account', detail: 'set aside', value: money(r.joint), status: null });
+    if (r.savings != null) rows.push({ label: 'Saved', detail: 'of take-home pay, after everything', value: `${Math.round(r.savings * 100)}%`, status: savingsStatus(r.savings) });
+    rows.push({ label: 'No-spend days', detail: `of ${r.trackedDays}`, value: String(r.noSpendDays), status: null });
+    if (r.busiest) rows.push({ label: 'Busiest day', detail: weekdayDate(r.busiest.date), value: money(r.busiest.cents), status: null });
+    return rows;
+  }
+  function renderRecap(blank) {
+    const rv = state.review;
+    const r = blank || rv.isCurrent || rv.isFuture ? null : recapFor(state.view);
+    els.recapCard.hidden = !r;
+    if (!r) return;
+    els.recapTitle.textContent = `${recapMonthName(state.view)} in review`;
+    els.recapMeta.textContent = plural(r.count, 'entry', 'entries');
+    els.recapLead.textContent = recapLeadText(r);
+    els.recapList.replaceChildren(...recapRows(r).map(contribLi));
+  }
+  const lastMonth = () => {
+    const t = parseISO(state.today);
+    return shiftMonth({ y: t.getFullYear(), m: t.getMonth() + 1 }, -1);
+  };
+  function renderRecapToday() {
+    const prev = lastMonth();
+    const r = Number(state.today.slice(8, 10)) <= 7 && prefs.recapSeen !== monthKey(prev) ? recapFor(prev) : null;
+    els.recapToday.hidden = !r;
+    if (!r) return;
+    const name = recapMonthName(prev);
+    els.recapTodayTitle.textContent = `${name} in review`;
+    els.recapTodayText.textContent = recapLeadText(r);
+    els.recapTodayClose.setAttribute('aria-label', `Dismiss the ${name} recap`);
+  }
+
+  // ---- Day by day: a calendar of everyday spending for the month in view. A tapped day keeps its figures showing. ----
+  let calPick = null;
+  function renderCalendar() {
+    const rv = state.review;
+    if (calPick && calPick.slice(0, 7) !== rv.key) calPick = null;
+    const cat = state.filter;
+    const scope = state.catScope;
+    const daily = dayTotals(rv, scope, cat);
+    // The budget is for everyday spending, so its steps only fit that view.
+    const heat = heatLevels(daily, !cat && scope === 'everyday' ? effBudget() : null, rv.dim);
+    els.calScope.hidden = Boolean(cat);
+    paintScope(els.calScope);
+    paintFilterChip(els.calFilter);
+    const lead = (new Date(state.view.y, state.view.m - 1, 1).getDay() + 6) % 7;
+    const counts = new Map();
+    for (const e of rv.inMonth) if (!cat || e.cat === cat) counts.set(e.date, (counts.get(e.date) || 0) + 1);
+    const cells = Array.from({ length: lead }, () => h('span', { class: 'cal-blank', 'aria-hidden': 'true' }));
+    let noSpend = 0;
+    let spendDays = 0;
+    const from = firstTracked(state.expenses, rv.key);
+    for (let d = 1; d <= rv.dim; d++) {
+      const date = `${rv.key}-${pad(d)}`;
+      if (date > state.today) {
+        cells.push(h('span', { class: 'cal-day is-future', data: { day: String(d), lv: '0' }, 'aria-hidden': 'true' }, String(d)));
+        continue;
+      }
+      const cents = daily[d - 1];
+      if (cents) spendDays += 1;
+      else if (date < state.today && d >= from) noSpend += 1;
+      const n = counts.get(date) || 0;
+      const isToday = date === state.today;
+      const label = `${weekdayDate(date)}${isToday ? ', today' : ''}: ${calAmount(cents)}${n ? `, ${plural(n, 'entry', 'entries')}` : ''}`;
+      cells.push(h('button', { type: 'button', class: `cal-day${isToday ? ' is-today' : ''}`, data: { day: String(d), lv: String(heat.levels[d - 1]), date }, 'aria-pressed': String(date === calPick), 'aria-label': label }, String(d)));
+    }
+    els.calendar.replaceChildren(...cells);
+    els.calendar.setAttribute('aria-label', `${cat ? catName(cat) : scopeName(scope)} per day, ${monthYear(state.view)}`);
+    els.calMeta.textContent = rv.isFuture ? 'Not started' : cat ? `on ${plural(spendDays, 'day', 'days')}` : plural(noSpend, 'no-spend day', 'no-spend days');
+    const [c1, c2, c3] = heat.cuts;
+    const any = daily.some((c) => c > 0);
+    els.calKey.hidden = !any;
+    if (any) {
+      const item = (lv, text) => h('span', null, h('i', { data: { lv: String(lv) } }), text);
+      const amt = c1 >= 500 ? whole : money; // whole units would read "≤S$0" when the steps are this small
+      els.calKey.replaceChildren(item(0, 'None'), item(1, `≤${amt(c1)}`), item(2, `≤${amt(c2)}`), item(3, `≤${amt(c3)}`), item(4, `>${amt(c3)}`));
+    }
+    renderCalDetail();
+  }
+  // What a day's figure is called in the view the calendar is showing.
+  function calAmount(cents) {
+    const cat = state.filter;
+    if (cat) return cents ? `${money(cents)} on ${catName(cat)}` : `nothing on ${catName(cat)}`;
+    if (state.catScope === 'everyday') return cents ? `${money(cents)} everyday` : 'no everyday spending';
+    return cents ? `${money(cents)} ${state.catScope === 'all' ? 'with bills' : 'in all'}` : 'nothing spent';
+  }
+  function renderCalDetail() {
+    els.calDetail.hidden = !calPick;
+    if (!calPick) return;
+    const rv = state.review;
+    const cat = state.filter;
+    const scope = state.catScope;
+    const cents = dayTotals(rv, scope, cat)[Number(calPick.slice(8, 10)) - 1];
+    const list = rv.inMonth.filter((e) => e.date === calPick && (!cat || e.cat === cat));
+    const bits = [list.length ? plural(list.length, 'entry', 'entries') : 'nothing logged'];
+    // Whatever that day has beyond the figure above.
+    const other = cat ? 0 : total(list) - cents;
+    if (other) bits.push(`${money(other)} ${scope === 'all' ? 'to the joint account' : 'in bills or the joint account'}`);
+    const budget = effBudget();
+    const share = budget && !cat && scope === 'everyday' ? budget / rv.dim : null;
+    if (share && cents) bits.push(Math.round(cents - share) >= 100 ? `${whole(cents - share)} more than a day's budget` : Math.round(share - cents) >= 100 ? `${whole(share - cents)} under a day's budget` : "about a day's budget");
+    els.calDetailText.replaceChildren(`${weekdayDate(calPick)} · ${calAmount(cents)}`, h('small', null, bits.join(' · ')));
+    els.calSee.hidden = list.length === 0;
   }
 
   // Six months to the current one. Tapping a month opens it in the review above.
@@ -3258,6 +3929,7 @@
   let chartHide = null;
   document.addEventListener('pointerdown', (ev) => {
     if (chartHide && !els.chart.contains(ev.target)) chartHide();
+    if (sofar.hide && !els.sofarChart.contains(ev.target)) sofar.hide();
   }, { passive: true });
 
   // Category colours: the validated reference palette (dark steps), fixed per category so a colour always
@@ -3319,15 +3991,25 @@
 
   const scopeName = (scope) => (scope === 'everything' ? 'Everything' : scope === 'all' ? 'Everyday and bills' : 'Everyday spending');
 
+  // The Everyday / With bills / Everything switch sits on the calendar and on By category; both show the same choice.
+  function paintScope(box) {
+    for (const b of box.querySelectorAll('[data-scope]')) b.setAttribute('aria-pressed', String(b.dataset.scope === state.catScope));
+  }
+  function paintFilterChip(chip) {
+    chip.hidden = !state.filter;
+    if (!state.filter) return;
+    const label = CAT_LABEL[state.filter];
+    chip.replaceChildren(h('span', null, `Only ${label}`), svgNode(ICON.x));
+    chip.setAttribute('aria-label', `Showing only ${label}. Show all entries`);
+  }
+
   function renderBreakdown() {
     const rv = state.review;
     const scope = state.catScope;
     const all = scope !== 'everyday';
     const sum = categorySummary(rv, scope);
     els.catMeta.textContent = `vs ${rv.partial ? range(rv.cutoff, rv.prev) : monthLong(rv.prev)}`;
-    els.scopeFlex.setAttribute('aria-pressed', String(scope === 'everyday'));
-    els.scopeAll.setAttribute('aria-pressed', String(scope === 'all'));
-    els.scopeEverything.setAttribute('aria-pressed', String(scope === 'everything'));
+    paintScope(els.catCard);
     els.breakdown.classList.toggle('is-filtered', Boolean(state.filter));
     renderDonut(sum);
     const t = parseISO(state.today);
@@ -3428,17 +4110,32 @@
   }
   function setScope(scope) {
     state.catScope = SCOPES.includes(scope) ? scope : 'everyday';
-    write(PREFS_KEY, JSON.stringify({ catScope: state.catScope }));
+    prefs.catScope = state.catScope;
+    savePrefs();
+    renderCalendar();
     renderBreakdown();
   }
 
-  function entryButton(e) {
+  // dated: with its day and category colour, for a list that isn't grouped by day.
+  function entryButton(e, dated = false) {
     return h(
       'button',
-      { type: 'button', class: 'entry', data: { id: e.id }, 'aria-label': `${e.note}, ${CAT_LABEL[e.cat]}, ${money(e.cents)}. Edit` },
-      h('span', { class: 'entry-main' }, h('span', { class: 'entry-desc' }, e.note), h('span', { class: 'entry-cat' }, CAT_LABEL[e.cat], e.billId ? h('span', { class: 'tag' }, 'Recurring') : null)),
+      { type: 'button', class: 'entry', data: { id: e.id }, 'aria-label': `${e.note}, ${CAT_LABEL[e.cat]}, ${dated ? `${weekdayDate(e.date)}, ` : ''}${money(e.cents)}. Edit` },
+      h('span', { class: 'entry-main' }, h('span', { class: 'entry-desc' }, e.note), h('span', { class: 'entry-cat' }, dated ? h('span', { class: 'cat-swatch', style: `--sw: ${CAT_COLOR[e.cat]}` }) : null, dated ? `${CAT_LABEL[e.cat]} · ${weekdayDate(e.date)}` : CAT_LABEL[e.cat], e.billId ? h('span', { class: 'tag' }, 'Recurring') : null)),
       h('span', { class: 'entry-amt' }, plain(e.cents))
     );
+  }
+
+  // Big one-offs: the month's large everyday entries under a name no other month has, right before the entries.
+  function renderOneOffs() {
+    const { items, more, total: sum, share } = bigOneOffs(state.expenses, state.view);
+    els.oneOffCard.hidden = !items.length;
+    if (!items.length) return;
+    els.oneOffMeta.textContent = whole(sum);
+    const month = monthLong(state.view);
+    const which = more ? `The ${items.length} biggest of ${items.length + more} new items in ${month}` : `${plural(items.length, 'new item', 'new items')} in ${month}`;
+    els.oneOffNote.textContent = `${which}, ${shareText(share)} of everyday spending.`;
+    els.oneOffs.replaceChildren(...items.map((e) => h('li', null, entryButton(e, true))));
   }
 
   function renderLedger() {
@@ -3452,12 +4149,7 @@
     if (state.filter) rows = rows.filter((e) => e.cat === state.filter);
     if (q) rows = rows.filter((e) => normalize(e.note).includes(q) || normalize(CAT_LABEL[e.cat]).includes(q));
     els.entryCount.textContent = rows.length ? String(rows.length) : '';
-    els.filterChip.hidden = !state.filter;
-    if (state.filter) {
-      const label = state.filter === 'bills' ? 'Bills' : CAT_LABEL[state.filter];
-      els.filterChip.replaceChildren(h('span', null, `Only ${label}`), svgNode(ICON.x));
-      els.filterChip.setAttribute('aria-label', `Showing only ${label}. Show all entries`);
-    }
+    paintFilterChip(els.filterChip);
     els.exampleNote.hidden = !state.examples;
     els.ledgerHint.hidden = rows.length === 0;
 
@@ -3487,7 +4179,7 @@
       frag.append(
         h(
           'div',
-          { class: 'day' },
+          { class: 'day', data: { date: g.date } },
           h('h3', { class: 'day-head' }, h('span', null, label), h('span', { class: 'day-sum' }, plain(total(g.items)))),
           h('ul', null, g.items.map((e) => h('li', null, entryButton(e))))
         )
@@ -3918,7 +4610,9 @@
       else b.removeAttribute('aria-current');
     }
     if (!changed) return false;
-    if (tab === 'month') renderChart(); // drawn while hidden, it had no width to fit
+    // Drawn while hidden, a chart had no width to fit.
+    if (tab === 'month') renderChart();
+    else renderSofar();
     if (mqWide.matches) return false;
     if (!opts.keepScroll) window.scrollTo(0, tabScroll[tab]);
     return true;
@@ -4028,13 +4722,22 @@
   function syncBillFreq() {
     els.bMonthWrap.hidden = radio('bFreq') !== 'yearly';
   }
-  function openBillSheet(id) {
+  // from: a repeating entry offered as a bill (see renderBillSuggest). Its entries move to Bills when it's saved.
+  function openBillSheet(id, from = null) {
     const b = id ? state.bills.find((x) => x.id === id) : null;
     state.editingBillId = b ? b.id : null;
+    state.billFrom = !b && from ? from : null;
     clearErrors(els.billForm);
-    els.bName.value = b ? b.name : '';
-    els.bAmount.value = b ? amountForInput(b.cents) : '';
-    els.bDay.value = b ? String(b.day) : '';
+    els.bName.value = b ? b.name : from ? from.name : '';
+    els.bAmount.value = b ? amountForInput(b.cents) : from ? amountForInput(from.cents) : '';
+    els.bDay.value = b ? String(b.day) : from ? String(from.day) : '';
+    els.bSuggestHint.hidden = !state.billFrom;
+    if (state.billFrom) {
+      const n = from.ids.length;
+      els.bSuggestHint.textContent = from.billsCat
+        ? `Its ${n} entries will count as this bill's payments.`
+        : `Its ${n} entries move to Bills and count as this bill's payments, so they're no longer in everyday spending.`;
+    }
     setRadio('bFreq', b && b.freq === 'yearly' ? 'yearly' : 'monthly');
     els.bMonth.value = String(b && b.month ? b.month : state.dash.m);
     syncBillFreq();
@@ -4056,15 +4759,48 @@
     if (bad) return bad.focus();
     const fields = { name, cents, day, freq, month: freq === 'yearly' ? month : null };
     const existing = state.editingBillId ? state.bills.find((x) => x.id === state.editingBillId) : null;
+    const from = existing ? null : state.billFrom;
+    state.billFrom = null;
+    let bill = existing;
     if (existing) Object.assign(existing, fields);
     else {
       leaveExamples();
-      state.bills.push({ id: uid(), created: Date.now(), ...fields });
+      bill = { id: uid(), created: Date.now(), ...fields };
+      state.bills.push(bill);
+    }
+    // From a repeating entry: its past entries become this bill's payments.
+    const moved = [];
+    if (from) {
+      for (const id of from.ids) {
+        const e = state.expenses.find((x) => x.id === id);
+        if (!e || e.billId) continue;
+        moved.push({ id: e.id, cat: e.cat, catSource: e.catSource });
+        e.cat = 'bills';
+        e.billId = bill.id;
+        delete e.catSource;
+      }
+      if (moved.length) {
+        learned = null;
+        persistEntries();
+      }
     }
     const saved = persistBills();
     closeSheet();
     render();
-    toast(`${name} saved.${saved ? '' : ' Storage is blocked.'}`);
+    if (!moved.length) return toast(`${name} saved.${saved ? '' : ' Storage is blocked.'}`);
+    toast(`${name} is now a bill${from.billsCat ? `, with ${plural(moved.length, 'payment', 'payments')} so far` : `. ${plural(moved.length, 'entry', 'entries')} moved to Bills`}.${saved ? '' : ' Storage is blocked.'}`, {
+      label: 'Undo',
+      run: () => {
+        state.bills = state.bills.filter((x) => x.id !== bill.id);
+        // By id: another tab may have saved since, which reloads every entry.
+        const ids = new Set(moved.map((m) => m.id));
+        for (const e of state.expenses) if (ids.has(e.id) && e.billId === bill.id) delete e.billId;
+        restoreCats(moved);
+        persistBills();
+        persistEntries();
+        render();
+      },
+    }, 8000);
   }
   function onBillDelete() {
     const i = state.bills.findIndex((x) => x.id === state.editingBillId);
@@ -4090,7 +4826,7 @@
     els.bAmount.placeholder = zero;
   }
   const BUDGET_HINT = 'Food, transport, shopping and other day-to-day costs. Bills are tracked separately.';
-  const INCOME_HINT = 'Only used to work out your savings rate.';
+  const INCOME_HINT = "Only used to work out your savings rate, shown when you tap the With bills ring and in each month's recap.";
   function openSettings(focusId) {
     clearErrors(els.settingsForm);
     els.sBudget.value = state.settings.budget != null ? amountForInput(state.settings.budget) : '';
@@ -4234,6 +4970,10 @@
     const before = snapshot();
     // A fresh start must never overwrite the sheet's copy, so sync is switched off with it (Undo brings it back).
     const sheetBefore = sheet.config ? { ...sheet.config } : null;
+    // Names you said aren't bills are your data too.
+    const { recapSeen, notBills } = prefs;
+    Object.assign(prefs, { recapSeen: '', notBills: [] });
+    savePrefs();
     forget(Object.values(KEYS));
     if (sheetBefore) sheetSave(null);
     loadState();
@@ -4247,6 +4987,8 @@
       label: 'Undo',
       run: () => {
         if (sheetBefore) sheetSave(sheetBefore);
+        Object.assign(prefs, { recapSeen, notBills });
+        savePrefs();
         const saved = putSnapshot(before);
         syncSymbols();
         render();
@@ -4654,16 +5396,16 @@
     logEntries([{ ...it, date: isoDate(new Date()) }], repeatKey(it));
   });
 
-  for (const ring of [els.ringToday, els.ringMonth, els.ringSaving]) {
+  for (const ring of [els.ringToday, els.ringMonth, els.ringBills]) {
     ring.addEventListener('click', () => {
       state.ring = state.ring === ring.dataset.ring ? null : ring.dataset.ring;
       renderRings();
     });
   }
-  els.focusAction.addEventListener('click', () => focusRun && focusRun());
-  els.contribMore.addEventListener('click', () => {
-    state.contribOpen = !state.contribOpen;
-    renderContribs();
+  els.sofarRise.addEventListener('click', () => {
+    const mv = sofarMove(state.dash);
+    // Something that has stopped has no entries this month: last month has them.
+    if (mv) showCategory(mv.cat, mv.cents ? null : state.dash.prev);
   });
   els.addBill.addEventListener('click', () => openBillSheet(null));
   els.billsList.addEventListener('click', (ev) => {
@@ -4697,20 +5439,76 @@
     state.filter = state.filter === row.dataset.cat ? null : row.dataset.cat;
     renderReview();
   });
-  els.filterChip.addEventListener('click', () => {
-    state.filter = null;
-    renderReview();
-  });
+  for (const chip of [els.filterChip, els.calFilter]) {
+    chip.addEventListener('click', () => {
+      state.filter = null;
+      renderReview();
+    });
+  }
   els.searchAll.addEventListener('click', () => {
     state.searchAll = !state.searchAll;
     renderLedger();
+  });
+  els.calendar.addEventListener('click', (ev) => {
+    const day = ev.target.closest('.cal-day[data-date]');
+    if (!day) return;
+    calPick = calPick === day.dataset.date ? null : day.dataset.date;
+    for (const b of els.calendar.querySelectorAll('.cal-day[data-date]')) b.setAttribute('aria-pressed', String(b.dataset.date === calPick));
+    renderCalDetail();
+    // Keep the figures in sight, clear of the tab bar.
+    if (calPick) els.calDetail.scrollIntoView({ behavior: smooth(), block: 'nearest' });
+  });
+  // To the day in the entries. A picked category stays picked, as the calendar shows it too; a search is cleared,
+  // so the day is always there.
+  els.calSee.addEventListener('click', () => {
+    if (!calPick) return;
+    state.search = '';
+    els.search.value = '';
+    state.searchAll = false;
+    renderLedger();
+    const group = els.ledger.querySelector(`.day[data-date="${calPick}"]`);
+    if (!group) return;
+    group.scrollIntoView({ behavior: smooth(), block: 'start' });
+    const head = group.querySelector('.day-head');
+    head.classList.remove('flash');
+    void head.offsetWidth;
+    head.classList.add('flash');
+  });
+  els.recapTodaySee.addEventListener('click', () => {
+    state.view = lastMonth();
+    render();
+    const jumped = setTab('month', { keepScroll: true });
+    els.recapCard.scrollIntoView({ behavior: jumped ? 'auto' : smooth(), block: 'start' });
+  });
+  els.recapTodayClose.addEventListener('click', () => {
+    prefs.recapSeen = monthKey(lastMonth());
+    savePrefs();
+    renderRecapToday();
+  });
+  els.billSuggestYes.addEventListener('click', () => {
+    if (suggestShown) openBillSheet(null, suggestShown);
+  });
+  els.billSuggestNo.addEventListener('click', () => {
+    const sg = suggestShown;
+    if (!sg) return;
+    prefs.notBills.push(sg.key);
+    savePrefs();
+    renderBillSuggest();
+    toast(`Okay, ${sg.name} won't be suggested again.`, {
+      label: 'Undo',
+      run: () => {
+        prefs.notBills = prefs.notBills.filter((k) => k !== sg.key);
+        savePrefs();
+        renderBillSuggest();
+      },
+    });
   });
   els.trend.addEventListener('click', (ev) => {
     const col = ev.target.closest('.trend-col');
     if (!col) return;
     state.view = { y: Number(col.dataset.y), m: Number(col.dataset.m) };
     render();
-    els.monthLabel.scrollIntoView({ behavior: smooth(), block: 'start' });
+    els.reviewCard.scrollIntoView({ behavior: smooth(), block: 'start' });
   });
   els.search.addEventListener('input', () => {
     state.search = els.search.value;
@@ -4846,6 +5644,10 @@
   }
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) checkToday();
+    // Back after a while counts as opening the app again, so the Today chart draws once more.
+    if (document.hidden) sofar.hiddenAt = Date.now();
+    else if (sofar.hiddenAt && Date.now() - sofar.hiddenAt > 5 * 60000) sofarCue();
+    else sofarTry();
   });
   window.addEventListener('pageshow', checkToday);
   window.addEventListener('focus', checkToday);
@@ -5128,9 +5930,16 @@
     }
   }, 30000);
 
-  els.scopeFlex.addEventListener('click', () => setScope('everyday'));
-  els.scopeAll.addEventListener('click', () => setScope('all'));
-  els.scopeEverything.addEventListener('click', () => setScope('everything'));
+  els.oneOffs.addEventListener('click', (ev) => {
+    const row = ev.target.closest('.entry');
+    if (row) openEntrySheet(row.dataset.id);
+  });
+  for (const box of [els.calScope, els.catCard]) {
+    box.addEventListener('click', (ev) => {
+      const b = ev.target.closest('[data-scope]');
+      if (b) setScope(b.dataset.scope);
+    });
+  }
   els.donutWrap.addEventListener('click', (ev) => {
     const slice = ev.target.closest && ev.target.closest('.slice');
     if (!slice) return;
@@ -5167,7 +5976,10 @@
     if (window.innerWidth === lastWidth) return;
     lastWidth = window.innerWidth;
     cancelAnimationFrame(resizeFrame);
-    resizeFrame = requestAnimationFrame(renderChart);
+    resizeFrame = requestAnimationFrame(() => {
+      renderChart();
+      renderSofar();
+    });
   });
 
   /* ---------- App lock ---------- */
@@ -5179,14 +5991,14 @@
   const LOCK_RESET_SECS = 60;
   const lockEls = {};
   ['lock', 'lockInner', 'lockCancel', 'lockTitle', 'lockMsg', 'lockEntry', 'lockDots', 'lockPad', 'lockForgotBtn', 'lockDel', 'lockForgot', 'lockMeterWrap', 'lockMeter', 'lockReset', 'lockBack',
-    'sLockWrap', 'sLockState', 'sLockSet', 'sLockChange', 'sLockOff', 'sLockAfterWrap', 'sLockHint'].forEach((id) => { lockEls[id] = $(id); });
+    'sLockWrap', 'sLockState', 'sLockSet', 'sLockChange', 'sLockOff', 'sLockAfterWrap', 'sLockHint', 'lockHero', 'lockBio', 'sLockBioWrap', 'sLockBio', 'sLockBioOff', 'sLockBioHint'].forEach((id) => { lockEls[id] = $(id); });
   const canHash = Boolean(window.crypto && crypto.subtle && window.TextEncoder);
-  const lk = { rec: null, mode: null, step: 0, digits: '', first: '', busy: false, done: null, back: null, coolTimer: 0, resetTimer: 0, hiddenAt: 0, hold: 0 };
+  const lk = { rec: null, mode: null, step: 0, digits: '', first: '', busy: false, done: null, back: null, coolTimer: 0, resetTimer: 0, hiddenAt: 0, hold: 0, bioBusy: false, bioHid: false, bioStop: null };
 
   function lockLoad() {
     const r = parseJSON(read(LOCK_KEY));
     lk.rec = r && typeof r.hash === 'string' && typeof r.salt === 'string'
-      ? { v: 1, salt: r.salt, hash: r.hash, iter: Number(r.iter) || LOCK_ITER, after: [0, 60, 300].includes(r.after) ? r.after : 0, fails: Number(r.fails) || 0, until: Number(r.until) || 0 }
+      ? { v: 1, salt: r.salt, hash: r.hash, iter: Number(r.iter) || LOCK_ITER, after: [0, 60, 300].includes(r.after) ? r.after : 0, fails: Number(r.fails) || 0, until: Number(r.until) || 0, bio: r.bio && typeof r.bio.id === 'string' ? { id: r.bio.id } : undefined }
       : null;
   }
   const lockStore = () => (lk.rec ? write(LOCK_KEY, JSON.stringify(lk.rec)) : (forget([LOCK_KEY]), true));
@@ -5209,7 +6021,7 @@
     lockEls.lockMsg.classList.toggle('is-error', error);
   }
   function paintDots() {
-    [...lockEls.lockDots.children].forEach((d, i) => d.classList.toggle('is-on', i < lk.digits.length));
+    lockEls.lockDots.querySelectorAll('.lock-seg').forEach((d, i) => d.classList.toggle('is-on', i < lk.digits.length));
     lockEls.lockDots.setAttribute('aria-label', `${lk.digits.length} of 4 digits entered`);
   }
   const coolLeft = () => (lk.rec && lk.rec.until > Date.now() ? Math.ceil((lk.rec.until - Date.now()) / 1000) : 0);
@@ -5254,6 +6066,114 @@
     paintDots();
   }
 
+  // Face ID: a passkey made on this phone and kept with the PIN record. Unlocking asks the phone to check
+  // your face (user verification required), then confirms the answer is for this challenge, this page and
+  // this passkey. With no server nothing checks the signature, which suits a lock that keeps out a glance.
+  // The PIN always works too, and Forgot? removes both.
+  // What the phone calls it. iPhones with a home button (SE) have Touch ID. Those are the ones with a 16:9 screen;
+  // the shape is used because Display Zoom changes the size. An iPad says "Macintosh" and could have either.
+  const bioName = (() => {
+    const ua = navigator.userAgent;
+    const ipad = /iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+    if (/iPhone|iPod/.test(ua)) return Math.max(screen.width, screen.height) / Math.min(screen.width, screen.height) > 2 ? 'Face ID' : 'Touch ID';
+    if (ipad) return 'Face ID or Touch ID';
+    if (/Macintosh/.test(ua)) return 'Touch ID';
+    return 'your fingerprint or face';
+  })();
+  const BioName = bioName[0].toUpperCase() + bioName.slice(1);
+  let bioAvail = false;
+  const bioOn = () => Boolean(lk.rec && lk.rec.bio && lk.rec.bio.id);
+  const b64u = (bytes) => toB64(bytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const fromB64u = (str) => {
+    const t = str.replace(/-/g, '+').replace(/_/g, '/');
+    return fromB64(t + '='.repeat((4 - (t.length % 4)) % 4));
+  };
+  async function bioProbe() {
+    try {
+      bioAvail = Boolean(window.isSecureContext && window.PublicKeyCredential && PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable && (await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()));
+    } catch (err) {
+      bioAvail = false;
+    }
+    renderLockSettings();
+  }
+  function paintBio() {
+    const on = bioOn() && lk.mode === 'unlock' && lockEls.lockForgot.hidden;
+    lockEls.lockBio.hidden = !on;
+    lockEls.lockBio.setAttribute('aria-label', `Unlock with ${bioName}`);
+    lockEls.lockHero.classList.toggle('has-bio', on);
+    lockEls.lockHero.classList.toggle('is-asking', on && lk.bioBusy);
+  }
+  function clientOk(resp, type, challenge) {
+    try {
+      const cd = JSON.parse(new TextDecoder().decode(resp.clientDataJSON));
+      return cd.type === type && cd.challenge === b64u(challenge) && cd.origin === location.origin;
+    } catch (err) {
+      return false;
+    }
+  }
+  async function bioRegister() {
+    if (!lk.rec || !bioAvail || lk.bioBusy) return;
+    lk.bioBusy = true;
+    const challenge = crypto.getRandomValues(new Uint8Array(32));
+    try {
+      const cred = await navigator.credentials.create({
+        publicKey: {
+          rp: { name: 'Pocket Ledger', id: location.hostname },
+          user: { id: crypto.getRandomValues(new Uint8Array(16)), name: 'Pocket Ledger', displayName: 'Pocket Ledger app lock' },
+          challenge,
+          pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+          authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'preferred' },
+          attestation: 'none',
+          timeout: 60000,
+        },
+      });
+      if (!cred || !clientOk(cred.response, 'webauthn.create', challenge)) throw new Error('unexpected answer');
+      lk.rec.bio = { id: b64u(cred.rawId) };
+      const ok = lockStore();
+      renderLockSettings();
+      toast(ok ? `${BioName} is on. The PIN still works too.` : 'This browser is blocking storage, so this is forgotten when the app closes.');
+    } catch (err) {
+      toast(err && err.name === 'NotAllowedError' ? `${BioName} wasn't turned on.` : `${BioName} couldn't be set up in this browser.`);
+    } finally {
+      lk.bioBusy = false;
+    }
+  }
+  function bioOff() {
+    if (!lk.rec) return;
+    delete lk.rec.bio;
+    lockStore();
+    renderLockSettings();
+    toast(`${BioName} is off. The PIN unlocks the app.${/ID/.test(bioName) ? ' You can delete the Pocket Ledger passkey in the Passwords app.' : ''}`, null, 6000);
+  }
+  // auto: tried by itself when the lock comes up; a refusal then stays quiet (Safari may want a tap first).
+  async function bioUnlock(auto = false) {
+    if (!bioOn() || lk.mode !== 'unlock' || lk.bioBusy) return;
+    lk.bioBusy = true;
+    paintBio();
+    lk.bioStop = window.AbortController ? new AbortController() : null;
+    const challenge = crypto.getRandomValues(new Uint8Array(32));
+    try {
+      const a = await navigator.credentials.get({
+        signal: lk.bioStop ? lk.bioStop.signal : undefined,
+        publicKey: { challenge, rpId: location.hostname, allowCredentials: [{ type: 'public-key', id: fromB64u(lk.rec.bio.id), transports: ['internal'] }], userVerification: 'required', timeout: 60000 },
+      });
+      const flags = a ? new Uint8Array(a.response.authenticatorData)[32] : 0;
+      if (!a || b64u(a.rawId) !== lk.rec.bio.id || !clientOk(a.response, 'webauthn.get', challenge) || !(flags & 0x04)) throw new Error('unexpected answer');
+      if (lk.mode !== 'unlock') return;
+      lk.rec.fails = 0;
+      lk.rec.until = 0;
+      lockStore();
+      lockEls.lockDots.classList.add('is-ok');
+      setTimeout(() => hideLock(), 160);
+    } catch (err) {
+      if (lk.mode === 'unlock' && !(auto && err && err.name === 'NotAllowedError')) lockMsg(`${BioName} didn't unlock it. Tap the ring to try again, or enter your PIN.`);
+    } finally {
+      lk.bioBusy = false;
+      paintBio();
+      lk.bioStop = null;
+    }
+  }
+
   // mode: 'unlock' (app start or return), 'verify' (before change or turn off), 'set' (new PIN).
   function showLock(mode, done) {
     clearInterval(lk.resetTimer);
@@ -5278,11 +6198,15 @@
       for (const el of [document.querySelector('.shell'), els.sheet, els.toast, els.tabbar]) el.inert = true;
     }
     if (mode === 'unlock') document.documentElement.classList.add('is-locked');
+    paintBio();
     requestAnimationFrame(() => lockEls.lockInner.focus({ preventScroll: true }));
+    if (mode === 'unlock' && bioOn() && document.visibilityState === 'visible') setTimeout(() => bioUnlock(true), 300);
   }
   function hideLock(animate = true) {
     clearInterval(lk.coolTimer);
     clearInterval(lk.resetTimer);
+    if (lk.bioStop) lk.bioStop.abort(); // the PIN got there first
+    const mode = lk.mode;
     lk.mode = null;
     lk.digits = '';
     document.documentElement.classList.remove('is-locked');
@@ -5295,6 +6219,7 @@
       lockEls.lock.classList.add('is-leaving');
       setTimeout(finish, 230);
     } else finish();
+    if (mode === 'unlock') sofarCue();
     const back = lk.back;
     lk.back = null;
     if (back && document.contains(back) && !back.closest('.lock')) back.focus({ preventScroll: true });
@@ -5380,7 +6305,7 @@
       return;
     }
     const had = Boolean(lk.rec);
-    lk.rec = { v: 1, salt: toB64(salt), hash, iter: LOCK_ITER, after: lk.rec ? lk.rec.after : 0, fails: 0, until: 0 };
+    lk.rec = { v: 1, salt: toB64(salt), hash, iter: LOCK_ITER, after: lk.rec ? lk.rec.after : 0, fails: 0, until: 0, bio: lk.rec ? lk.rec.bio : undefined };
     const ok = lockStore();
     lockEls.lockDots.classList.add('is-ok');
     setTimeout(() => {
@@ -5423,6 +6348,7 @@
     lockEls.lockEntry.hidden = true;
     lockEls.lockEntry.style.display = 'none';
     lockEls.lockForgot.hidden = false;
+    paintBio();
     lockEls.lockMeterWrap.hidden = true;
     lockEls.lockReset.hidden = false;
     lockEls.lockTitle.textContent = 'Forgot your PIN?';
@@ -5465,6 +6391,13 @@
     lockEls.sLockOff.hidden = !on;
     lockEls.sLockAfterWrap.hidden = !on;
     for (const r of document.querySelectorAll('input[name="sLockAfter"]')) r.checked = on && Number(r.value) === lk.rec.after;
+    lockEls.sLockBioWrap.hidden = !(on && bioAvail);
+    lockEls.sLockBio.hidden = bioOn();
+    lockEls.sLockBioOff.hidden = !bioOn();
+    lockEls.sLockBio.textContent = `Use ${bioName} too`;
+    lockEls.sLockBioOff.textContent = `Stop using ${bioName}`;
+    lockEls.sLockBioHint.hidden = lockEls.sLockBioWrap.hidden;
+    lockEls.sLockBioHint.textContent = `${BioName} uses a passkey ${/ID/.test(bioName) ? 'kept in your Passwords app' : 'kept by this device'}, named Pocket Ledger. Backups don't include it. ${/ID/.test(bioName) ? `The phone may accept its own passcode instead, and your` : 'Your'} PIN here always works.`;
     if (!canHash) lockEls.sLockHint.textContent = 'App lock needs the app opened from its https address, such as the GitHub Pages link.';
   }
 
@@ -5476,6 +6409,9 @@
     else if (key === lockEls.lockForgotBtn) showForgot();
   });
   lockEls.lockCancel.addEventListener('click', cancelLock);
+  lockEls.lockBio.addEventListener('click', () => bioUnlock(false));
+  lockEls.sLockBio.addEventListener('click', bioRegister);
+  lockEls.sLockBioOff.addEventListener('click', bioOff);
   lockEls.lockReset.addEventListener('click', startReset);
   lockEls.lockBack.addEventListener('click', backToPad);
   // A typed PIN works too, on a computer or with a hardware keyboard.
@@ -5525,14 +6461,23 @@
     const held = lk.hold > Date.now();
     if (document.hidden) {
       lk.hiddenAt = Date.now();
+      lk.bioHid = lk.bioBusy;
       // A PIN reset only counts while the screen stays open.
       if (lk.mode === 'unlock' && !lockEls.lockForgot.hidden) backToPad();
       // Right away: cover the screen before the phone takes its app-switcher snapshot.
-      if (!held && lk.rec.after === 0) lockNow();
+      if (!held && !lk.bioBusy && lk.rec.after === 0) lockNow();
       return;
     }
+    // The Face ID prompt can hide the page for a moment, and the page may only hear it is back after the answer.
+    // That isn't leaving the app: don't lock again, and don't ask again after a cancel.
+    const byPrompt = lk.bioHid && Date.now() - lk.hiddenAt < 60000;
+    lk.bioHid = false;
+    if (byPrompt) return;
     lk.hold = 0;
-    if (!held && lk.hiddenAt && Date.now() - lk.hiddenAt >= lk.rec.after * 1000) lockNow();
+    // Locked while away: ask for Face ID now that the app is on screen (a new lock asks by itself).
+    if (lk.mode === 'unlock') {
+      if (bioOn()) setTimeout(() => bioUnlock(true), 300);
+    } else if (!held && lk.hiddenAt && Date.now() - lk.hiddenAt >= lk.rec.after * 1000) lockNow();
   });
   window.addEventListener('pageshow', (ev) => {
     if (ev.persisted && lk.rec) lockNow();
@@ -5545,11 +6490,13 @@
 
   lockLoad();
   renderLockSettings();
+  bioProbe();
   if (lk.rec) showLock('unlock');
   else document.documentElement.classList.remove('is-locked');
 
   loadState();
-  state.catScope = SCOPES.includes((parseJSON(read(PREFS_KEY)) || {}).catScope) ? parseJSON(read(PREFS_KEY)).catScope : 'everyday';
+  loadPrefs();
+  state.catScope = prefs.catScope;
   sheetLoad();
   syncSymbols();
   // Entries left in Other by an import or an older version get sorted once their description is known.
@@ -5571,6 +6518,13 @@
   // Changes made just before the app last closed go out now.
   if (sheet.config && sheet.config.pending && !state.examples) setTimeout(() => sheetPush(), 1500);
   requestAnimationFrame(() => document.body.classList.add('ready'));
+  if (window.IntersectionObserver) {
+    new IntersectionObserver((seen) => {
+      sofar.seen = seen[seen.length - 1].isIntersecting;
+      sofarTry();
+    }, { threshold: 0.5, rootMargin: '0px 0px -60px 0px' }).observe(els.sofarCard);
+    sofarCue();
+  }
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => renderChart());
 })();
 </script>

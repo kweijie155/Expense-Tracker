@@ -211,19 +211,6 @@ test('typing an entry that clears the examples does not leave example chips behi
   });
 });
 
-test('"See entries" in Today\'s focus opens the Month tab at the filtered entries', async () => {
-  const seed = overSeed();
-  seed['pocket-ledger:settings'] = JSON.stringify({ budget: 999900, income: 420000, limits: { food: 30000 } });
-  await withApp({ seed }, async (page) => {
-    assert.equal(await page.locator('#focusAction').textContent(), 'See entries');
-    await page.locator('#focusAction').tap();
-    await page.waitForTimeout(700);
-    assert.equal(await page.locator('#tabMonth').getAttribute('aria-current'), 'page');
-    assert.ok(await inView(page, '#ledgerTitle'), 'entries heading in view');
-    assert.ok(await page.locator('#filterChip').isVisible(), 'filter chip shows');
-  });
-});
-
 test('tapping a category offers a way to its entries', async () => {
   await withApp({}, async (page) => {
     await page.locator('#tabMonth').tap();

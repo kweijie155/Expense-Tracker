@@ -45,7 +45,8 @@ export async function launch() {
 }
 
 // A fresh phone-sized page. seed: localStorage values written before the app starts.
-export async function openApp(browser, base, { width = 390, height = 844, seed = null, reduced = false, blockStorage = false } = {}) {
+// now: the fixed clock (the demo data is built from it). host: 'localhost' where an IP address won't do, as for passkeys.
+export async function openApp(browser, base, { width = 390, height = 844, seed = null, reduced = false, blockStorage = false, now = NOW, host = null, setup = null } = {}) {
   const ctx = await browser.newContext({
     viewport: { width, height },
     isMobile: true,
@@ -57,7 +58,8 @@ export async function openApp(browser, base, { width = 390, height = 844, seed =
   const page = await ctx.newPage();
   page.errors = [];
   page.on('pageerror', (e) => page.errors.push(e.message));
-  await page.clock.setFixedTime(NOW);
+  await page.clock.setFixedTime(now);
+  if (setup) await setup(page, ctx);
   await page.addInitScript(({ seed, blockStorage }) => {
     if (blockStorage) {
       Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('blocked', 'SecurityError'); } });
@@ -68,7 +70,7 @@ export async function openApp(browser, base, { width = 390, height = 844, seed =
       sessionStorage.setItem('seeded', '1');
     }
   }, { seed, blockStorage });
-  await page.goto(base, { waitUntil: 'load' });
+  await page.goto(host ? base.replace('127.0.0.1', host) : base, { waitUntil: 'load' });
   await page.evaluate(() => document.fonts.ready);
   return { ctx, page };
 }
@@ -92,3 +94,30 @@ export function overSeed() {
   };
 }
 export const emptySeed = () => ({ 'pocket-ledger:expenses': '[]', 'pocket-ledger:bills': '[]', 'pocket-ledger:settings': JSON.stringify({ limits: {} }) });
+
+// A ledger with no budget and no pay set: everyday entries in November and December 2026, three big one-offs in
+// December, and bills (Utilities still to come on the 27th). upto: the last day of December with entries.
+export function plainSeed({ upto = 22, settings = {}, prefs = null } = {}) {
+  const week = [
+    [['Kopi', 'food', 180, 180], ['Lunch', 'food', 650, 600], ['MRT', 'transport', 210, 210]],
+    [['Kopi', 'food', 180, 180], ['Grab home', 'transport', 1420, 1680], ['Dinner with friends', 'food', 5200, 3800]],
+    [['FairPrice groceries', 'groceries', 8635, 9840], ['Kopi', 'food', 180, 180]],
+    [['Kopi', 'food', 180, 180], ['Team lunch', 'food', 2850, 2100], ['MRT', 'transport', 210, 210]],
+    [['Bubble tea', 'food', 420, 420], ['Uniqlo', 'shopping', 3990, 6500]],
+    [['Kopi', 'food', 180, 180], ['Movie night', 'leisure', 2700, 3200], ['Chicken rice', 'food', 550, 550]],
+    [],
+  ];
+  const list = [];
+  const add = (m, d, note, cat, cents) => list.push({ id: `e${list.length + 1}`, created: list.length + 1, date: iso(2026, m, d), note, cat, cents });
+  for (let d = 1; d <= 30; d++) for (const [note, cat, , cents] of week[d % 7]) add(11, d, note, cat, cents);
+  for (let d = 1; d <= upto; d++) for (const [note, cat, cents] of week[d % 7]) add(12, d, note, cat, cents);
+  for (const [d, note, cat, cents] of [[6, 'Flight to Tokyo', 'leisure', 64000], [12, 'Winter jacket', 'shopping', 18900], [18, 'Christmas gifts', 'shopping', 22450]]) if (d <= upto) add(12, d, note, cat, cents);
+  for (const m of [11, 12]) for (const [d, note, cents] of [[1, 'Rent', 160000], [3, 'Mobile plan', 4200], [15, 'Home broadband', 4500]]) if (m === 11 || d <= upto) add(m, d, note, 'bills', cents);
+  const bill = (id, name, cents, day) => ({ id, created: 1, name, cents, day, freq: 'monthly', month: null });
+  return {
+    'pocket-ledger:expenses': JSON.stringify(list),
+    'pocket-ledger:bills': JSON.stringify([bill('b1', 'Rent', 160000, 1), bill('b2', 'Mobile plan', 4200, 3), bill('b3', 'Home broadband', 4500, 15), bill('b4', 'Utilities', 13840, 27)]),
+    'pocket-ledger:settings': JSON.stringify({ budget: null, income: null, limits: {}, ...settings }),
+    ...(prefs ? { 'pocket-ledger:prefs': JSON.stringify(prefs) } : {}),
+  };
+}

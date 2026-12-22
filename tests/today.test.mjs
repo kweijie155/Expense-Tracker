@@ -1,0 +1,329 @@
+// The Today tab's rings and "This month so far" card, the calendar's category switch, big one-offs, and the app's
+// name and icon. Phone-sized Chromium via Playwright. Run: node --test tests/*.test.mjs
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { ROOT, serve, launch, openApp, inView, plainSeed, emptySeed, iso } from './helpers.mjs';
+
+let srv;
+let browser;
+before(async () => {
+  srv = await serve();
+  browser = await launch();
+});
+after(async () => {
+  await browser.close();
+  srv.server.close();
+});
+
+const DEC22 = new Date('2026-12-22T12:22:00+08:00');
+async function withApp(opts, fn) {
+  const { ctx, page } = await openApp(browser, srv.url, { now: DEC22, seed: plainSeed(), ...opts });
+  try {
+    await fn(page, ctx);
+    assert.deepEqual(page.errors, [], 'no page errors');
+  } finally {
+    await ctx.close();
+  }
+}
+const pause = (page, ms = 400) => page.waitForTimeout(ms);
+// innerText keeps line breaks and the no-break spaces; one plain line is easier to match.
+const text = async (page, sel) => (await page.locator(sel).innerText()).replace(/\s+/g, ' ').trim();
+const settled = (page) => page.waitForFunction(() => !document.querySelector('#sofarCard.is-cued, #sofarCard.is-playing'), null, { timeout: 4000 });
+
+test('the third ring is this month with bills, split into everyday and bills', async () => {
+  await withApp({}, async (page) => {
+    await pause(page, 900);
+    // S$1,955 everyday and S$1,687 in bills so far.
+    assert.equal(await text(page, '#ringBills .gauge-label'), 'With bills');
+    assert.equal(await text(page, '#ringBills .gauge-value'), 'S$ 3,641');
+    assert.match(await text(page, '#ringBills .gauge-status'), /1,687 bills/);
+    assert.match(await page.locator('#ringBills').getAttribute('aria-label'), /With bills: S\$3,641 this month.*S\$1,954 everyday.*S\$1,687 in bills.*S\$138 in bills still to come/);
+    // The open end of the ring is the bill still to come: 3,641 of 3,780.
+    const off = (sel) => page.locator(sel).evaluate((el) => 100 - parseFloat(getComputedStyle(el).strokeDashoffset));
+    assert.ok(Math.abs((await off('#ringBills .is-bills')) - 96.3) < 1, 'spent so far');
+    assert.ok(Math.abs((await off('#ringBills .is-everyday')) - 51.7) < 1, 'the everyday part');
+    await page.locator('#ringBills').tap();
+    assert.match(await text(page, '#ringDetail'), /S\$1,953\.55 everyday and S\$1,687\.00 in bills/);
+    assert.match(await text(page, '#ringDetail'), /S\$138\.40 in bills still to come/);
+    // The savings rate lost its ring, not its place: pay can still be added from here.
+    await page.locator('#ringDetail .link-btn').tap();
+    await pause(page);
+    assert.ok(await page.locator('#sIncome').isVisible());
+  });
+});
+
+test('with take-home pay set, the savings rate is in the third ring\'s details', async () => {
+  await withApp({ seed: plainSeed({ settings: { budget: 200000, income: 600000 } }) }, async (page) => {
+    await page.locator('#ringBills').tap();
+    assert.match(await text(page, '#ringDetail'), /savings rate of \d+%/);
+  });
+});
+
+test('with no budget, the first two rings lead to setting one', async () => {
+  await withApp({}, async (page) => {
+    await page.locator('#ringMonth').tap();
+    await page.locator('#ringDetail .link-btn').tap();
+    await pause(page);
+    assert.ok(await page.locator('#sBudget').isVisible());
+  });
+});
+
+test('This month so far: a line against the same days last month, and the biggest rise', async () => {
+  await withApp({}, async (page) => {
+    await settled(page);
+    assert.equal(await text(page, '#sofarMeta'), 'vs 1-22 Nov');
+    assert.equal(await text(page, '#sofarGap'), 'S$997 more');
+    assert.equal(await text(page, '#sofarSub'), '1,954 vs 957');
+    assert.equal(await page.locator('#sofarChart path.sf-line').count(), 1);
+    assert.equal(await page.locator('#sofarChart path.sf-prev').count(), 1);
+    assert.match(await page.locator('#sofarChart').getAttribute('aria-label'), /S\$1,954 by 22 December.*S\$957 on the same days in November/);
+    const labels = await page.locator('#sofarChart text').allTextContents();
+    assert.ok(labels.includes('Dec') && labels.includes('Nov'), `lines are named: ${labels}`);
+    assert.match(await text(page, '#sofarRise'), /Biggest rise \+S\$625 Leisure/);
+    // The old cards and the hint are gone.
+    for (const id of ['focusText', 'focusAction', 'contribs', 'contribMore', 'quickHint', 'ringSaving']) assert.equal(await page.locator(`#${id}`).count(), 0, id);
+    assert.doesNotMatch(await page.locator('#todayPanel').innerText(), /Type an amount and a word|Today's focus/i);
+  });
+});
+
+test('tapping the biggest rise opens those entries', async () => {
+  await withApp({}, async (page) => {
+    await page.locator('#sofarRise').scrollIntoViewIfNeeded();
+    await pause(page);
+    await page.locator('#sofarRise').tap();
+    await pause(page, 700);
+    assert.equal(await page.locator('#tabMonth').getAttribute('aria-current'), 'page');
+    assert.ok(await inView(page, '#ledgerTitle'), 'entries heading in view');
+    assert.match(await text(page, '#filterChip'), /Only Leisure/);
+  });
+});
+
+test('touching the line shows that day in both months, until the next tap elsewhere', async () => {
+  await withApp({}, async (page) => {
+    await settled(page);
+    await page.locator('#sofarCard').scrollIntoViewIfNeeded();
+    await pause(page);
+    const before = await text(page, '#sofarGap');
+    const b = await page.locator('#sofarChart svg').boundingBox();
+    await page.touchscreen.tap(b.x + b.width * 0.3, b.y + b.height / 2);
+    assert.match(await text(page, '#sofarLabel'), /^By day \d+$/);
+    assert.notEqual(await text(page, '#sofarGap'), before);
+    await page.locator('#sofarTitle').tap();
+    assert.equal(await text(page, '#sofarGap'), before);
+    assert.equal(await text(page, '#sofarLabel'), 'Everyday');
+  });
+});
+
+test('the line draws itself once per opening, and the figures land on the right number', async () => {
+  await withApp({}, async (page) => {
+    await page.locator('#sofarCard').scrollIntoViewIfNeeded();
+    await page.waitForFunction(() => document.querySelector('#sofarCard.is-playing'), null, { timeout: 3000 });
+    await settled(page);
+    assert.equal(await text(page, '#sofarGap'), 'S$997 more');
+    // Going to the other tab and back doesn't play it again.
+    await page.locator('#tabMonth').tap();
+    await page.locator('#tabToday').tap();
+    await pause(page, 300);
+    assert.equal(await page.locator('#sofarCard').evaluate((el) => /is-(cued|playing)/.test(el.className)), false);
+  });
+});
+
+test('reduced motion shows the finished chart straight away', async () => {
+  await withApp({ reduced: true }, async (page) => {
+    assert.equal(await page.locator('#sofarCard').evaluate((el) => /is-(cued|playing)/.test(el.className)), false);
+    assert.equal(await text(page, '#sofarGap'), 'S$997 more');
+  });
+});
+
+test('This month so far copes with a first month, a quiet month and an empty ledger', async () => {
+  const only = (list) => ({ ...plainSeed(), 'pocket-ledger:expenses': JSON.stringify(list), 'pocket-ledger:bills': '[]' });
+  const e = (id, date, note, cat, cents) => ({ id, created: 1, date, note, cat, cents });
+  await withApp({ seed: only([e('a', iso(2026, 12, 3), 'Lunch', 'food', 1200), e('b', iso(2026, 12, 4), 'Grab', 'transport', 900)]) }, async (page) => {
+    await settled(page);
+    assert.match(await text(page, '#sofarMeta'), /1-22 Dec/);
+    assert.equal(await text(page, '#sofarGap'), 'S$21 spent');
+    assert.match(await text(page, '#sofarSub'), /nothing on 1-22 Nov/);
+    assert.equal(await page.locator('#sofarChart path.sf-prev').count(), 0);
+    assert.match(await text(page, '#sofarRise'), /Most so far S\$12 Food/);
+  });
+  // Nothing is up, so it shows what has come down the most.
+  await withApp({ seed: only([e('a', iso(2026, 11, 3), 'Shoes', 'shopping', 12000), e('b', iso(2026, 11, 4), 'Lunch', 'food', 1000), e('c', iso(2026, 12, 4), 'Lunch', 'food', 1000)]) }, async (page) => {
+    await settled(page);
+    assert.equal(await text(page, '#sofarGap'), 'S$120 less');
+    assert.match(await text(page, '#sofarRise'), /Biggest fall -S\$120 Shopping/);
+  });
+  await withApp({ seed: emptySeed() }, async (page) => {
+    assert.ok(await page.locator('#sofarCard').isHidden(), 'no empty chart');
+  });
+});
+
+test('a bill logged for later in the month is still to come, not spent', async () => {
+  const seed = plainSeed();
+  const list = JSON.parse(seed['pocket-ledger:expenses']);
+  list.push({ id: 'later', created: 999, date: iso(2026, 12, 28), note: 'School fees', cat: 'bills', cents: 50000 });
+  seed['pocket-ledger:expenses'] = JSON.stringify(list);
+  await withApp({ seed }, async (page) => {
+    await pause(page, 900);
+    assert.equal(await text(page, '#ringBills .gauge-value'), 'S$ 3,641');
+    assert.match(await page.locator('#ringBills').getAttribute('aria-label'), /S\$638 in bills still to come/);
+    await page.locator('#ringBills').tap();
+    assert.match(await text(page, '#ringDetail'), /S\$1,687\.00 in bills.*S\$638\.40 in bills still to come/);
+  });
+});
+
+test('a rise of a few cents is not the biggest rise', async () => {
+  const e = (id, date, note, cat, cents) => ({ id, created: 1, date, note, cat, cents });
+  const list = [e('a', iso(2026, 11, 3), 'Bus', 'transport', 200), e('b', iso(2026, 12, 3), 'Bus', 'transport', 220), e('c', iso(2026, 11, 4), 'Shoes', 'shopping', 30000)];
+  await withApp({ seed: { ...plainSeed(), 'pocket-ledger:expenses': JSON.stringify(list) } }, async (page) => {
+    await settled(page);
+    assert.match(await text(page, '#sofarRise'), /Biggest fall -S\$300 Shopping/);
+  });
+  await withApp({ seed: { ...plainSeed(), 'pocket-ledger:expenses': JSON.stringify(list.slice(0, 2)) } }, async (page) => {
+    await settled(page);
+    assert.match(await text(page, '#sofarRise'), /Biggest rise None/);
+    assert.ok(await page.locator('#sofarRise').isDisabled(), 'nothing to open');
+  });
+});
+
+test('coming back to the app after touching a day starts from today again', async () => {
+  await withApp({}, async (page) => {
+    await settled(page);
+    await page.locator('#sofarCard').scrollIntoViewIfNeeded();
+    await pause(page);
+    const b = await page.locator('#sofarChart svg').boundingBox();
+    await page.touchscreen.tap(b.x + b.width * 0.3, b.y + b.height / 2);
+    assert.match(await text(page, '#sofarLabel'), /^By day \d+$/);
+    // Away for ten minutes, then back.
+    const visible = (v) => page.evaluate((v) => {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => !v });
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (v ? 'visible' : 'hidden') });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, v);
+    await visible(false);
+    await page.clock.setFixedTime(new Date(DEC22.getTime() + 10 * 60000));
+    await visible(true);
+    await page.waitForFunction(() => document.querySelector('#sofarCard.is-playing'), null, { timeout: 2000 });
+    await settled(page);
+    assert.equal(await text(page, '#sofarLabel'), 'Everyday');
+    assert.equal(await text(page, '#sofarGap'), 'S$997 more');
+    assert.equal(await text(page, '#sofarSub'), '1,954 vs 957');
+    assert.equal(await page.locator('#sofarChart .ch-cross').getAttribute('visibility'), 'hidden');
+  });
+});
+
+test('nothing in the app still points at the removed cards', async () => {
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  assert.doesNotMatch(html, /Today's focus/i);
+});
+
+for (const width of [320, 375, 390]) {
+  test(`This month so far keeps the chart left and the rise right (${width}px)`, async () => {
+    await withApp({ width, height: width === 320 ? 568 : 844 }, async (page) => {
+      await page.locator('#sofarCard').scrollIntoViewIfNeeded();
+      await settled(page);
+      const chart = await page.locator('#sofarChart').boundingBox();
+      const rise = await page.locator('#sofarRise').boundingBox();
+      assert.ok(chart.x + chart.width <= rise.x, 'side by side');
+      assert.ok(chart.width >= 120, `chart is ${chart.width}px wide`);
+      assert.ok(rise.width >= 84 && rise.height >= 44, `rise is ${rise.width} x ${rise.height}`);
+      const spill = await page.evaluate(() => [...document.querySelectorAll('#sofarCard *, .gauge *')].filter((el) => {
+        const box = el.closest('.gauge, .sofar-rise, .sofar-path');
+        if (!box || !el.getClientRects().length || el.closest('svg')) return false;
+        const r = el.getBoundingClientRect();
+        const b = box.getBoundingClientRect();
+        return r.right > b.right + 1.5 || r.left < b.left - 1.5;
+      }).map((el) => el.id || el.className));
+      assert.deepEqual(spill, [], 'nothing spills out of its column');
+    });
+  });
+}
+
+test('the calendar follows the category switch, in step with By category', async () => {
+  await withApp({}, async (page) => {
+    await page.locator('#tabMonth').tap();
+    const day1 = () => page.locator('#calendar [data-day="1"]').getAttribute('aria-label');
+    assert.match(await day1(), /S\$68\.00 everyday/);
+    // Switched on the calendar: the categories follow.
+    await page.locator('#calCard [data-scope="all"]').tap();
+    assert.match(await day1(), /S\$1,668\.00 with bills/);
+    assert.equal(await page.locator('#calendar [data-day="1"]').getAttribute('data-lv'), '4');
+    assert.equal(await page.locator('#scopeAll').getAttribute('aria-pressed'), 'true');
+    assert.match(await text(page, '#donutWrap'), /With bills/);
+    // Rent doesn't wash out the rest of the month.
+    const steps = await page.locator('#calendar .cal-day').evaluateAll((els) => new Set(els.map((el) => el.dataset.lv)).size);
+    assert.equal(steps, 5, 'every step in use');
+    // Switched on By category: the calendar follows.
+    await page.locator('#scopeFlex').tap();
+    assert.equal(await page.locator('#calCard [data-scope="everyday"]').getAttribute('aria-pressed'), 'true');
+    assert.match(await day1(), /S\$68\.00 everyday/);
+  });
+});
+
+test('picking a category shows only that category on the calendar', async () => {
+  await withApp({}, async (page) => {
+    await page.locator('#tabMonth').tap();
+    await page.locator('.cat-row[data-cat="leisure"]').tap();
+    await page.locator('#calCard').scrollIntoViewIfNeeded();
+    await pause(page);
+    assert.match(await text(page, '#calFilter'), /Only Leisure/);
+    assert.ok(await page.locator('#calCard .scope').isHidden(), 'the chip takes the switch\'s place');
+    assert.match(await page.locator('#calendar [data-day="6"]').getAttribute('aria-label'), /S\$640\.00 on Leisure/);
+    assert.match(await page.locator('#calendar [data-day="8"]').getAttribute('aria-label'), /nothing on Leisure/);
+    assert.equal(await page.locator('#calendar [data-day="8"]').getAttribute('data-lv'), '0');
+    // The day's entries stay on that category too.
+    await page.locator('#calendar [data-day="6"]').tap();
+    assert.match(await text(page, '#calDetailText'), /S\$640\.00 on Leisure 1 entry/);
+    await page.locator('#calSee').tap();
+    await pause(page, 700);
+    assert.ok(await page.locator('#filterChip').isVisible());
+    assert.ok(await inView(page, '.day[data-date="2026-12-06"] .day-head'));
+    // Clearing it on the calendar brings everything back.
+    await page.locator('#calFilter').scrollIntoViewIfNeeded();
+    await pause(page);
+    await page.locator('#calFilter').tap();
+    assert.ok(await page.locator('#calCard .scope').isVisible());
+    assert.ok(await page.locator('#filterChip').isHidden());
+  });
+});
+
+test('big one-offs sit right before Entries, and open the entry', async () => {
+  await withApp({}, async (page) => {
+    await page.locator('#tabMonth').tap();
+    const rows = await page.locator('#oneOffs .entry-desc').allTextContents();
+    assert.deepEqual(rows, ['Flight to Tokyo', 'Christmas gifts', 'Winter jacket']);
+    assert.equal(await page.locator('#oneOffCard').evaluate((el) => el.nextElementSibling.id), 'ledgerCard');
+    assert.equal(await text(page, '#oneOffMeta'), 'S$1,054');
+    assert.match(await text(page, '#oneOffNote'), /54% of everyday spending/);
+    await page.locator('#oneOffs .entry').first().scrollIntoViewIfNeeded();
+    await pause(page);
+    await page.locator('#oneOffs .entry').first().tap();
+    await pause(page);
+    assert.equal(await page.locator('#eNote').inputValue(), 'Flight to Tokyo');
+    await page.keyboard.press('Escape');
+    await pause(page);
+    // November had none, so there is no card.
+    await page.evaluate(() => scrollTo(0, 0));
+    await page.locator('#prevMonth').tap();
+    assert.ok(await page.locator('#oneOffCard').isHidden());
+  });
+});
+
+test('the home-screen app is called PL and has its own icon set', async () => {
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifest.webmanifest'), 'utf8'));
+  assert.match(html, /name="apple-mobile-web-app-title" content="PL"/);
+  assert.equal(manifest.short_name, 'PL');
+  assert.equal(manifest.name, 'Pocket Ledger');
+  const size = (file) => {
+    const b = fs.readFileSync(path.join(ROOT, 'icons', file));
+    return { w: b.readUInt32BE(16), h: b.readUInt32BE(20), alpha: b[25] === 6 || b[25] === 4 };
+  };
+  // iOS paints see-through parts of an icon black, so none has any.
+  assert.deepEqual(size('apple-touch-icon.png'), { w: 180, h: 180, alpha: false });
+  assert.deepEqual(size('icon-192.png'), { w: 192, h: 192, alpha: false });
+  assert.deepEqual(size('icon-512.png'), { w: 512, h: 512, alpha: false });
+  assert.deepEqual(size('icon-maskable-512.png'), { w: 512, h: 512, alpha: false });
+  assert.match(fs.readFileSync(path.join(ROOT, 'icons', 'icon.svg'), 'utf8'), /<title>PL<\/title>/);
+});

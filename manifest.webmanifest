@@ -1,6 +1,6 @@
 {
   "name": "Pocket Ledger",
-  "short_name": "Ledger",
+  "short_name": "PL",
   "description": "Log spending in seconds, see your budget pace, bills and spending by category. Your entries stay on this phone, or sync to your own Google Sheet.",
   "start_url": "./",
   "scope": "./",
