@@ -81,6 +81,7 @@ function selectShown() {
   }
   if (ok) toast('Copied. In the new app: Settings > Paste data.');
 }
+// True once it is copied; false when it is only shown, to be copied by hand.
 export function copyText(text, okMessage, title) {
   const fallback = () => {
     const ta = h('textarea', { class: 'sr-only', readonly: true, 'aria-hidden': 'true' });
@@ -96,9 +97,10 @@ export function copyText(text, okMessage, title) {
     ta.remove();
     if (ok) toast(okMessage);
     else showText(title, text);
+    return ok;
   };
-  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => toast(okMessage), fallback);
-  else fallback();
+  if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text).then(() => { toast(okMessage); return true; }, fallback);
+  return Promise.resolve(fallback());
 }
 // Hands a file over the best way this view allows: the viewer's downloads inside claude.ai, a normal download
 // in a browser, and otherwise the clipboard. True once it has left the app.
@@ -134,8 +136,7 @@ export async function offerFile(f) {
     }
     return false;
   }
-  copyText(f.text.replace(/^\uFEFF/, ''), f.copied, f.title);
-  return true;
+  return copyText(f.text.replace(/^\uFEFF/, ''), f.copied, f.title);
 }
 async function exportCSV() {
   const count = state.expenses.length;

@@ -258,7 +258,7 @@ test('quick add never joins or guesses digits', () => {
     ['rent 1,600', 160000, 'Rent'], ['sgd 12 lunch', 1200, 'Lunch'], ['lunch 12 sgd', 1200, 'Lunch'], ['laptop 1,899.00', 189900, 'Laptop'], ['kopi 1,80', 180, 'Kopi'], ['500ml milk 3', 300, '500ml milk'],
   ];
   for (const [t, cents, note] of reads) assert.deepEqual([q(t).cents, q(t).note, q(t).problem], [cents, note, ''], t);
-  const asks = { 'kopi 1,2,3': /"1,2,3" isn't an amount/, '7 Eleven': /^$/, 'microsoft 365': /^$/, 'kopi2': /space before the amount/, 'ramen ¥1200': /S\$ \(SGD\)/, 'ramen 1200 jpy': /S\$ \(SGD\)/, 'usd 12 lunch': /S\$ \(SGD\)/, 'cable 12.345': /two decimals/, 'kopi 1.80 2.50': /Two amounts/ };
+  const asks = { 'kopi 1,2,3': /"1,2,3" isn't an amount/, '7 Eleven': /^$/, 'microsoft 365': /^$/, 'kopi2': /space before the amount/, 'ramen ¥1200': /S\$ \(SGD\)/, 'ramen 1200 jpy': /S\$ \(SGD\)/, 'usd 12 lunch': /S\$ \(SGD\)/, 'cable 12.345': /two decimals/, 'hotel USD120 2 nights': /S\$ \(SGD\)/, 'ramen ¥1200 2': /S\$ \(SGD\)/, 'lunch 1,2,3 4': /isn't an amount/, 'kopi 1.80 2.50': /Two amounts/ };
   for (const [t, why] of Object.entries(asks)) {
     assert.equal(q(t).cents, null, t);
     assert.match(q(t).problem, why, t);

@@ -251,6 +251,7 @@ function phone(g, over = {}) {
     ledger: () => ({ ready: p.ledger.ready, rev: p.ledger.rev, text: () => JSON.stringify(makeBackup({ expenses: p.ledger.expenses, bills: [], settings: {}, currency: 'SGD', today: new Date(2026, 11, 22) })) }),
     clock: { setTimeout: (fn, ms) => { const id = (n += 1); timers.set(id, { fn, at: t + ms }); return id; }, clearTimeout: (id) => timers.delete(id) },
     now: () => t,
+    ...(over.withLock ? { withLock: over.withLock } : {}),
     async call(url, body) {
       p.sent.push(body);
       if (p.before) await p.before(body);
@@ -407,6 +408,41 @@ test('two windows of one phone are not a conflict', async () => {
   assert.equal(p.sync.view().hold, null);
   p.advance(2000);
   await settle(p);
+  assert.deepEqual(p.remote(), ['a', 'b', 'c']);
+});
+
+test('a window that has to wait changes nothing the other one is saving', async () => {
+  const p = await connected();
+  const mid = { ...p.config(), inflight: { id: 'request-of-the-other', rev: 2 } };
+  const waiting = phone(p.g, { saved: { [SYNC_KEY]: JSON.stringify(p.config()) }, withLock: () => undefined });
+  waiting.sync.load();
+  waiting.saved.set(SYNC_KEY, JSON.stringify(mid)); // the other window is in the middle of a push
+  waiting.edit(entry('b'));
+  assert.equal(await waiting.sync.push(), false);
+  assert.deepEqual(waiting.config(), mid);
+  assert.equal(waiting.sent.length, 0);
+  assert.equal(waiting.sync.view().retrying, true);
+});
+
+test('a ledger that turns out to be unreadable once it is this window\'s turn is not sent', async () => {
+  const p = await connected();
+  const late = phone(p.g, { saved: Object.fromEntries(p.saved), withLock: (fn) => { late.ledger = { ready: false, rev: 0, expenses: [] }; return fn(); } });
+  late.sync.load();
+  late.edit(entry('b'), entry('c'));
+  assert.equal(await late.sync.push(), false);
+  assert.deepEqual([late.sent.length, late.sync.view().hold], [0, null]);
+});
+
+test('a sync while a restore is being looked over is not a conflict afterwards', async () => {
+  const p = await connected();
+  const got = await p.sync.pull();
+  p.edit(entry('a'), entry('b'));
+  await p.sync.push();
+  p.edit(entry('a'), entry('b'), entry('c'));
+  p.sync.broughtIn(got);
+  p.advance(10);
+  await settle(p);
+  assert.equal(p.sync.view().hold, null);
   assert.deepEqual(p.remote(), ['a', 'b', 'c']);
 });
 

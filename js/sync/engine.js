@@ -153,11 +153,11 @@ export function createSync({ call, store, urlOk, ledger, deviceCode, newId, onCh
         // Another window may have synced since: go on from what it saved, never from what this one remembers.
         const saved = readConfig();
         if (saved && saved.id === id) config = saved;
-        if (config.hold && !force) return 'held';
+        if ((config.hold && !force) || !ledger().ready) return 'held';
         await send(id, { manual, force });
         return 'sent';
       });
-      if (!done) throw problem('busy');
+      if (!done) throw Object.assign(problem('busy'), { turn: true });
       ok = done === 'sent';
       Object.assign(run, { error: null, tries: 0 });
       run.redraws = config.tabsDue ? run.redraws : 0;
@@ -191,7 +191,8 @@ export function createSync({ call, store, urlOk, ledger, deviceCode, newId, onCh
       patch({ hold: code, held: (err.data && err.data.stored) || null, inflight: null });
       return;
     }
-    if (!UNSURE.has(code)) patch({ inflight: null });
+    // Another window is syncing: what it is saving now isn't this one's to change.
+    if (!UNSURE.has(code) && !err.turn) patch({ inflight: null });
     if (run.tries < WAITS.length) later(WAITS[run.tries++]);
   }
 
@@ -258,7 +259,8 @@ export function createSync({ call, store, urlOk, ledger, deviceCode, newId, onCh
   function broughtIn({ id, rev }) {
     if (!same(id)) return;
     run.error = null;
-    patch({ hold: null, held: null, rev, acked: null, inflight: null });
+    // This phone may have synced again while the copy was being looked over.
+    patch({ rev: config.hold ? rev : Math.max(rev, config.rev), hold: null, held: null, acked: null, inflight: null });
     soon(0);
   }
   function hold(reason) {

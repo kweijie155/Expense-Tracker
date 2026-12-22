@@ -49,7 +49,7 @@ export function parseQuick(text, engine, dec = 2, code = 'SGD') {
   words.forEach((t, index) => {
     if (!/\d/.test(t)) return;
     const r = readAmount(t, dec, code);
-    if (r.cents) nums.push({ index, cents: r.cents, strong: r.marked || /[.,]\d{1,2}$/.test(t) });
+    if (r.cents) nums.push({ index, cents: r.cents, marked: r.marked, strong: r.marked || /[.,]\d{1,2}$/.test(t) });
     else if (!bad && r.error !== 'zero' && (r.error === 'currency' || /^[\d.,]+$/.test(t))) bad = { text: t, ...r };
   });
   const named = nameNumbers(words, nums, engine);
@@ -58,10 +58,13 @@ export function parseQuick(text, engine, dec = 2, code = 'SGD') {
   let pick = strong[0] || nums[nums.length - 1] || null;
   let problem = '';
   let skip = new Set();
+  // An amount that can't be used is never passed over for another number: "hotel usd120 2 nights" isn't S$2.
+  const passedOver = bad && pick && (bad.error === 'currency' ? !pick.marked : !pick.strong);
   if (strong.length > 1) {
     problem = `Two amounts here, ${words[strong[0].index]} and ${words[strong[1].index]}. Log one at a time.`;
     pick = null;
-  } else if (pick) {
+  } else if (passedOver) pick = null;
+  else if (pick) {
     skip = new Set([pick.index]);
     // "1200 jpy" or "usd 12": a currency written next to the amount.
     for (const i of [pick.index - 1, pick.index + 1]) {

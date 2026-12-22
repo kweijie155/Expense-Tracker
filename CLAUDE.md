@@ -4,10 +4,15 @@ Read this first. It records how the app is built, how to test it, and the design
 
 ## What this is
 
-- A single-file, offline expense tracker (a PWA). The owner uses it as a home-screen app on an iPhone.
+- An offline expense tracker (a PWA) in plain HTML, CSS and native ES modules. No framework, no runtime dependencies. The owner uses it as a home-screen app on an iPhone.
 - Files:
-  - `index.html` holds the HTML, CSS and JS.
-  - `sw.js` is the offline cache.
+  - `index.html` holds the page's markup. `js/app.js` starts the app.
+  - `js/domain/`: the rules (amounts, dates, bills, statistics, imports, backups). No page, no storage, no network.
+  - `js/storage/`: `store.js` keeps the ledger record, `ledger.js` ties it to what's on screen, `prefs.js` holds small choices.
+  - `js/sync/`: `engine.js` decides what to send and when, `sheets-client.js` makes the request.
+  - `js/security/`: PIN, passkey and the lock screen. `js/charts/` and `js/ui/`: what's on screen, one file per card or sheet.
+  - `styles/`: `tokens.css` names colours, type sizes, spacing, corners and motion. `base.css` holds the shared parts, including the hidden scrollbars.
+  - `sw.js` is the offline copy, `js/offline.js` the page's side of it. `scripts/stamp.mjs` writes the version and file list.
   - `manifest.webmanifest`.
   - `icons/`: the PL monogram. `icon.svg` is the drawing; the PNGs (180, 192, 512 and a maskable 512) are renders of it, so redo all of them if it changes.
   - `fonts/` holds Manrope, self-hosted.
@@ -18,9 +23,11 @@ Read this first. It records how the app is built, how to test it, and the design
 ## Working rules
 
 - `main` is the live site. Work on a branch. Don't push to or merge into `main` without the owner's OK.
-- For every change that ships, bump `VERSION` in `sw.js` and `<meta name="pocket-ledger-version">` in `index.html` to the same value. Settings shows the meta value, and a mismatch means the phone may still run old cached files.
+- **After any change to the app's files, run `npm run stamp`.** It writes every file's fingerprint into `sw.js` and the module list into `index.html`. Without it a phone can't fetch the new version, and `tests/modules.test.mjs` fails.
+- For every change that ships, give it a new version: `npm run stamp -- pocket-ledger-what-changed-YYYY-MM-DD`. It sets `VERSION` in `sw.js` and the meta tag in `index.html`, which Settings shows.
 - Category colours (`CAT_COLOR` in `index.html`) are repeated in `CATS` in `google-sheets-script.txt`. Change both together.
-- Pure logic sits between `/* LOGIC START (pure functions, no DOM) */` and `/* LOGIC END */`. Keep the DOM out of it, because the tests load that block on its own.
+- Modules never import each other in a circle, and `js/domain/` and `js/storage/store.js` stay free of the page. `tests/modules.test.mjs` checks both.
+- Changing `google-sheets-script.txt` means the owner has to paste it again and deploy a new version of the existing deployment. Publish the app first, then the script. If the messages between them change, raise `PROTOCOL` in both.
 
 ## Installing on an iPhone
 - iOS keeps the icon and name an app had when it was added to the home screen. A new one only shows after adding it again.
@@ -28,8 +35,12 @@ Read this first. It records how the app is built, how to test it, and the design
 
 ## Tests
 
-- Run `node --test tests/*.test.mjs`. Plain `node --test tests/` doesn't find the files.
-- `tests/logic.test.mjs` covers the pure functions.
+- Run `npm test` (`node --test tests/*.test.mjs`). Plain `node --test tests/` doesn't find the files.
+- `tests/logic.test.mjs`, `bills.test.mjs`, `import.test.mjs` and `storage.test.mjs` cover the rules, bills, bank files and saving, partly in the browser.
+- `tests/sheets.test.mjs` runs the real Apps Script against a stand-in for Google (`fake-google.mjs`) and the sync engine against that. `sync-ui.test.mjs` does it on screen. **Neither says anything about Google itself:** only a real sheet does. `google-sheets-script-v1.txt` is the earlier script, kept to test that it still works with the app.
+- `tests/a11y.test.mjs` covers keyboard use, focus, form errors, and that everything scrolls with no scrollbar showing.
+- `tests/offline.test.mjs` covers the service worker: offline opening, updates, and other apps on the same site. It is the only suite that lets the worker run (`workers: true`).
+- `tests/modules.test.mjs` covers how the files fit together.
 - `tests/ui.test.mjs` runs phone-sized Chromium through Playwright:
   - touch emulation;
   - a fixed clock of Mon 21 Dec 2026, 10:00 Singapore time;
@@ -48,6 +59,27 @@ Read this first. It records how the app is built, how to test it, and the design
   - Dynamic Type;
   - VoiceOver;
   - Face ID in the home-screen app: turning it on, being asked on opening, cancelling, and coming back from another app.
+
+## How data is kept safe (Dec 2026, after an outside code review)
+
+- **Never throw away records, convert a currency, or say "saved" or "synced" before it is.**
+- **One record.** The whole ledger is one key, `pocket-ledger:ledger`, written in one step. The old separate keys are read once and then left as they were, as the copy from before the move.
+- **Damaged is not empty.** A ledger that can't be read shows a recovery card alone (`ui/recovery.js`) and nothing is saved until the owner chooses. The damaged text is set aside under `pocket-ledger:damaged` first.
+- **`saving.durable`** is about the ledger only. A preference that saved fine says nothing about it. A change that failed is tried again on return.
+- **Two windows** merge what each of them did. A change beats a delete.
+- **Amounts are read strictly** (`domain/money.js`). What could be read two ways is asked about. An amount in another currency is refused, also when there is another number next to it.
+- **Imports are shown before they happen** (`review-sheet.js`): which rows come in, which are money in, which are already here, which can't be read. When the file doesn't make clear which sign means spending, the owner picks.
+- **Another currency** is only taken over by an empty ledger, and amounts in Settings are then cleared.
+- **Bill payments** carry the month (or year) they count for (`billFor`) and whether they settle it (`settles`). Less than the bill's amount leaves the rest due. `billFor: 'none'` keeps an entry apart from a bill of the same name.
+- **Google Sheets sync:**
+  - `acked` is this phone's revision the sheet confirmed, `rev` is the sheet's own count. A push names the `rev` it builds on and is refused when the sheet has moved on.
+  - After a lost answer it asks what became of the push before sending again.
+  - A `hold` stops all sending until the owner decides: bring in the sheet's entries, or keep this phone's copy (two taps). A failed restore never leads to a push.
+  - The script keeps the last 5 copies and one a day for 10 earlier days, and checks everything before it changes anything.
+  - Linking takes a 6-digit code from the sheet's own menu. The script keeps a fingerprint of the phone's key, never the key.
+- **The offline copy** is one complete version whose files are checked against their fingerprints, and it never changes while in use. A new version waits until the app is closed or Reload is tapped. It is not offered over an open form.
+  - Only this app's caches are removed, because other apps share the site.
+- **Going back to a version from before the split:** it reads the old keys, so it doesn't show anything logged since. Back up first, go back, then restore the file there. Sync has to be linked again.
 
 ## Design decisions
 
@@ -158,6 +190,10 @@ Keep these unless the owner says otherwise.
 - **Toasts sit above the tab bar.**
 
 ### Touch and accessibility
+- **An open sheet or the lock screen makes the page behind it `inert`** (`ui/cover.js`). Tab goes round inside the sheet, and closing gives the focus back to what opened it.
+- **Both charts have a slider lying over them that can't be seen,** for the arrow keys and VoiceOver. Touch goes to the chart itself.
+- **An error goes as soon as its field is right.** Forms use `validate` from `ui/forms.js`.
+- **While the examples show, a strip under the top bar says so on both tabs,** with "Clear now".
 - **Tap targets are at least 44 px.** Where a control looks smaller, an `::after` extends its hit area.
   - Examples: the Everyday / With bills / Everything switch, filter chips and Mark paid.
   - Known exceptions: the category-limit inputs are 42 px inside a 44 px box, and the 6-month columns are about 39 px wide at 320 px.

@@ -283,29 +283,42 @@ export function createStore({ area, now = () => Date.now(), newId = uid }) {
   const damagedCopy = () => (damage ? { app: 'pocket-ledger', kind: 'damaged-copy', found: new Date(now()).toISOString(), raw: damage.raws } : null);
 
   // The owner chose what to carry on with. The damaged text is set aside first, and checked, before the ledger's own
-  // key is written. `kept` says they already saved a copy of it, for when there is no room to set it aside here.
+  // key is written. It may only be missing there when it is somewhere else: in a copy the owner saved (`kept`), or in
+  // the old keys, which are never written to.
   function replaceDamaged(ledger, { kept = false } = {}) {
     if (!damage) return save(ledger);
-    if (!damage.fromOld && !kept) {
-      let ok = false;
-      try {
-        const list = tryParse(get(DAMAGED_KEY) || '[]').value;
-        const text = JSON.stringify([...(Array.isArray(list) ? list : []), damagedCopy()]);
-        area().setItem(DAMAGED_KEY, text);
-        ok = get(DAMAGED_KEY) === text;
-      } catch (err) {}
-      if (!ok) return { ok: false, why: 'aside', rev: 0 };
-    }
-    const was = damage;
-    damage = null;
+    const spare = kept || damage.fromOld;
+    let before = null;
+    let aside = false;
     try {
-      seen = get(LEDGER_KEY);
-      old = { since: now(), print: oldPrint(oldRaws()) };
-      put(pack(ledger, 1));
-    } catch (err) {
-      damage = was;
-      return { ok: false, why: 'full', rev: 0 };
+      before = get(DAMAGED_KEY);
+      const list = tryParse(before || '[]').value;
+      const text = JSON.stringify([...(Array.isArray(list) ? list : []), damagedCopy()]);
+      area().setItem(DAMAGED_KEY, text);
+      aside = get(DAMAGED_KEY) === text;
+    } catch (err) {}
+    if (!aside && !spare) return { ok: false, why: 'aside', rev: 0 };
+    const write = () => {
+      try {
+        seen = get(LEDGER_KEY);
+        old = { since: now(), print: oldPrint(oldRaws()) };
+        put(pack(ledger, 1));
+        return true;
+      } catch (err) {
+        return false;
+      }
+    };
+    let ok = write();
+    if (!ok && aside) {
+      // No room for both. Nothing has changed yet, so the copy just made goes again.
+      try {
+        if (before == null) area().removeItem(DAMAGED_KEY);
+        else area().setItem(DAMAGED_KEY, before);
+      } catch (err) {}
+      if (spare) ok = write();
     }
+    if (!ok) return { ok: false, why: 'full', rev: 0 };
+    damage = null;
     return { ok: true, rev: 1 };
   }
   // Damaged ledgers set aside earlier, still here to be saved as a file.

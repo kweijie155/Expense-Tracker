@@ -115,6 +115,25 @@ test('carrying on after damage sets the damaged text aside first, or needs it sa
   assert.equal(open(box).load().ledger.expenses.length, 1);
 });
 
+test('a copy the owner saved is no reason to keep nothing here, unless there is no room for both', () => {
+  const raw = '{"app":"pocket';
+  const box = fakeArea({ [LEDGER_KEY]: raw });
+  const s = open(box);
+  s.load();
+  assert.equal(s.replaceDamaged(ledgerOf([]), { kept: true }).ok, true);
+  assert.equal(JSON.parse(box.map.get(DAMAGED_KEY))[0].raw[LEDGER_KEY], raw);
+
+  // Room for the ledger or for the damaged text, not for both.
+  const tight = fakeArea({ [LEDGER_KEY]: raw });
+  const real = tight.area;
+  tight.area = () => ({ ...real(), setItem: (k, v) => { if (k === LEDGER_KEY && tight.map.has(DAMAGED_KEY)) throw new Error('QuotaExceededError'); real().setItem(k, v); } });
+  const t = open(tight);
+  t.load();
+  assert.equal(t.replaceDamaged(ledgerOf([])).why, 'full');
+  assert.deepEqual([tight.map.get(LEDGER_KEY), tight.map.has(DAMAGED_KEY)], [raw, false], 'nothing changed');
+  assert.equal(t.replaceDamaged(ledgerOf([]), { kept: true }).ok, true);
+});
+
 test('damage in the old keys leaves them alone too', () => {
   const list = JSON.stringify([entry('a'), entry('b'), entry('c')]);
   const box = fakeArea({ ...oldKeys([]), [OLD_KEYS.expenses]: list.slice(0, -30) });
@@ -273,6 +292,23 @@ test('starting empty after damage takes two taps, and the damaged ledger can sti
   });
 });
 
+test('a copy that was only shown, not copied, does not count as saved', async () => {
+  await withApp({ seed: { 'pocket-ledger:ledger': '{"app":"pocket-ledger","v":2,"expenses":[{"id":"a"' }, setup: (page) => page.addInitScript(() => {
+    navigator.clipboard.writeText = () => Promise.reject(new Error('blocked'));
+    document.execCommand = () => false;
+    window.claude = {};
+  }) }, async (page) => {
+    const ok = await page.evaluate(async () => (await import('./js/ui/export.js')).copyText('x', 'Copied.', 'Copy it'));
+    assert.equal(ok, false);
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(300);
+    await page.locator('#recoveryEmpty').tap();
+    await page.locator('#recoveryEmpty').tap();
+    assert.match(await page.locator('#toastMsg').innerText(), /damaged data is kept: see Settings/);
+    assert.match(await page.evaluate(() => localStorage.getItem('pocket-ledger:damaged')), /expenses/);
+  });
+});
+
 test('a change that cannot be saved keeps its warning until that change is saved, whatever else saves fine', async () => {
   await withApp({ seed: plainSeed() }, async (page) => {
     await page.evaluate(() => {
@@ -310,6 +346,7 @@ test('a restore that cannot be saved changes nothing', async () => {
     assert.equal(await page.evaluate(() => localStorage.getItem('pocket-ledger:ledger')), was);
     await page.locator('#iCancel').tap();
     await page.waitForTimeout(300);
+    assert.ok(await page.locator('#storageBanner').isHidden(), 'and nothing on screen is waiting to be saved');
     await page.locator('#tabMonth').tap();
     assert.doesNotMatch(await page.locator('#ledger').innerText(), /From the backup/);
     assert.match(footer, /129 entries/);

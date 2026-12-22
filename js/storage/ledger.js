@@ -75,9 +75,16 @@ export function persist() {
 // All or nothing: makes the change and saves it, or puts everything back as it was.
 export function commit(change) {
   const before = snapshot();
+  const { durable } = saving;
+  const { rev } = state;
   change();
   if (persist()) return true;
   putBack(before);
+  if (durable) {
+    // What's on screen is what's saved again.
+    saving.durable = true;
+    state.rev = rev;
+  }
   return false;
 }
 // A restore swaps the whole ledger at once. While a damaged one waits for a decision, this is that decision.

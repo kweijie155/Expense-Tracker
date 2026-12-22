@@ -137,8 +137,10 @@ describe('access', { concurrency: 4 }, () => {
     await withApp({}, async (page) => {
       const day = page.locator('#sofarDay');
       const head = () => page.evaluate(() => ['sofarLabel', 'sofarGap', 'sofarSub'].map((id) => document.getElementById(id).textContent));
-      const before = await head();
       await page.locator('#sofarCard').scrollIntoViewIfNeeded();
+      // The figures count up once, on opening. Read them after that.
+      await page.waitForFunction(() => document.getElementById('sofarGap').textContent !== 'S$0 more' && !document.querySelector('#sofarCard.is-cued, #sofarCard.is-playing'));
+      const before = await head();
       await page.locator('#quickInput').focus();
       for (let i = 0; i < 40 && (await focus(page)).id !== 'sofarDay'; i++) await page.keyboard.press('Tab');
       assert.equal((await focus(page)).id, 'sofarDay', 'Tab gets there');

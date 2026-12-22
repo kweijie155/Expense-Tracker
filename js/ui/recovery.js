@@ -47,6 +47,7 @@ export function drawRecovery() {
 }
 
 function finish(ledger, message) {
+  const before = setAsideCopies();
   const why = carryOnWith(ledger, state.recovery.kept);
   if (why) {
     toast(why === 'aside' ? "There's no room to keep the damaged data on this phone. Save a copy of it first." : "This phone couldn't save it. Nothing was changed.", undefined, 8000);
@@ -54,7 +55,7 @@ function finish(ledger, message) {
   }
   syncSymbols();
   render();
-  toast(message, undefined, 8000);
+  toast(`${message}${setAsideCopies() !== before ? ' The damaged data is kept: see Settings > Your data.' : ''}`, undefined, 8000);
 }
 
 els.recoveryReload.addEventListener('click', () => location.reload());
@@ -74,7 +75,7 @@ els.recoverySave.addEventListener('click', async () => {
 });
 els.recoveryUse.addEventListener('click', () => {
   const l = state.recovery.readable;
-  finish({ ...l, started: true }, `Carrying on with ${plural(l.expenses.length, 'entry', 'entries')}. The damaged data is kept too: see Settings > Your data.`);
+  finish({ ...l, started: true }, `Carrying on with ${plural(l.expenses.length, 'entry', 'entries')}.`);
 });
 els.recoveryFile.addEventListener('change', () => restoreFile(els.recoveryFile));
 els.recoverySheet.addEventListener('click', sheetRestore);
@@ -86,7 +87,7 @@ els.recoveryEmpty.addEventListener('click', () => {
     return;
   }
   disarm();
-  finish({ started: true, currency: state.currency, settings: sanitizeSettings(null), bills: [], expenses: [] }, 'Started an empty ledger. The damaged data is kept: see Settings > Your data.');
+  finish({ started: true, currency: state.currency, settings: sanitizeSettings(null), bills: [], expenses: [] }, 'Started an empty ledger.');
 });
 els.sAside.addEventListener('click', () => offerFile({
   kind: 'json',
