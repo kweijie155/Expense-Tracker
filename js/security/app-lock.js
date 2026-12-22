@@ -3,6 +3,7 @@ import { plural } from '../domain/text.js';
 import { forget, parseJSON, read, write } from '../storage/browser-storage.js';
 import { b64u, bioName, BioName, clientOk, fromB64u } from './passkey.js';
 import { canHash, fromB64, LOCK_ITER, pinHash, toB64 } from './pin.js';
+import { cover } from '../ui/cover.js';
 import { els, mqReduce } from '../ui/dom.js';
 import { toast } from '../ui/toast.js';
 import { sofarCue } from '../charts/so-far.js';
@@ -184,7 +185,7 @@ function showLock(mode, done) {
     lk.back = document.activeElement;
     els.lock.classList.remove('is-leaving');
     els.lock.hidden = false;
-    for (const el of [document.querySelector('.shell'), els.sheet, els.toast, els.tabbar]) el.inert = true;
+    cover('lock', true);
   }
   if (mode === 'unlock') document.documentElement.classList.add('is-locked');
   paintBio();
@@ -199,7 +200,7 @@ function hideLock(animate = true) {
   lk.mode = null;
   lk.digits = '';
   document.documentElement.classList.remove('is-locked');
-  for (const el of [document.querySelector('.shell'), els.sheet, els.toast, els.tabbar]) el.inert = false;
+  cover('lock', false);
   const finish = () => {
     els.lock.hidden = true;
     els.lock.classList.remove('is-leaving');

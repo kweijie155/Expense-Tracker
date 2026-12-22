@@ -119,19 +119,6 @@
 .search input::placeholder { color: var(--muted); opacity: 1; }
 .filter-chip { position: relative; display: inline-flex; flex: none; align-items: center; gap: 6px; height: 36px; padding: 0 12px 0 14px; border-radius: 999px; border: 1px solid var(--gold-line); background: var(--gold-soft); color: var(--ink); font-size: 12.5px; }
 .filter-chip::after { content: ""; position: absolute; inset: -5px 0; } /* 46px tap area */
-.example-note {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px 16px;
-  margin-top: 12px;
-  padding: 12px 14px;
-  border-radius: 14px;
-  border: 1px dashed var(--gold-line);
-  color: var(--ink-2);
-  font-size: 14px;
-}
 .day { margin-top: 18px; scroll-margin-top: calc(12px + env(safe-area-inset-top, 0px)); }
 .day-head {
   display: flex;

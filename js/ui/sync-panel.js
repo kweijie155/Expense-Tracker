@@ -10,7 +10,7 @@ import { callSheet, deviceCode, sheetUrlOk } from '../sync/sheets-client.js';
 import { buildVersion, els, h } from './dom.js';
 import { copyText } from './export.js';
 import { ago } from './format.js';
-import { clearErrors, fieldError } from './forms.js';
+import { clearErrors, fieldError, validate } from './forms.js';
 import { restoreBackup } from './import.js';
 import { render, renderFooter } from './redraw.js';
 import { closeSheet, openSheet, sheetIsOpen } from './sheet.js';
@@ -169,6 +169,14 @@ function copyScript() {
 }
 
 const pinOf = (input) => input.value.replace(/[\s-]/g, '');
+const pinProblem = (input) => (/^\d{6}$/.test(pinOf(input)) ? '' : 'The code has 6 digits.');
+function urlProblem() {
+  const url = els.gUrl.value.trim();
+  if (sheetUrlOk(url)) return '';
+  return /\/dev(\?|$)/.test(url)
+    ? 'That is the test address. Use the Web app URL that ends in /exec (Deploy > Manage deployments).'
+    : 'Paste the Web app URL. It starts with https://script.google.com/ and ends in /exec.';
+}
 const PIN_PROBLEM = {
   'pair-wrong': "That code isn't the one the sheet shows. Check it and try again.",
   'pair-closed': 'That code has run out. In the sheet, choose Pocket Ledger > Link a phone to get a new one.',
@@ -178,19 +186,12 @@ const PIN_PROBLEM = {
 async function onConnect(ev) {
   ev.preventDefault();
   if (els.gConnect.disabled || sync.linked) return;
-  clearErrors(els.syncForm);
   const url = els.gUrl.value.trim();
   const pin = pinOf(els.gPin);
-  if (!sheetUrlOk(url)) {
-    fieldError(els.gUrl, null, els.gError, /\/dev(\?|$)/.test(url)
-      ? 'That is the test address. Use the Web app URL that ends in /exec (Deploy > Manage deployments).'
-      : 'Paste the Web app URL. It starts with https://script.google.com/ and ends in /exec.');
-    return;
-  }
-  if (pin && !/^\d{6}$/.test(pin)) {
-    fieldError(els.gPin, null, els.gPinError, 'The code has 6 digits.');
-    return;
-  }
+  if (!validate(els.syncForm, [
+    { input: els.gUrl, msg: els.gError, check: urlProblem },
+    { input: els.gPin, msg: els.gPinError, check: () => (pinOf(els.gPin) ? pinProblem(els.gPin) : '') },
+  ])) return;
   els.gConnect.disabled = true;
   els.gConnect.textContent = 'Connecting...';
   try {
@@ -279,12 +280,10 @@ async function onKeep() {
   if (await sync.push({ force: true })) toast(old ? 'Synced.' : 'Synced. What the sheet had before is under Earlier copies.');
 }
 async function onRelink() {
-  els.gPin2Error.textContent = '';
-  const pin = pinOf(els.gPin2);
-  if (!/^\d{6}$/.test(pin)) return fieldError(els.gPin2, null, els.gPin2Error, 'The code has 6 digits.');
+  if (!validate(els.syncForm, [{ input: els.gPin2, msg: els.gPin2Error, check: () => pinProblem(els.gPin2) }])) return;
   els.gLink2.disabled = true;
   try {
-    await sync.relink(pin);
+    await sync.relink(pinOf(els.gPin2));
     clearErrors(els.syncForm);
   } catch (err) {
     if (err.code !== 'stale') fieldError(els.gPin2, null, els.gPin2Error, PIN_PROBLEM[err.code] || sheetProblem(err));

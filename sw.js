@@ -57,6 +57,7 @@ const SHELL = [
   'js/ui/bills-card.js',
   'js/ui/calendar.js',
   'js/ui/category-card.js',
+  'js/ui/cover.js',
   'js/ui/dom.js',
   'js/ui/entries.js',
   'js/ui/entry-form.js',

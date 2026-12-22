@@ -1,5 +1,6 @@
 // The sheet that holds every form: opening, closing, dragging, Back, and the keyboard.
 import { state } from '../state.js';
+import { cover } from './cover.js';
 import { els, mqReduce, mqSheetCard } from './dom.js';
 import { render } from './redraw.js';
 
@@ -17,7 +18,8 @@ export function openSheet(form, title, focusEl) {
     els.sheet.classList.remove('is-closing');
     resetPanel();
     if (reopening) void els.sheetPanel.offsetWidth; // play the rise again
-    sheetReturn = document.activeElement;
+    sheetReturn = whereFrom(document.activeElement);
+    cover('sheet', true);
     if (!sheetPushed) {
       try {
         history.pushState({ plSheet: true }, '');
@@ -32,6 +34,26 @@ export function openSheet(form, title, focusEl) {
   document.body.classList.add('sheet-open');
   fitKeyboard();
   requestAnimationFrame(() => (focusEl || els.sheetTitle).focus({ preventScroll: true }));
+}
+// Where to go back to. Saving redraws the lists, so the row that opened the sheet is found again by what it stands for.
+function whereFrom(el) {
+  if (!el || el === document.body) return null;
+  const data = [...el.attributes].filter((a) => a.name.startsWith('data-')).map((a) => `[${a.name}="${CSS.escape(a.value)}"]`).join('');
+  const box = el.parentElement.closest('[id]');
+  return { el, find: el.id ? `#${CSS.escape(el.id)}` : data && `${box ? `#${CSS.escape(box.id)} ` : ''}${el.localName}${data}`, card: el.closest('section') };
+}
+const shows = (el) => Boolean(el) && document.contains(el) && el.getClientRects().length > 0;
+function goBack(from) {
+  // Something else has the focus already, or another sheet took over.
+  if (sheetIsOpen() || !(document.activeElement === document.body || els.sheet.contains(document.activeElement))) return;
+  let to = [from && from.el, from && from.find && document.querySelector(from.find)].find(shows);
+  if (!to) {
+    // It is gone (a deleted entry, an offer that was taken): the title of the card it was in, or of the page.
+    const title = from && from.card && from.card.querySelector('h2');
+    to = shows(title) ? title : els.todayTitle;
+    if (!to.hasAttribute('tabindex')) to.tabIndex = -1;
+  }
+  to.focus({ preventScroll: true });
 }
 // Run when a sheet closes, for forms that need to tidy up.
 const closeHooks = [];
@@ -53,8 +75,10 @@ export function closeSheet(opts = {}) {
     els.sheet.classList.remove('is-closing');
     resetPanel();
   }, mqReduce.matches ? 120 : 200);
-  if (sheetReturn && document.contains(sheetReturn)) sheetReturn.focus({ preventScroll: true });
+  cover('sheet', false);
+  const from = sheetReturn;
   sheetReturn = null;
+  queueMicrotask(() => goBack(from)); // once whoever closed it has redrawn the page
 }
 function resetPanel() {
   const p = els.sheetPanel;
@@ -142,7 +166,20 @@ els.sheet.addEventListener('click', (ev) => {
     render();
   }
 });
-els.sheet.addEventListener('keydown', (ev) => {
+// Tab goes round inside the sheet, whatever had the focus: the title when it opens, or nothing at all once the button
+// that was tapped has gone.
+const TABBABLE = 'a[href], button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"])';
+function stops() {
+  return [...els.sheetPanel.querySelectorAll(TABBABLE)].filter((el) => {
+    if (el.disabled || !el.getClientRects().length) return false;
+    if (el.type !== 'radio' || el.checked) return true;
+    // Tab reaches one radio button of a group: the picked one, or the first when none is.
+    const group = [...els.sheetPanel.querySelectorAll('input[type="radio"]')].filter((r) => r.name === el.name);
+    return !group.some((r) => r.checked) && group[0] === el;
+  });
+}
+document.addEventListener('keydown', (ev) => {
+  if (!sheetIsOpen() || els.sheet.inert) return;
   if (ev.key === 'Escape') {
     ev.preventDefault();
     closeSheet();
@@ -150,15 +187,12 @@ els.sheet.addEventListener('keydown', (ev) => {
     return;
   }
   if (ev.key !== 'Tab') return;
-  const items = [...els.sheet.querySelectorAll('button, input, select, textarea, [tabindex]:not([tabindex="-1"])')].filter((el) => !el.disabled && el.getClientRects().length);
-  if (!items.length) return;
-  const first = items[0];
-  const lastItem = items[items.length - 1];
-  if (ev.shiftKey && document.activeElement === first) {
+  const list = stops();
+  if (!list.length) return;
+  const at = list.indexOf(document.activeElement);
+  const inside = els.sheetPanel.contains(document.activeElement);
+  if (ev.shiftKey ? at === 0 || !inside || document.activeElement === els.sheetTitle : at === list.length - 1 || !inside) {
     ev.preventDefault();
-    lastItem.focus();
-  } else if (!ev.shiftKey && document.activeElement === lastItem) {
-    ev.preventDefault();
-    first.focus();
+    list[ev.shiftKey ? list.length - 1 : 0].focus();
   }
 });

@@ -25,6 +25,8 @@
   margin-top: auto;
   overflow-y: auto;
   overscroll-behavior: contain;
+  /* A field reached with Tab stops clear of the title above and the pinned buttons below. */
+  scroll-padding-block: 88px calc(92px + env(safe-area-inset-bottom, 0px));
   padding: 0 var(--sheet-xr) 0 var(--sheet-x);
   border-radius: 24px 24px 0 0;
   border: 1px solid var(--rule);

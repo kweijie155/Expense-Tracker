@@ -10,7 +10,7 @@ import { applySortOther, persist, restoreCats } from '../storage/ledger.js';
 import { amountForInput, decimals, forgetLearned, learnedNow, money, state } from '../state.js';
 import { els, h, mqFine } from './dom.js';
 import { notSaved } from './format.js';
-import { clearErrors, fieldError, firstInvalid, radio, setRadio } from './forms.js';
+import { clearErrors, radio, setRadio, validate } from './forms.js';
 import { render } from './redraw.js';
 import { flash } from './rows.js';
 import { closeSheet, openSheet } from './sheet.js';
@@ -102,13 +102,13 @@ export function openEntrySheet(id) {
 }
 function onEntrySubmit(ev) {
   ev.preventDefault();
-  clearErrors(els.entryForm);
-  const cents = parseAmount(els.eAmount.value, decimals(), state.currency);
+  const readCents = () => parseAmount(els.eAmount.value, decimals(), state.currency);
+  if (!validate(els.entryForm, [
+    { input: els.eAmount, box: els.eAmountBox, msg: els.eAmountError, check: () => (readCents() == null ? amountProblem(els.eAmount.value, decimals(), state.currency) : '') },
+    { input: els.eDate, msg: els.eDateError, check: () => (isValidISO(els.eDate.value) ? '' : 'Pick a date.') },
+  ])) return undefined;
+  const cents = readCents();
   const date = els.eDate.value;
-  if (cents == null) fieldError(els.eAmount, els.eAmountBox, els.eAmountError, amountProblem(els.eAmount.value, decimals(), state.currency));
-  if (!isValidISO(date)) fieldError(els.eDate, null, els.eDateError, 'Pick a date.');
-  const bad = firstInvalid(els.entryForm);
-  if (bad) return bad.focus();
   const e = state.expenses.find((x) => x.id === state.editingId);
   if (!e) {
     closeSheet();

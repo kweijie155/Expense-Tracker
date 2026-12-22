@@ -65,6 +65,7 @@
 <link rel="modulepreload" href="js/ui/bills-card.js">
 <link rel="modulepreload" href="js/ui/calendar.js">
 <link rel="modulepreload" href="js/ui/category-card.js">
+<link rel="modulepreload" href="js/ui/cover.js">
 <link rel="modulepreload" href="js/ui/dom.js">
 <link rel="modulepreload" href="js/ui/entries.js">
 <link rel="modulepreload" href="js/ui/entry-form.js">
@@ -111,6 +112,12 @@
       </button>
     </div>
   </header>
+
+  <!-- Over everything, on both tabs, while the figures on screen aren't the owner's own. -->
+  <div id="exampleNote" class="example-note" hidden>
+    <p><b>Example ledger</b> <span>Clears with your first entry</span></p>
+    <button id="clearExamples" type="button" class="link-btn" aria-label="Clear the examples now">Clear now</button>
+  </div>
 
   <div id="storageBanner" class="banner" role="alert" hidden>
     <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M9 2.5 16 15H2L9 2.5Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M9 7v3.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="9" cy="12.75" r="0.9" fill="currentColor"/></svg>
@@ -229,7 +236,10 @@
             <p id="sofarLabel" class="sofar-label">Everyday</p>
             <p id="sofarGap" class="sofar-value"></p>
             <p id="sofarSub" class="sofar-sub"></p>
-            <div id="sofarChart" class="sofar-plot" role="img"></div>
+            <div class="chart-box">
+              <input id="sofarDay" class="chart-day" type="range" step="1" aria-label="This month so far, up to a day" hidden>
+              <div id="sofarChart" class="sofar-plot" role="img"></div>
+            </div>
           </div>
           <button id="sofarRise" type="button" class="sofar-rise">
             <span class="sofar-label"><span id="sofarRiseLabel">Biggest rise</span><svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M4.5 2.5 8 6l-3.5 3.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
@@ -290,7 +300,10 @@
           <span id="legPace"><b class="pace"></b>Budget pace</span>
           <span id="legFc"><b class="fc"></b>Forecast</span>
         </div>
-        <div id="chart" class="chart" role="img" aria-label="Cumulative everyday spending this month"></div>
+        <div class="chart-box">
+          <input id="chartDay" class="chart-day" type="range" step="1" aria-label="Everyday spending up to a day of the month" hidden>
+          <div id="chart" class="chart" role="img" aria-label="Cumulative everyday spending this month"></div>
+        </div>
       </section>
 
       <section id="recapCard" class="card" aria-labelledby="recapTitle" hidden>
@@ -373,10 +386,6 @@
             <input id="search" type="search" placeholder="Search this month" autocomplete="off">
           </label>
           <button id="searchAll" type="button" class="chip-btn" aria-pressed="false" title="Search and list entries from every month">All months</button>
-        </div>
-        <div id="exampleNote" class="example-note" hidden>
-          <p>These are example entries and bills. They clear when you add your own.</p>
-          <button id="clearExamples" type="button" class="link-btn">Clear examples</button>
         </div>
         <div id="ledger"></div>
         <p id="ledgerHint" class="mt-4 text-xs text-muted">Select an entry to edit or delete it.</p>

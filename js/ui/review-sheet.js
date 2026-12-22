@@ -2,7 +2,7 @@
 import { money } from '../state.js';
 import { els, h } from './dom.js';
 import { shortDate } from './format.js';
-import { clearErrors } from './forms.js';
+import { clearErrors, validate } from './forms.js';
 import { openSheet } from './sheet.js';
 
 const SHOWN = 30; // rows listed per group; the count and total always cover all of them
@@ -59,15 +59,13 @@ export function openReview(opts) {
 els.importForm.addEventListener('submit', (ev) => {
   ev.preventDefault();
   if (!current || !current.run) return;
-  clearErrors(els.importForm);
-  const stop = (text, input) => {
-    els.iError.textContent = text;
-    input.setAttribute('aria-invalid', 'true');
-    input.focus();
-  };
-  if (current.missing) return stop(current.missing.text, current.missing.input);
-  if (!els.iConfirmWrap.hidden && !els.iConfirm.checked) return stop('Tick the box above first.', els.iConfirm);
+  // Picking a column or a sign redraws all of this, and clears what was said about it (import-csv.js).
+  const { missing } = current;
+  if (missing) {
+    validate(els.importForm, [{ input: missing.input, msg: els.iError, check: () => missing.text }]);
+    return;
+  }
+  if (!validate(els.importForm, [{ input: els.iConfirm, msg: els.iError, check: () => (els.iConfirmWrap.hidden || els.iConfirm.checked ? '' : 'Tick the box above first.') }])) return;
   const problem = current.run();
   if (problem) els.iError.textContent = problem;
 });
-els.iConfirm.addEventListener('change', () => clearErrors(els.importForm));

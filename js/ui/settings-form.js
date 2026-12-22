@@ -10,7 +10,7 @@ import { prefs, savePrefs } from '../storage/prefs.js';
 import { amountForInput, plain, state, sym, whole } from '../state.js';
 import { $, buildVersion, els, h, mqFine, smooth } from './dom.js';
 import { storageText } from './footer.js';
-import { clearErrors, fieldError, firstInvalid, syncSymbols } from './forms.js';
+import { clearErrors, syncSymbols, validate } from './forms.js';
 import { notSaved } from './format.js';
 import { render } from './redraw.js';
 import { closeSheet, openSheet } from './sheet.js';
@@ -51,7 +51,7 @@ function renderLimitFields() {
           'span',
           { class: 'amount amount-sm' },
           h('span', { class: 'amount-prefix', 'data-sym': '', 'aria-hidden': 'true' }, sym()),
-          h('input', { type: 'text', inputmode: 'decimal', 'data-limit': cat, value: lim[cat] ? amountForInput(lim[cat]) : '', placeholder: ex[cat] ? plain(ex[cat]) : 'No limit', 'aria-label': `${CAT_LABEL[cat]} limit per month` })
+          h('input', { type: 'text', inputmode: 'decimal', 'data-limit': cat, value: lim[cat] ? amountForInput(lim[cat]) : '', placeholder: ex[cat] ? plain(ex[cat]) : 'No limit', 'aria-label': `${CAT_LABEL[cat]} limit per month`, 'aria-describedby': 'sLimitsError' })
         )
       )
     )
@@ -71,35 +71,25 @@ function drawCurrency() {
   els.sCurrencyOkText.textContent = `Read all ${what} as ${currencyName(code)}, with the same numbers. This only corrects a wrong label.`;
 }
 
+// The amounts typed here are in the currency picked here.
+const pickedCurrency = () => (CURRENCIES[els.sCurrency.value] ? els.sCurrency.value : 'SGD');
+const readField = (input) => (input.value.trim() ? parseAmount(input.value.trim(), CURRENCIES[pickedCurrency()][1], pickedCurrency()) : null);
 function onSettingsSubmit(ev) {
   ev.preventDefault();
-  clearErrors(els.settingsForm);
-  const code = CURRENCIES[els.sCurrency.value] ? els.sCurrency.value : 'SGD';
-  const dec = CURRENCIES[code][1];
-  // The amounts typed here are in the currency picked here.
-  const read = (raw) => parseAmount(raw, dec, code);
-  const bRaw = els.sBudget.value.trim();
-  const iRaw = els.sIncome.value.trim();
-  const jRaw = els.sJoint.value.trim();
-  const joint = jRaw ? read(jRaw) : null;
-  const budget = bRaw ? read(bRaw) : null;
-  const income = iRaw ? read(iRaw) : null;
-  if (bRaw && budget == null) fieldError(els.sBudget, els.sBudgetBox, els.sBudgetError, 'Enter an amount above 0, or leave it blank.');
-  if (iRaw && income == null) fieldError(els.sIncome, els.sIncomeBox, els.sIncomeError, 'Enter an amount above 0, or leave it blank.');
-  if (jRaw && joint == null) fieldError(els.sJoint, els.sJointBox, els.sJointError, 'Enter an amount above 0, or leave it blank.');
-  const limits = {};
-  for (const input of els.sLimits.querySelectorAll('input[data-limit]')) {
-    const raw = input.value.trim();
-    if (!raw) continue;
-    const cents = read(raw);
-    if (cents == null) {
-      els.sLimitsBox.open = true;
-      fieldError(input, input.parentElement, els.sLimitsError, 'Each limit needs an amount above 0, or leave the box blank.');
-    } else limits[input.dataset.limit] = cents;
-  }
-  if (relabels(code) && !els.sCurrencyOk.checked) fieldError(els.sCurrencyOk, null, els.sCurrencyError, 'Tick the box to confirm, or pick the old currency again.');
-  const bad = firstInvalid(els.settingsForm);
-  if (bad) return bad.focus();
+  const limitInputs = [...els.sLimits.querySelectorAll('input[data-limit]')];
+  const optional = (input, box, msg, text = 'Enter an amount above 0, or leave it blank.') => ({ input, box, msg, check: () => (input.value.trim() && readField(input) == null ? text : '') });
+  const limitChecks = limitInputs.map((input) => optional(input, input.parentElement, els.sLimitsError, 'Each limit needs an amount above 0, or leave the box blank.'));
+  if (limitChecks.some((f) => f.check())) els.sLimitsBox.open = true;
+  if (!validate(els.settingsForm, [
+    optional(els.sBudget, els.sBudgetBox, els.sBudgetError),
+    optional(els.sIncome, els.sIncomeBox, els.sIncomeError),
+    optional(els.sJoint, els.sJointBox, els.sJointError),
+    ...limitChecks,
+    { input: els.sCurrencyOk, box: null, msg: els.sCurrencyError, check: () => (relabels(els.sCurrency.value) && !els.sCurrencyOk.checked ? 'Tick the box to confirm, or pick the old currency again.' : '') },
+  ])) return;
+  const code = pickedCurrency();
+  const [budget, income, joint] = [els.sBudget, els.sIncome, els.sJoint].map(readField);
+  const limits = Object.fromEntries(limitInputs.map((input) => [input.dataset.limit, readField(input)]).filter(([, cents]) => cents != null));
   // A new amount counts from this month; changing an amount keeps the month it started.
   const jointSince = joint ? state.settings.jointSince || isoDate(new Date()).slice(0, 7) : null;
   state.settings = { budget, income, joint, jointSince, limits };
@@ -185,11 +175,7 @@ els.clearExamples.addEventListener('click', clearExamples);
 els.settingsBtn.addEventListener('click', () => openSettings());
 
 els.sClear.addEventListener('click', onClear);
-els.sCurrency.addEventListener('change', () => {
-  els.sCurrencyError.textContent = '';
-  els.sCurrencyOk.removeAttribute('aria-invalid');
-  drawCurrency();
-});
+els.sCurrency.addEventListener('change', drawCurrency);
 
 els.settingsForm.addEventListener('submit', onSettingsSubmit);
 

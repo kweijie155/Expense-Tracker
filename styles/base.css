@@ -126,6 +126,13 @@ h1, h2, h3 { text-wrap: balance; }
 .link-btn { position: relative; color: var(--gold); font-size: 14px; font-weight: 600; border-radius: 4px; text-underline-offset: 3px; }
 .link-btn::after { content: ""; position: absolute; inset: -12px -8px; } /* 44px tap area around short text links */
 @media (hover: hover) { .link-btn:hover { text-decoration: underline; } }
+/* A slider that nobody sees lies over a chart, so the arrow keys and VoiceOver can go through its days. The chart itself
+   shows the focus, and the finger still lands on the chart. */
+.chart-box { position: relative; margin-top: auto; }
+.chart-day { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; pointer-events: none; }
+.chart-day:focus-visible + * { outline: 2px solid var(--gold); outline-offset: 6px; border-radius: 6px; }
+/* A title that takes the focus because what opened a sheet has gone. It isn't a control, so no ring. */
+:is(h1, h2)[tabindex="-1"]:focus { outline: none; }
 :where(button, select, a, label, [tabindex]):focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 
 /* Header */

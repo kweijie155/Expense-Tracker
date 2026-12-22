@@ -143,6 +143,7 @@ function apply(plan) {
   if (other) msg += ` ${plural(other, 'entry', 'entries')} had no match and went to Other.`;
   if (older) msg += ` ${plural(older, 'older entry', 'older entries')} sorted out of Other too.`;
   if (plan.adopts) msg += ` Currency set to ${state.currency}.`;
+  if (before.examples) msg += ' Examples cleared.';
   toast(msg, {
     label: 'Undo',
     run: () => {

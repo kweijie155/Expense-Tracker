@@ -5,9 +5,15 @@ import { effBudget, money, state, whole } from '../state.js';
 import { els, esc, h } from '../ui/dom.js';
 import { monthYear, weekdayDate } from '../ui/format.js';
 
+// Looking at one day: by pointer on the chart itself, or with the arrow keys (and VoiceOver) through the slider that
+// lies over it. Both show the same line, dot and figures.
+let look = null;
+let byKeys = false;
 export function renderChart() {
   const rv = state.review;
   const host = els.chart;
+  look = null;
+  els.chartDay.hidden = true;
   const budget = effBudget();
   const last = rv.isFuture ? 0 : rv.d;
   if (!rv.flexTotal && !budget) {
@@ -65,10 +71,7 @@ export function renderChart() {
   const cross = svgEl.querySelector('.ch-cross');
   const dot = svgEl.querySelector('.ch-hover');
   const tip = host.querySelector('.ch-tip');
-  const show = (ev) => {
-    const rect = svgEl.getBoundingClientRect();
-    const x = (ev.clientX - rect.left) * (width / rect.width);
-    const day = Math.max(1, Math.min(last, Math.round(((x - P.l) / iw) * dim)));
+  look = (day) => {
     const cx = X(day);
     const cy = Y(cum[day - 1]);
     cross.setAttribute('x1', f(cx));
@@ -80,7 +83,16 @@ export function renderChart() {
     tip.replaceChildren(h('strong', null, weekdayDate(`${rv.key}-${pad(day)}`)), ' ', h('span', null, `${money(rv.daily[day - 1])} that day, ${whole(cum[day - 1])} so far`));
     tip.hidden = false;
     const half = tip.offsetWidth / 2;
-    tip.style.left = `${Math.max(half, Math.min(rect.width - half, (cx / width) * rect.width))}px`;
+    const { width: w } = svgEl.getBoundingClientRect();
+    tip.style.left = `${Math.max(half, Math.min(w - half, (cx / width) * w))}px`;
+    els.chartDay.value = String(day);
+    els.chartDay.setAttribute('aria-valuetext', tip.textContent);
+  };
+  const show = (ev) => {
+    const rect = svgEl.getBoundingClientRect();
+    const x = (ev.clientX - rect.left) * (width / rect.width);
+    byKeys = false;
+    look(Math.max(1, Math.min(last, Math.round(((x - P.l) / iw) * dim))));
   };
   const hide = () => {
     cross.setAttribute('visibility', 'hidden');
@@ -96,5 +108,19 @@ export function renderChart() {
   hit.addEventListener('pointerleave', (ev) => {
     if (ev.pointerType === 'mouse') hide();
   });
+  Object.assign(els.chartDay, { min: '1', max: String(last), hidden: false });
+  // It starts from today, and stays on its day when the page is drawn again under it.
+  const held = document.activeElement === els.chartDay && els.chartDay.dataset.month === rv.key;
+  els.chartDay.dataset.month = rv.key;
+  look(held ? Number(els.chartDay.value) : last);
+  if (!held) hide();
 }
 export let chartHide = null;
+const lookNow = () => {
+  if (!look) return;
+  byKeys = true;
+  look(Number(els.chartDay.value));
+};
+els.chartDay.addEventListener('focus', lookNow);
+els.chartDay.addEventListener('input', lookNow);
+els.chartDay.addEventListener('blur', () => { if (byKeys && chartHide) chartHide(); });

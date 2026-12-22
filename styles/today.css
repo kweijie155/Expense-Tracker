@@ -266,3 +266,10 @@
 
 /* The "/" shortcut only means something with a keyboard. */
 @media not all and (pointer: fine) { .kbd-tip { display: none; } }
+
+/* Says that what's on screen isn't yours yet. One line, over both tabs. */
+.example-note { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; padding: 0 16px; min-height: 46px; border: 1px dashed var(--gold-line); border-radius: 16px; font-size: 13px; line-height: 1.35; color: var(--ink-2); }
+.example-note p { padding-block: 8px; }
+.example-note b { margin-right: 6px; font-weight: 600; color: var(--ink); }
+.example-note span { display: inline-block; }
+.example-note .link-btn { flex: none; }

@@ -8,7 +8,7 @@ import { leaveExamples, persist, restoreCats } from '../storage/ledger.js';
 import { amountForInput, decimals, forgetLearned, money, state } from '../state.js';
 import { els, h, mqFine } from './dom.js';
 import { notSaved } from './format.js';
-import { clearErrors, fieldError, firstInvalid, radio, setRadio } from './forms.js';
+import { clearErrors, radio, setRadio, validate } from './forms.js';
 import { render } from './redraw.js';
 import { closeSheet, openSheet } from './sheet.js';
 import { toast } from './toast.js';
@@ -43,25 +43,27 @@ export function openBillSheet(id, from = null) {
 }
 function onBillSubmit(ev) {
   ev.preventDefault();
-  clearErrors(els.billForm);
+  const readCents = () => parseAmount(els.bAmount.value, decimals(), state.currency);
+  const readDay = () => Number(els.bDay.value.trim());
+  if (!validate(els.billForm, [
+    { input: els.bName, msg: els.bNameError, check: () => (els.bName.value.trim() ? '' : 'Give the bill a name.') },
+    { input: els.bAmount, box: els.bAmountBox, msg: els.bAmountError, check: () => (readCents() == null ? amountProblem(els.bAmount.value, decimals(), state.currency) : '') },
+    { input: els.bDay, msg: els.bDayError, check: () => (Number.isInteger(readDay()) && readDay() >= 1 && readDay() <= 31 ? '' : 'Pick a day from 1 to 31.') },
+  ])) return undefined;
   const name = els.bName.value.trim().replace(/\s+/g, ' ').slice(0, 60);
-  const cents = parseAmount(els.bAmount.value, decimals(), state.currency);
-  const day = Number(els.bDay.value.trim());
+  const cents = readCents();
+  const day = readDay();
   const freq = radio('bFreq') === 'yearly' ? 'yearly' : 'monthly';
   const month = Number(els.bMonth.value);
-  if (!name) fieldError(els.bName, null, els.bNameError, 'Give the bill a name.');
-  if (cents == null) fieldError(els.bAmount, els.bAmountBox, els.bAmountError, amountProblem(els.bAmount.value, decimals(), state.currency));
-  if (!Number.isInteger(day) || day < 1 || day > 31) fieldError(els.bDay, null, els.bDayError, 'Pick a day from 1 to 31.');
-  const bad = firstInvalid(els.billForm);
-  if (bad) return bad.focus();
   const fields = { name, cents, day, freq, month: freq === 'yearly' ? month : null };
   const existing = state.editingBillId ? state.bills.find((x) => x.id === state.editingBillId) : null;
   const from = existing ? null : state.billFrom;
   state.billFrom = null;
   let bill = existing;
+  let cleared = false;
   if (existing) Object.assign(existing, fields);
   else {
-    leaveExamples();
+    cleared = leaveExamples();
     bill = { id: uid(), created: Date.now(), ...fields };
     state.bills.push(bill);
   }
@@ -81,7 +83,7 @@ function onBillSubmit(ev) {
   const saved = persist();
   closeSheet();
   render();
-  if (!moved.length) return toast(saved ? `${name} saved.` : `${name}: ${notSaved()}`);
+  if (!moved.length) return toast(`${saved ? `${name} saved.` : `${name}: ${notSaved()}`}${cleared ? ' Examples cleared.' : ''}`);
   toast(`${name} is now a bill${from.billsCat ? `, with ${plural(moved.length, 'payment', 'payments')} so far` : `. ${plural(moved.length, 'entry', 'entries')} moved to Bills`}.${saved ? '' : ` ${notSaved()}`}`, {
     label: 'Undo',
     run: () => {

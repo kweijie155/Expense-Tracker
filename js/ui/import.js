@@ -130,6 +130,7 @@ function applyRestore(plan, issues, undo, done) {
   if (issues.twins) msg += ` ${plural(issues.twins, 'record was', 'records were')} in the backup twice and came in once.`;
   if (plan.currencyChanged) msg += ` Currency set to ${state.currency}.`;
   if (plan.cleared.length) msg += ` ${joinAnd(plan.cleared.map((k) => SETTING_NAMES[k])).replace(/^y/, 'Y')} ${plan.cleared.length === 1 && plan.cleared[0] !== 'limits' ? 'was' : 'were'} in the old currency, so set ${plan.cleared.length === 1 && plan.cleared[0] !== 'limits' ? 'it' : 'them'} again.`;
+  if (before.examples) msg += ' Examples cleared.';
   const changed = before.examples || parts.length || plan.currencyChanged;
   // Undo isn't offered for a restore from the Google Sheet (it would sync the sheet's own entries away), nor after a
   // damaged ledger, which there is no going back to.

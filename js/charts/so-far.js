@@ -89,6 +89,17 @@ function sofarHead(day = null) {
   else sofarNum(els.sofarGap, gap, parts);
   els.sofarSub.textContent = `${compactWhole(cur)} vs ${compactWhole(prev)}`;
 }
+// Looking at one day, by touch or with the slider that lies over the line (arrow keys, VoiceOver).
+let look = null;
+let byKeys = false;
+const lookNow = () => {
+  if (!look) return;
+  byKeys = true;
+  look(Number(els.sofarDay.value));
+};
+els.sofarDay.addEventListener('focus', lookNow);
+els.sofarDay.addEventListener('input', lookNow);
+els.sofarDay.addEventListener('blur', () => { if (byKeys && sofar.hide) sofar.hide(); });
 function renderSofarChart(compare) {
   const ds = state.dash;
   const host = els.sofarChart;
@@ -145,11 +156,19 @@ function renderSofarChart(compare) {
   host.setAttribute('aria-label', `Everyday spending day by day: ${whole(ds.flexToDate)} by ${upTo}${compare ? `, against ${whole(ds.prevToDate)} on the same days in ${monthLong(ds.prev)}` : ''}.`);
 
   const marks = [cross, onPrev, onLine].filter(Boolean);
-  const show = (ev) => {
-    const box = svg.getBoundingClientRect();
-    const x = (ev.clientX - box.left) * (W / box.width);
-    const day = Math.max(1, Math.min(days, Math.round(((x - P.l) / (W - P.l - P.r)) * days)));
+  const at = (list, day) => list[Math.min(day, list.length) - 1];
+  const describe = (day) => {
+    const cur = at(ds.path, day);
+    const by = `By ${Math.min(day, ds.d)} ${monthLong(ds)}`;
+    if (!compare) return `${by}: ${whole(cur)} spent`;
+    const prev = at(ds.prevPath, day);
+    const gap = cur - prev;
+    return `${by}: ${Math.abs(gap) < 50 ? 'no change' : `${whole(Math.abs(gap))} ${gap > 0 ? 'more' : 'less'}`}. ${whole(cur)}, against ${whole(prev)} by ${Math.min(day, ds.cutoff)} ${monthLong(ds.prev)}`;
+  };
+  look = (day) => {
     sofarDone();
+    els.sofarDay.value = String(day);
+    els.sofarDay.setAttribute('aria-valuetext', describe(day));
     cross.setAttribute('x1', f(X(day)));
     cross.setAttribute('x2', f(X(day)));
     const place = (el, list) => {
@@ -163,6 +182,12 @@ function renderSofarChart(compare) {
     sofarHead(day);
     sofar.hide = hide;
   };
+  const show = (ev) => {
+    const box = svg.getBoundingClientRect();
+    const x = (ev.clientX - box.left) * (W / box.width);
+    byKeys = false;
+    look(Math.max(1, Math.min(days, Math.round(((x - P.l) / (W - P.l - P.r)) * days))));
+  };
   const hide = () => {
     for (const m of marks) m.setAttribute('visibility', 'hidden');
     sofar.hide = null;
@@ -173,6 +198,14 @@ function renderSofarChart(compare) {
   svg.addEventListener('pointerleave', (ev) => {
     if (ev.pointerType === 'mouse' && sofar.hide) hide();
   });
+  // It starts from today, and stays on its day when the page is drawn again under it.
+  const held = document.activeElement === els.sofarDay && !els.sofarDay.hidden;
+  Object.assign(els.sofarDay, { min: '1', max: String(days), hidden: false });
+  if (held) look(Number(els.sofarDay.value));
+  else {
+    els.sofarDay.value = String(days);
+    els.sofarDay.setAttribute('aria-valuetext', describe(days));
+  }
 }
 // The entrance plays once each time the app is opened, when the card is on screen and the lock is off.
 export function sofarCue() {
