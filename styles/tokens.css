@@ -34,6 +34,26 @@
   --shadow: rgba(0, 0, 0, 0.55);
   /* Type: Manrope throughout. Light weights for headline figures, tabular figures for columns. */
   --font-ui: "Manrope", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --type-title: 17px;
+  --type-lead: 15px;
+  --type-body: 14px;
+  --type-label: 12.5px;
+  --type-tiny: 11px;
+  /* Steps between things, and the corners of what holds them. */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --r-pill: 999px;
+  --r-box: 16px;
+  --r-field: 14px;
+  --r-tile: 12px;
+  --r-small: 8px;
+  /* Motion: things arrive fast and settle; a sheet rises like an iOS one; hover and press take 0.15s. */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.45, 0, 0.2, 1);
+  --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+  --quick: 0.15s;
   /* Everyday, bills and shared costs, where a chart splits them. */
   --everyday-c: #8a8f90;
   --bills-c: #c98500;
