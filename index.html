@@ -342,6 +342,14 @@
   .gauge-track { fill: none; stroke: var(--track); stroke-width: 8; }
   .gauge-bar { fill: none; stroke: var(--lv, var(--faint)); stroke-width: 8; stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: 100; }
   .ready .gauge-bar { transition: stroke-dashoffset 0.6s cubic-bezier(0.16, 1, 0.3, 1), stroke 0.3s ease, opacity 0.2s ease; }
+  /* At 320px, "Pay attention" under two rings in a row needs the room, and the S$ must stay off the ring. */
+  @media (max-width: 379px) {
+    .gauges { gap: 4px; margin-inline: -6px; }
+    .gauge-status { gap: 4px; font-size: 11.5px; letter-spacing: -0.01em; }
+    .gauge-status i { width: 6px; height: 6px; }
+    .gauge-value.is-long { font-size: 15px; }
+    .gauge-value.is-long .gauge-sym { font-size: 0.55em; margin-right: 0.04em; }
+  }
   /* With bills: the bills arc runs under the everyday one, with a hairline of card between them. */
   .gauge-bar.is-bills { stroke: var(--bills-c); }
   .gauge-bar.is-everyday { stroke: var(--everyday-c); }
@@ -1490,7 +1498,7 @@
       <details id="sLimitsBox" class="limits-box">
         <summary><span class="field-label" style="margin: 0">Category limits <span class="font-normal text-muted">optional</span></span><span id="sLimitsMeta" class="card-meta"></span></summary>
         <div id="sLimits" class="limit-grid"></div>
-        <p class="field-hint">A monthly cap for single categories, such as Food or Shopping. Leave a box blank for no cap. Each limit shows as a bar under By category, and Today's focus warns you as one gets close.</p>
+        <p class="field-hint">A monthly cap for single categories, such as Food or Shopping. Leave a box blank for no cap. Each limit shows as a bar under By category on the Month tab, and changes colour as you get close.</p>
         <p id="sLimitsError" class="field-error" aria-live="polite"></p>
       </details>
       <div>
@@ -2237,6 +2245,8 @@
     const forecastFlex = Math.round(flexToDate + flexLater + (flexToDate / d) * (dim - d));
     const billRows = billStatuses(bills, entries, today);
     const billsPaid = total(month.filter(isBill));
+    // Logged with a date still to come: in the month, but not spent yet.
+    const billsLater = total(month.filter((e) => isBill(e) && e.date > tISO));
     const billsDue = billRows.filter((b) => b.dueThisMonth && !b.paid).reduce((s, b) => s + b.cents, 0);
     const jointPaid = total(month.filter(isJoint));
     const jointSet = joint > 0 ? joint : null;
@@ -2249,7 +2259,7 @@
       income: income > 0 ? income : null,
       flexBefore, flexToday, flexLater, flexToDate,
       prev, cutoff, partial: cutoff < prevDays, prevToDate, change, mover, faller, topCat, path, prevPath,
-      forecastFlex, billRows, billsPaid, billsDue, jointSet, jointPaid, jointDue, forecastTotal,
+      forecastFlex, billRows, billsPaid, billsLater, billsDue, jointSet, jointPaid, jointDue, forecastTotal,
       savings: income > 0 ? (income - forecastTotal) / income : null,
       allowance: null, leftToday: null, leftMonth: null, tomorrow: null, expected: null, pace: null,
     };
@@ -3240,6 +3250,8 @@
     btn.setAttribute('aria-expanded', String(state.ring === btn.dataset.ring));
   }
 
+  // This month's bills: gone out by today, and still to come (due, or logged with a later date).
+  const billsSoFar = (ds) => ({ paid: ds.billsPaid - ds.billsLater, due: ds.billsDue + ds.billsLater });
   function renderRings() {
     const ds = state.dash;
     const t = todayStatus(ds) || { level: 'none', word: 'No budget' };
@@ -3277,19 +3289,20 @@
 
     // This month with bills. The whole ring is what the month comes to so far plus the bills still due, so the open
     // end is what is still to come.
-    const spent = ds.flexToDate + ds.billsPaid;
-    const full = spent + ds.billsDue;
+    const { paid, due } = billsSoFar(ds);
+    const spent = ds.flexToDate + paid;
+    const full = spent + due;
     const [billsArc, gapArc, dayArc] = ['is-bills', 'is-gap', 'is-everyday'].map((c) => els.ringBills.querySelector(`.${c}`));
     const daily = full ? ds.flexToDate / full : 0;
-    const both = ds.flexToDate > 0 && ds.billsPaid > 0;
-    setArc(billsArc, full && ds.billsPaid ? spent / full : 0);
+    const both = ds.flexToDate > 0 && paid > 0;
+    setArc(billsArc, full && paid ? spent / full : 0);
     setArc(gapArc, both ? daily + 0.014 : 0);
     setArc(dayArc, daily);
     setRingText(els.ringBills, {
       value: [symSpan(), compactWhole(spent)],
       unit: 'spent',
-      status: ds.billsPaid ? { level: 'bills', word: `${compactWhole(ds.billsPaid)} bills` } : { level: 'none', word: ds.billsDue ? 'None paid yet' : 'No bills' },
-      aria: `With bills: ${whole(spent)} this month. ${whole(ds.flexToDate)} everyday, ${whole(ds.billsPaid)} in bills.${ds.billsDue ? ` ${whole(ds.billsDue)} in bills still to come.` : ''}`,
+      status: paid ? { level: 'bills', word: `${compactWhole(paid)} bills` } : { level: 'none', word: due ? 'None paid yet' : 'No bills' },
+      aria: `With bills: ${whole(spent)} this month. ${whole(ds.flexToDate)} everyday, ${whole(paid)} in bills.${due ? ` ${whole(due)} in bills still to come.` : ''}`,
     });
     renderRingDetail();
   }
@@ -3324,9 +3337,10 @@
         p('At this rate you finish near ', b(`~${whole(ds.forecastFlex)}`), '. Bills are tracked separately.')
       );
     } else {
+      const { paid, due } = billsSoFar(ds);
       kids.push(
-        p(b(money(ds.flexToDate)), ' everyday and ', b(money(ds.billsPaid)), ` in bills, ${money(ds.flexToDate + ds.billsPaid)} so far this month.${ds.jointPaid ? ` The ${whole(ds.jointPaid)} to the joint account is on top.` : ''}`),
-        ds.billsDue ? p('The open part of the ring is ', b(money(ds.billsDue)), ' in bills still to come.') : ds.billRows.length ? p('Every bill due this month is paid.') : null
+        p(b(money(ds.flexToDate)), ' everyday and ', b(money(paid)), ` in bills, ${money(ds.flexToDate + paid)} so far this month.${ds.jointPaid ? ` The ${whole(ds.jointPaid)} to the joint account is on top.` : ''}`),
+        due ? p('The open part of the ring is ', b(money(due)), ' in bills still to come.') : ds.billRows.length ? p('Every bill due this month is paid.') : null
       );
       if (!ds.income) kids.push(action('Add take-home pay to see your savings rate', () => openSettings('sIncome')));
       else {
@@ -3357,8 +3371,9 @@
   // What the right side shows: the biggest rise; if nothing is up, the biggest fall; with nothing to compare, the top category.
   function sofarMove(ds) {
     if (!ds.prevToDate) return ds.topCat ? { ...ds.topCat, kind: 'top' } : null;
-    if (ds.mover) return { ...ds.mover, kind: 'rise' };
-    return ds.faller ? { ...ds.faller, kind: 'fall' } : null;
+    // Moves that round to nothing don't count.
+    if (ds.mover && ds.mover.delta >= 50) return { ...ds.mover, kind: 'rise' };
+    return ds.faller && ds.faller.delta <= -50 ? { ...ds.faller, kind: 'fall' } : null;
   }
   // A figure that can count up: its parts are redrawn for each step.
   function sofarNum(el, cents, parts) {
@@ -3522,6 +3537,7 @@
   // The entrance plays once each time the app is opened, when the card is on screen and the lock is off.
   function sofarCue() {
     if (mqReduce.matches || !window.IntersectionObserver || sofar.state === 'playing') return;
+    if (sofar.hide) sofar.hide(); // a day still being looked at
     sofar.state = 'cued';
     els.sofarCard.classList.add('is-cued');
     sofarTry();

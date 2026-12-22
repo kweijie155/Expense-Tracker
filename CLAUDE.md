@@ -84,7 +84,7 @@ Keep these unless the owner says otherwise.
 - **Status-bar strip:** a solid strip behind the iOS status bar appears once the page scrolls (`body.is-scrolled`), because the app uses `black-translucent`.
 
 ### Rings and This month so far (Today tab)
-- **The With bills ring** is everyday spending (grey) plus bills paid (amber), the same colours as Last 6 months. The full ring is that plus the bills still due, so the open end is what is still to come. It needs no budget and no pay.
+- **The With bills ring** is everyday spending (grey) plus bills paid (amber), the same colours as Last 6 months. The full ring is that plus the bills still due, so the open end is what is still to come (a bill logged with a later date counts as still to come). It needs no budget and no pay.
   - The savings rate moved into this ring's details, with the "Add take-home pay" link.
   - With no budget, the first two rings' details offer "Set a budget".
 - **This month so far** replaced Today's focus and the old table of the same name (Dec 2026, the owner's request). Left: a line of everyday spending against the same days last month. Right: the biggest rise.

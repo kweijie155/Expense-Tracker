@@ -159,6 +159,65 @@ test('This month so far copes with a first month, a quiet month and an empty led
   });
 });
 
+test('a bill logged for later in the month is still to come, not spent', async () => {
+  const seed = plainSeed();
+  const list = JSON.parse(seed['pocket-ledger:expenses']);
+  list.push({ id: 'later', created: 999, date: iso(2026, 12, 28), note: 'School fees', cat: 'bills', cents: 50000 });
+  seed['pocket-ledger:expenses'] = JSON.stringify(list);
+  await withApp({ seed }, async (page) => {
+    await pause(page, 900);
+    assert.equal(await text(page, '#ringBills .gauge-value'), 'S$ 3,641');
+    assert.match(await page.locator('#ringBills').getAttribute('aria-label'), /S\$638 in bills still to come/);
+    await page.locator('#ringBills').tap();
+    assert.match(await text(page, '#ringDetail'), /S\$1,687\.00 in bills.*S\$638\.40 in bills still to come/);
+  });
+});
+
+test('a rise of a few cents is not the biggest rise', async () => {
+  const e = (id, date, note, cat, cents) => ({ id, created: 1, date, note, cat, cents });
+  const list = [e('a', iso(2026, 11, 3), 'Bus', 'transport', 200), e('b', iso(2026, 12, 3), 'Bus', 'transport', 220), e('c', iso(2026, 11, 4), 'Shoes', 'shopping', 30000)];
+  await withApp({ seed: { ...plainSeed(), 'pocket-ledger:expenses': JSON.stringify(list) } }, async (page) => {
+    await settled(page);
+    assert.match(await text(page, '#sofarRise'), /Biggest fall -S\$300 Shopping/);
+  });
+  await withApp({ seed: { ...plainSeed(), 'pocket-ledger:expenses': JSON.stringify(list.slice(0, 2)) } }, async (page) => {
+    await settled(page);
+    assert.match(await text(page, '#sofarRise'), /Biggest rise None/);
+    assert.ok(await page.locator('#sofarRise').isDisabled(), 'nothing to open');
+  });
+});
+
+test('coming back to the app after touching a day starts from today again', async () => {
+  await withApp({}, async (page) => {
+    await settled(page);
+    await page.locator('#sofarCard').scrollIntoViewIfNeeded();
+    await pause(page);
+    const b = await page.locator('#sofarChart svg').boundingBox();
+    await page.touchscreen.tap(b.x + b.width * 0.3, b.y + b.height / 2);
+    assert.match(await text(page, '#sofarLabel'), /^By day \d+$/);
+    // Away for ten minutes, then back.
+    const visible = (v) => page.evaluate((v) => {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => !v });
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (v ? 'visible' : 'hidden') });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, v);
+    await visible(false);
+    await page.clock.setFixedTime(new Date(DEC22.getTime() + 10 * 60000));
+    await visible(true);
+    await page.waitForFunction(() => document.querySelector('#sofarCard.is-playing'), null, { timeout: 2000 });
+    await settled(page);
+    assert.equal(await text(page, '#sofarLabel'), 'Everyday');
+    assert.equal(await text(page, '#sofarGap'), 'S$997 more');
+    assert.equal(await text(page, '#sofarSub'), '1,954 vs 957');
+    assert.equal(await page.locator('#sofarChart .ch-cross').getAttribute('visibility'), 'hidden');
+  });
+});
+
+test('nothing in the app still points at the removed cards', async () => {
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  assert.doesNotMatch(html, /Today's focus/i);
+});
+
 for (const width of [320, 375, 390]) {
   test(`This month so far keeps the chart left and the rise right (${width}px)`, async () => {
     await withApp({ width, height: width === 320 ? 568 : 844 }, async (page) => {
