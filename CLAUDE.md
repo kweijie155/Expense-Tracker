@@ -30,6 +30,9 @@ Read this first. It records how the app is built, how to test it, and the design
   - touch emulation;
   - a fixed clock of Mon 21 Dec 2026, 10:00 Singapore time;
   - the built-in demo data.
+- `tests/features.test.mjs` covers the calendar, the recap, repeating expenses and Face ID, with the same setup.
+  - Face ID runs on Chromium's virtual authenticator. It needs `host: 'localhost'`, because an IP address can't hold a passkey.
+  - `openApp` also takes `now` (another date) and `setup(page, ctx)` (runs before the page loads).
 - `tests/helpers.mjs` serves the repo on a local port and opens the app. Playwright and Chromium must be installed. The UI suite takes a few minutes.
 - Chromium quirk: a tap within about 200 ms of a fast touch flick is swallowed. In scripts, pause about 400 ms after a scroll gesture. This isn't an app bug.
 - No iOS Safari (WebKit) is available here. Check these on the real phone:
@@ -38,7 +41,8 @@ Read this first. It records how the app is built, how to test it, and the design
   - the status-bar strip;
   - edge-swipe back;
   - Dynamic Type;
-  - VoiceOver.
+  - VoiceOver;
+  - Face ID in the home-screen app: turning it on, being asked on opening, cancelling, and coming back from another app.
 
 ## Design decisions
 
@@ -54,8 +58,8 @@ Keep these unless the owner says otherwise.
 
 ### Layout and navigation (Dec 2026 review)
 - **Below 900 px:** a bottom tab bar with Today | + | Month (`#tabbar`, `body[data-tab]`).
-  - Today: log, rings, today's focus, This month so far, Bills.
-  - Month: month review chart, By category, Last 6 months, Entries.
+  - Today: log, rings, last month's recap (first week of a month only), today's focus, This month so far, Bills.
+  - Month: month review chart, the month's recap (finished months only), Day by day, By category, Last 6 months, Entries.
   - **+** switches to Today, scrolls to the top and focuses the log field.
   - Each tab remembers its own scroll position. Tapping the tab you're already on scrolls it to the top.
   - `history.scrollRestoration = 'manual'`, so closing a sheet with Back doesn't make the browser jump the page.
@@ -63,12 +67,42 @@ Keep these unless the owner says otherwise.
 - **Jumps between sections:**
   - "See entries" (in today's focus) and the "See N {Category} entries" link (under a tapped category) both move to the Month tab, at the filtered entries list.
   - Tapping a category also dims the other rows' swatches and bars, but not their text.
+  - Tapping a month in Last 6 months scrolls to the review card, not to the month name, so the name stops clear of the iPhone's clock.
 - **Month nav:** a fixed 44 px arrow on each side, with the month name on one line in between.
   - The current month shows "Day d of 31".
   - Other months show "Back to {month}".
 - **Narrow screens (under 380 px):** the header shows the short month, and the search placeholder is just "Search".
 - **6-month amounts** have no currency symbol, so the columns don't collide at 320 px.
 - **Status-bar strip:** a solid strip behind the iOS status bar appears once the page scrolls (`body.is-scrolled`), because the app uses `black-translucent`.
+
+### Day by day (calendar heatmap)
+- **Everyday spending only,** like the rings and the chart. Weeks start on Monday.
+- **One blue ramp** (`--heat-1` to `--heat-4`), brighter for more. Blue because gold means "selected" or "tap me", orange is Bills, and green, amber and red are the status colours. Every step is at least 3:1 against the card, and its day number at least 4.5:1.
+- **The steps mean something:** half a day's budget, a day's budget, two days' budget. With no budget they are quarters of the busiest day.
+- A day with nothing spent has an outline and no fill. Days still to come have neither and can't be tapped.
+- Tapping a day shows its figures under the calendar, scrolled clear of the tab bar. "See entries" clears any filter and goes to that day.
+- Days before the very first entry don't count as no-spend days (`firstTracked`), here and in the recap.
+- At 320 px the days are about 33 px wide (44 px tall). Seven columns don't fit otherwise.
+
+### Month in review (recap)
+- **Month tab:** a card on every finished month that has entries. Never on the month in progress.
+- **Today tab:** a short version from the 1st to the 7th, until it's dismissed (`recapSeen` in prefs) or the week is over.
+- It compares whole months, and uses today's budget and pay, because past budgets aren't stored. The "Vs" row is left out when the month before is empty.
+- Status for everyday spending: within budget is On track, up to 5% over is Fair, more is Pay attention.
+
+### Repeating expenses offered as bills
+- `repeatingBills` looks at the last six months: once a month, months in a row up to this or last month, within 6 days of each other, amounts within 10%. Two months are enough when the amount is identical or it's logged under Bills. Otherwise it takes three.
+- One offer at a time, in the Bills card. Never on the examples.
+- **Saving moves every past entry of that name to Bills,** not only the last six months, so its history isn't split. The sheet says so before you save, and there's an Undo.
+- "Not a bill" is remembered in prefs (`notBills`). Delete all data clears it.
+
+### Face ID (WebAuthn passkey)
+- **It sits on top of the PIN and never replaces it.** Only offered once a PIN is set. Turning the lock off or using Forgot removes both. Changing the PIN keeps Face ID.
+- The passkey's id is in the lock record (`bio`). With no server nothing checks the signature, so like the PIN it keeps people out of the screen and doesn't encrypt anything.
+- iOS may accept the phone's own passcode in place of a face. Settings says so.
+- It asks by itself when the lock comes up. A refusal stays quiet and leaves the PIN pad and a "Use Face ID" button.
+- **The prompt can hide the page.** `bioBusy` and `bioHid` stop that from counting as leaving the app, which would lock it again or ask in a loop. Entering the PIN cancels a prompt that is still open.
+- The name comes from the screen's shape (`bioName`): long screens say Face ID, 16:9 iPhones say Touch ID.
 
 ### Sheets (edit expense, bills, settings, sync, paste)
 - **Bottom sheets on phones, and on short screens such as a phone held sideways (under 560 px tall).** They have a grab handle and slide up.
@@ -116,15 +150,15 @@ Keep these unless the owner says otherwise.
 - **Showing cents in the donut centre.** Whole units are deliberate (see above).
 
 ### Ideas not built yet (from the Dec 2026 review, most valuable first)
-1. Month-end recap: what changed against last month, top categories, and bills paid. Feasible.
-2. Calendar heatmap of spending per day. Feasible.
-3. Bill reminders.
+The recap, the calendar, repeating expenses and Face ID were built in Dec 2026.
+1. Logging from the Lock Screen or the Action button. Feasible only through the Google Sheet:
+   - An iOS Shortcut asks for the text and posts it to the owner's Apps Script, which keeps it in an inbox tab. The app collects it the next time it opens.
+   - It needs Google Sheets sync, a new "inbox" action with its own code in `google-sheets-script.txt`, and a redeploy by the owner.
+   - A Shortcut that opens the app's link doesn't work: it opens Safari, which doesn't share storage with the home-screen app.
+2. Bill reminders.
    - Push notifications: not feasible offline and without a server.
    - Through the Google Sheets Apps Script (an email or a calendar event): feasible.
-4. A badge on the app icon for overdue bills. Needs iOS 16.4+ and notification permission, and only updates while the app is open.
-5. Spot repeating entries and offer to turn them into a bill. Feasible.
-6. Face ID unlock through WebAuthn as an alternative to the PIN. Possibly feasible; needs checking on the phone.
-7. A 12-month trend for each category. Feasible.
-8. Receipt photos. Only feasible with IndexedDB, because localStorage is too small.
-9. Logging from the Lock Screen, the Action button or a widget. Not feasible for a web app.
-10. Bank feeds and haptics. Not feasible.
+3. A badge on the app icon for overdue bills. Needs iOS 16.4+ and notification permission, and only updates while the app is open.
+4. A 12-month trend for each category. Feasible.
+5. Receipt photos. Only feasible with IndexedDB, because localStorage is too small.
+6. A Lock Screen widget, bank feeds and haptics. Not feasible for a web app.

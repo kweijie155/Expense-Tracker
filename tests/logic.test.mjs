@@ -85,3 +85,82 @@ test('month review and six-month trend', () => {
   assert.equal(tr.months.length, 6);
   assert.equal(tr.months[5].key, '2026-12');
 });
+
+// ---- Calendar heatmap, month-end recap, repeating expenses ----
+const E = (id, date, note, cat, cents, extra = {}) => ({ id, created: 0, date, note, cat, cents, ...extra });
+
+test('heatmap levels: steps of the daily budget, or of the busiest day without one', () => {
+  // S$310 over 31 days is S$10 a day: half, one and two days' worth mark the steps.
+  const daily = [0, 400, 500, 900, 1000, 1500, 2000, 2500];
+  const withBudget = L.heatLevels(daily, 31000, 31);
+  assert.deepEqual(withBudget.cuts, [500, 1000, 2000]);
+  assert.deepEqual(withBudget.levels, [0, 1, 1, 2, 2, 3, 3, 4]);
+  const noBudget = L.heatLevels([0, 100, 250, 500, 800, 1000], null, 30);
+  assert.deepEqual(noBudget.cuts, [250, 500, 750]);
+  assert.deepEqual(noBudget.levels, [0, 1, 1, 2, 4, 4]);
+  assert.deepEqual(L.heatLevels([0, 0], null, 30).levels, [0, 0]);
+});
+
+test('month recap: totals against budget and last month, top categories, bills and days', () => {
+  const entries = [
+    E('a', '2026-11-03', 'Lunch', 'food', 1000),
+    E('b', '2026-11-10', 'Dinner', 'food', 2000),
+    E('c', '2026-11-14', 'Hotpot', 'food', 3000),
+    E('d', '2026-11-14', 'MRT', 'transport', 500),
+    E('e', '2026-11-01', 'Rent', 'bills', 160000, { billId: 'r' }),
+    E('f', '2026-11-02', 'Joint account', 'joint', 50000),
+    E('g', '2026-10-05', 'Lunch', 'food', 4000),
+    E('h', '2026-10-06', 'Taxi', 'transport', 2000),
+    E('i', '2026-12-01', 'Lunch', 'food', 999),
+  ];
+  const r = L.monthRecap(entries, { y: 2026, m: 11 }, { budget: 10000, income: 300000, today: TODAY });
+  assert.equal(r.flex, 6500);
+  assert.equal(r.budgetLeft, 3500);
+  assert.equal(r.prevFlex, 6000);
+  assert.equal(Math.round(r.change * 1000), 83);
+  assert.deepEqual(r.top.map((c) => [c.cat, c.cents]), [['food', 6000], ['transport', 500]]);
+  assert.equal(Math.round(r.top[1].change * 100), -75);
+  assert.deepEqual([r.rise.cat, r.rise.delta], ['food', 2000]);
+  assert.deepEqual([r.bills, r.billCount, r.joint], [160000, 1, 50000]);
+  assert.equal(Math.round(r.savings * 1000), 278);
+  assert.deepEqual([r.busiest.date, r.busiest.cents], ['2026-11-14', 3500]);
+  assert.equal(r.noSpendDays, 27);
+  assert.equal(r.count, 6);
+  assert.equal(L.monthRecap(entries, { y: 2026, m: 9 }, { budget: 10000, today: TODAY }), null, 'nothing logged: no recap');
+});
+
+test('repeating expenses: one a month, same amount, about the same day, still going', () => {
+  const entries = [
+    E('s1', '2026-10-05', 'Spotify', 'leisure', 1098), E('s2', '2026-11-06', 'Spotify', 'leisure', 1098), E('s3', '2026-12-05', 'Spotify', 'leisure', 1098),
+    E('n1', '2026-11-10', 'Netflix', 'leisure', 1798), E('n2', '2026-12-10', 'Netflix', 'leisure', 1798),
+    E('h1', '2026-11-12', 'Haircut', 'health', 1500), E('h2', '2026-12-12', 'Haircut', 'health', 1600),
+    E('u1', '2026-11-20', 'Electricity', 'bills', 9000), E('u2', '2026-12-19', 'Electricity', 'bills', 12000),
+    E('r1', '2026-11-01', 'Rent', 'bills', 160000, { billId: 'rent' }), E('r2', '2026-12-01', 'Rent', 'bills', 160000, { billId: 'rent' }),
+    E('g1', '2026-09-01', 'Gym', 'health', 5000), E('g2', '2026-10-01', 'Gym', 'health', 5000),
+    E('p1', '2026-11-08', 'Phone plan', 'bills', 3000), E('p2', '2026-12-08', 'Phone plan', 'bills', 3000),
+    E('i1', '2026-10-02', 'Insurance', 'health', 3000), E('i2', '2026-11-28', 'Insurance', 'health', 3000), E('i3', '2026-12-15', 'Insurance', 'health', 3000),
+  ];
+  for (let d = 1; d <= 21; d++) entries.push(E(`k${d}`, `2026-12-${String(d).padStart(2, '0')}`, 'Kopi', 'food', 180));
+  for (let d = 1; d <= 30; d++) entries.push(E(`kn${d}`, `2026-11-${String(d).padStart(2, '0')}`, 'Kopi', 'food', 180));
+  const bills = [{ id: 'phone', name: 'Phone plan', cents: 3000, day: 8, freq: 'monthly', month: null }];
+  const found = L.repeatingBills(entries, bills, TODAY);
+  assert.deepEqual(found.map((x) => x.name), ['Electricity', 'Spotify', 'Netflix']);
+  const sp = found.find((x) => x.name === 'Spotify');
+  assert.deepEqual([sp.cents, sp.day, sp.months, sp.ids.length], [1098, 5, 3, 3]);
+  assert.equal(found[0].cents, 12000, 'the latest amount for a bill that varies');
+  assert.deepEqual(L.repeatingBills(entries, bills, TODAY, ['netflix', 'electricity']).map((x) => x.name), ['Spotify']);
+});
+
+test('repeatingBills: a long-running one brings its whole history, not just the last six months', () => {
+  const months = [[2026, 3], [2026, 4], [2026, 5], [2026, 6], [2026, 7], [2026, 8], [2026, 9], [2026, 10], [2026, 11], [2026, 12]];
+  const entries = months.map(([y, m], i) => E(`s${i}`, `${y}-${String(m).padStart(2, '0')}-05`, 'Spotify', 'leisure', i < 3 ? 990 : 1098));
+  const [sg] = L.repeatingBills(entries, [], new Date(2026, 11, 21));
+  assert.equal(sg.months, 10);
+  assert.deepEqual([...sg.ids].sort(), entries.map((e) => e.id).sort());
+});
+
+test('monthRecap: days before the very first entry are not no-spend days', () => {
+  const entries = [E('a', '2026-11-21', 'Lunch', 'food', 1000), E('b', '2026-11-25', 'Lunch', 'food', 1000)];
+  const r = L.monthRecap(entries, { y: 2026, m: 11 }, { today: new Date(2026, 11, 21) });
+  assert.deepEqual([r.noSpendDays, r.trackedDays], [8, 10]);
+});

@@ -45,7 +45,8 @@ export async function launch() {
 }
 
 // A fresh phone-sized page. seed: localStorage values written before the app starts.
-export async function openApp(browser, base, { width = 390, height = 844, seed = null, reduced = false, blockStorage = false } = {}) {
+// now: the fixed clock (the demo data is built from it). host: 'localhost' where an IP address won't do, as for passkeys.
+export async function openApp(browser, base, { width = 390, height = 844, seed = null, reduced = false, blockStorage = false, now = NOW, host = null, setup = null } = {}) {
   const ctx = await browser.newContext({
     viewport: { width, height },
     isMobile: true,
@@ -57,7 +58,8 @@ export async function openApp(browser, base, { width = 390, height = 844, seed =
   const page = await ctx.newPage();
   page.errors = [];
   page.on('pageerror', (e) => page.errors.push(e.message));
-  await page.clock.setFixedTime(NOW);
+  await page.clock.setFixedTime(now);
+  if (setup) await setup(page, ctx);
   await page.addInitScript(({ seed, blockStorage }) => {
     if (blockStorage) {
       Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('blocked', 'SecurityError'); } });
@@ -68,7 +70,7 @@ export async function openApp(browser, base, { width = 390, height = 844, seed =
       sessionStorage.setItem('seeded', '1');
     }
   }, { seed, blockStorage });
-  await page.goto(base, { waitUntil: 'load' });
+  await page.goto(host ? base.replace('127.0.0.1', host) : base, { waitUntil: 'load' });
   await page.evaluate(() => document.fonts.ready);
   return { ctx, page };
 }

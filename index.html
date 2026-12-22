@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Ledger">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="pocket-ledger-version" content="pocket-ledger-uxreview-2026-12-21">
+<meta name="pocket-ledger-version" content="pocket-ledger-recap-faceid-2026-12-22">
 <script>
   // App lock: hide the ledger before anything paints when a PIN is set. The main script shows the keypad.
   try { if (localStorage.getItem('pocket-ledger:lock')) document.documentElement.classList.add('is-locked'); } catch (err) {}
@@ -538,7 +538,7 @@
     color: var(--ink-2);
     font-size: 14px;
   }
-  .day { margin-top: 18px; }
+  .day { margin-top: 18px; scroll-margin-top: calc(12px + env(safe-area-inset-top, 0px)); }
   .day-head {
     display: flex;
     align-items: baseline;
@@ -571,7 +571,7 @@
   .entry-cat { display: flex; align-items: center; gap: 6px; margin-top: 1px; font-size: 12.5px; color: var(--muted); }
   .tag { display: inline-flex; align-items: center; height: 18px; padding: 0 7px; border-radius: 999px; border: 1px solid var(--rule); font-size: 11px; font-weight: 600; letter-spacing: 0.03em; color: var(--ink-2); }
   .entry-amt { font-size: 15px; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .entry.flash { animation: flash 1.6s ease-out; }
+  .entry.flash, .day-head.flash { animation: flash 1.6s ease-out; }
   @keyframes flash {
     0%, 30% { background-color: var(--gold-soft); }
     100% { background-color: transparent; }
@@ -954,6 +954,53 @@
 
   /* The "/" shortcut only means something with a keyboard. */
   @media not all and (pointer: fine) { .kbd-tip { display: none; } }
+
+  /* Day by day: a calendar of everyday spending. One blue ramp, dark for a little and light for a lot, so
+     on this dark card more spending reads brighter. Each step clears 3:1 against the card, and the day
+     number on it clears 4.5:1. A day with nothing spent has no fill. */
+  :root { --heat-1: #1b64be; --heat-2: #338ced; --heat-3: #84b9f3; --heat-4: #b6d5f8; --on-heat: #060708; }
+  .cal-week, .cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+  .cal-week { margin-top: 14px; }
+  .cal-week span { padding-bottom: 6px; text-align: center; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; color: var(--muted); }
+  .cal-day { position: relative; display: grid; place-items: center; height: 44px; border-radius: 10px; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--ink-2); border: 1px solid var(--line); transition: background-color 0.15s ease, box-shadow 0.15s ease; }
+  .cal-day[data-lv="1"] { background: var(--heat-1); border-color: transparent; color: var(--ink); }
+  .cal-day[data-lv="2"] { background: var(--heat-2); border-color: transparent; color: var(--on-heat); }
+  .cal-day[data-lv="3"] { background: var(--heat-3); border-color: transparent; color: var(--on-heat); }
+  .cal-day[data-lv="4"] { background: var(--heat-4); border-color: transparent; color: var(--on-heat); font-weight: 600; }
+  .cal-day.is-future { border-color: transparent; color: var(--muted); }
+  .cal-day.is-today::after { content: ""; position: absolute; bottom: 5px; left: 50%; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: currentColor; }
+  .cal-day[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--gold); }
+  .cal-day:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+  /* The key is the ramp itself: five steps in a row, each with the most it stands for underneath. */
+  .cal-key { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin-top: 16px; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; text-align: center; }
+  .cal-key span { display: grid; gap: 6px; min-width: 0; overflow-wrap: anywhere; }
+  .cal-key i { height: 8px; border-radius: 3px; border: 1px solid var(--rule); }
+  .cal-key i[data-lv="1"] { background: var(--heat-1); border: 0; }
+  .cal-key i[data-lv="2"] { background: var(--heat-2); border: 0; }
+  .cal-key i[data-lv="3"] { background: var(--heat-3); border: 0; }
+  .cal-key i[data-lv="4"] { background: var(--heat-4); border: 0; }
+  .cal-detail { scroll-margin-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom, 0px) + 16px); display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 14px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .cal-detail-text { font-size: 14px; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .cal-detail-text small { display: block; margin-top: 2px; font-size: 12.5px; color: var(--muted); }
+  .cal-detail .link-btn { padding-block: 12px; margin-block: -12px; }
+
+  /* A finished month, at a glance. */
+  .recap-lead { margin-top: 10px; font-size: 16px; line-height: 1.5; color: var(--ink); }
+  .recap-today-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: -10px -10px 0 0; }
+  .recap-today .focus-text { margin-top: 4px; }
+  .recap-today .link-btn { display: inline-block; margin-top: 12px; }
+  .contrib-label .cat-swatch { margin-right: 7px; }
+
+  /* An entry that looks like a bill nobody has set up yet. */
+  .bill-suggest { margin-top: 14px; padding: 14px; border-radius: 16px; border: 1px solid var(--rule); background: var(--card-2); }
+  .bill-suggest-text { font-size: 14px; line-height: 1.5; color: var(--ink); }
+  .bill-suggest-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; margin-top: 12px; }
+  .btn-sm { height: 44px; padding: 0 16px; font-size: 14px; }
+  .bill-suggest .link-btn { padding-block: 12px; }
+  .bill-move-hint { color: var(--ink-2); }
+
+  /* Face ID on the lock screen: one button under the message, the keypad stays below it. */
+  .lock-bio { height: 44px; margin-top: 4px; padding: 0 18px; font-size: 14px; }
 </style>
 </head>
 <body data-tab="today">
@@ -1058,6 +1105,17 @@
         <div id="ringDetail" class="gauge-detail" aria-live="polite" hidden></div>
       </section>
 
+      <section id="recapToday" class="card recap-today" aria-labelledby="recapTodayTitle" hidden>
+        <div class="recap-today-head">
+          <p id="recapTodayTitle" class="eyebrow">Month in review</p>
+          <button id="recapTodayClose" type="button" class="icon-btn" aria-label="Dismiss the recap">
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+          </button>
+        </div>
+        <p id="recapTodayText" class="focus-text"></p>
+        <button id="recapTodaySee" type="button" class="link-btn">See the recap</button>
+      </section>
+
       <section class="card focus" aria-labelledby="focusTitle">
         <p id="focusTitle" class="eyebrow focus-eyebrow"><i id="focusDot" aria-hidden="true"></i>Today's focus</p>
         <p id="focusText" class="focus-text"></p>
@@ -1079,6 +1137,13 @@
           <button id="addBill" type="button" class="link-btn">Add bill</button>
         </div>
         <p id="billsSummary" class="card-sub"></p>
+        <div id="billSuggest" class="bill-suggest" hidden>
+          <p id="billSuggestText" class="bill-suggest-text"></p>
+          <div class="bill-suggest-actions">
+            <button id="billSuggestYes" type="button" class="btn btn-ghost btn-sm">Make it a bill</button>
+            <button id="billSuggestNo" type="button" class="link-btn">Not a bill</button>
+          </div>
+        </div>
         <ul id="billsList" class="bills"></ul>
       </section>
     </div>
@@ -1117,6 +1182,29 @@
           <span id="legFc"><b class="fc"></b>Forecast</span>
         </div>
         <div id="chart" class="chart" role="img" aria-label="Cumulative everyday spending this month"></div>
+      </section>
+
+      <section id="recapCard" class="card" aria-labelledby="recapTitle" hidden>
+        <div class="card-head">
+          <h2 id="recapTitle" class="card-title">Month in review</h2>
+          <span id="recapMeta" class="card-meta"></span>
+        </div>
+        <p id="recapLead" class="recap-lead"></p>
+        <ul id="recapList" class="contribs is-open"></ul>
+      </section>
+
+      <section id="calCard" class="card" aria-labelledby="calTitle">
+        <div class="card-head">
+          <h2 id="calTitle" class="card-title">Day by day</h2>
+          <span id="calMeta" class="card-meta"></span>
+        </div>
+        <div class="cal-week" aria-hidden="true"><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span></div>
+        <div id="calendar" class="cal" role="group" aria-label="Everyday spending per day"></div>
+        <div id="calKey" class="cal-key" aria-hidden="true"></div>
+        <div id="calDetail" class="cal-detail" aria-live="polite" hidden>
+          <p id="calDetailText" class="cal-detail-text"></p>
+          <button id="calSee" type="button" class="link-btn">See entries ↓</button>
+        </div>
       </section>
 
       <section id="catCard" class="card" aria-labelledby="catTitle">
@@ -1265,6 +1353,7 @@
         </div>
       </div>
       <p class="field-hint">Bills stay out of your everyday budget and daily allowance. Yearly bills show a monthly amount to set aside.</p>
+      <p id="bSuggestHint" class="field-hint bill-move-hint" hidden></p>
       <div class="sheet-actions is-pinned">
         <button id="bDelete" type="button" class="btn btn-quiet" hidden>Delete</button>
         <button type="submit" class="btn btn-primary">Save bill</button>
@@ -1338,6 +1427,10 @@
           <button id="sLockChange" type="button" class="btn btn-ghost" hidden>Change PIN</button>
           <button id="sLockOff" type="button" class="btn btn-ghost" hidden>Turn off</button>
         </div>
+        <div id="sLockBioWrap" class="data-actions" style="margin-top: 10px" hidden>
+          <button id="sLockBio" type="button" class="btn btn-ghost" hidden>Use Face ID too</button>
+          <button id="sLockBioOff" type="button" class="btn btn-ghost" hidden>Stop using Face ID</button>
+        </div>
         <fieldset id="sLockAfterWrap" class="min-w-0" style="margin-top: 14px" hidden>
           <legend class="field-label">Ask again after leaving the app</legend>
           <div class="chips">
@@ -1347,6 +1440,7 @@
           </div>
         </fieldset>
         <p id="sLockHint" class="field-hint">Asks for a PIN when you open the app and when you come back to it. It keeps other people from looking through this phone, but it doesn't encrypt your data. The PIN stays on this phone only: it isn't in backups or your Google Sheet.</p>
+        <p id="sLockBioHint" class="field-hint" hidden></p>
       </div>
       <div class="danger-zone">
         <button id="sClear" type="button" class="btn btn-quiet">Clear examples</button>
@@ -1412,6 +1506,10 @@
       </div>
       <h2 id="lockTitle" class="lock-title">Enter your PIN</h2>
       <p id="lockMsg" class="lock-msg" aria-live="polite"></p>
+      <button id="lockBio" type="button" class="btn btn-ghost lock-bio" hidden>
+        <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M1.5 5.5v-1a3 3 0 0 1 3-3h1M12.5 1.5h1a3 3 0 0 1 3 3v1M16.5 12.5v1a3 3 0 0 1-3 3h-1M5.5 16.5h-1a3 3 0 0 1-3-3v-1" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><path d="M6 6.5v1M12 6.5v1M9 6.5v3.2l-.9.6M6.6 12.2a3.4 3.4 0 0 0 4.8 0" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span id="lockBioLabel">Use Face ID</span>
+      </button>
     </div>
     <div id="lockEntry" style="display: contents">
       <div id="lockDots" class="lock-dots" role="img" aria-label="0 of 4 digits entered"><i></i><i></i><i></i><i></i></div>
@@ -2525,6 +2623,134 @@
     yearly: ['Life insurance', 186000, 12],
   };
 
+  // Calendar heatmap: 0 for a day with no everyday spending, then 1-4. With a budget the steps are half a day's
+  // worth, a day's worth and two days' worth of it; without one, quarters of the busiest day.
+  function heatLevels(daily, budget, dim) {
+    const max = Math.max(0, ...daily);
+    const unit = budget > 0 ? budget / dim : null;
+    const cuts = unit ? [unit / 2, unit, unit * 2] : [max / 4, max / 2, (max * 3) / 4];
+    const r = cuts.map((c) => Math.round(c));
+    const levels = daily.map((c) => (c <= 0 ? 0 : c <= r[0] ? 1 : c <= r[1] ? 2 : c <= r[2] ? 3 : 4));
+    return { cuts: r, levels };
+  }
+
+  // The first day of a month (1 to 31) that was tracked: the 1st, unless the ledger only began during that month.
+  // Past the end of the month when it began later still.
+  function firstTracked(entries, key) {
+    let first = '';
+    for (const e of entries) if (!first || e.date < first) first = e.date;
+    if (!first || first.slice(0, 7) < key) return 1;
+    return first.slice(0, 7) === key ? Number(first.slice(8, 10)) : 32;
+  }
+
+  // A finished month at a glance: everyday spending against the budget and the month before (whole months),
+  // where it went, bills and the joint account, and the shape of the days. Null when nothing was logged.
+  function monthRecap(entries, view, { budget = null, income = null, jointPlan = null, today } = {}) {
+    const key = monthKey(view);
+    const todayKey = monthKey({ y: today.getFullYear(), m: today.getMonth() + 1 });
+    const inMonth = entries.filter((e) => e.date.slice(0, 7) === key);
+    if (!inMonth.length) return null;
+    const prev = shiftMonth(view, -1);
+    const prevKey = monthKey(prev);
+    const flexList = inMonth.filter(isFlex);
+    const flex = total(flexList);
+    const prevFlexList = entries.filter((e) => e.date.slice(0, 7) === prevKey && isFlex(e));
+    const prevFlex = total(prevFlexList);
+    const sumBy = (list) => {
+      const m = new Map();
+      for (const e of list) m.set(e.cat, (m.get(e.cat) || 0) + e.cents);
+      return m;
+    };
+    const cur = sumBy(flexList);
+    const before = sumBy(prevFlexList);
+    const top = [...cur.entries()]
+      .map(([cat, cents]) => {
+        const b = before.get(cat) || 0;
+        return { cat, cents, share: flex ? cents / flex : 0, before: b, change: b > 0 ? (cents - b) / b : null };
+      })
+      .sort(byCents)
+      .slice(0, 3);
+    let rise = null;
+    for (const [cat, cents] of cur) {
+      const delta = cents - (before.get(cat) || 0);
+      if (delta > 0 && (!rise || delta > rise.delta)) rise = { cat, cents, before: before.get(cat) || 0, delta };
+    }
+    const billList = inMonth.filter(isBill);
+    const bills = total(billList);
+    const joint = Math.max(total(inMonth.filter(isJoint)), jointPlanFor(jointPlan, key, todayKey));
+    const dim = daysInMonth(view.y, view.m);
+    const daily = Array.from({ length: dim }, () => 0);
+    for (const e of flexList) daily[dayOf(e) - 1] += e.cents;
+    let busiest = null;
+    daily.forEach((cents, i) => {
+      if (cents > 0 && (!busiest || cents > busiest.cents)) busiest = { date: `${key}-${pad(i + 1)}`, cents };
+    });
+    const out = flex + bills + joint;
+    // Days before the very first entry weren't tracked, so they don't count as days without spending.
+    const from = firstTracked(entries, key);
+    return {
+      key, view, prev, dim, count: inMonth.length,
+      flex, budget: budget > 0 ? budget : null, budgetLeft: budget > 0 ? budget - flex : null,
+      prevFlex, change: prevFlex > 0 ? (flex - prevFlex) / prevFlex : null,
+      top, rise, bills, billCount: billList.length, joint, out,
+      savings: income > 0 ? (income - out) / income : null,
+      daily, busiest, trackedDays: dim - from + 1, noSpendDays: daily.filter((c, i) => c === 0 && i + 1 >= from).length, perDay: flex / dim,
+    };
+  }
+
+  // Entries that look like a bill nobody set up: once a month for the latest months in a row (this month
+  // or last), about the same day, and the same amount (Bills entries may vary). Two months will do when
+  // the amount is identical or it's already logged as Bills; otherwise it takes three. Only the last six
+  // months are judged, but `ids` holds every entry of that name, so its history isn't split in two.
+  function repeatingBills(entries, bills, today, dismissed = []) {
+    const thisKey = monthKey({ y: today.getFullYear(), m: today.getMonth() + 1 });
+    const lastKey = monthKey(shiftMonth({ y: today.getFullYear(), m: today.getMonth() + 1 }, -1));
+    const since = monthKey(shiftMonth({ y: today.getFullYear(), m: today.getMonth() + 1 }, -5));
+    const skip = new Set([...bills.map((b) => normalize(b.name)), ...dismissed]);
+    const groups = new Map();
+    for (const e of entries) {
+      if (e.billId || isJoint(e)) continue;
+      const k = normalize(e.note);
+      if (!k || skip.has(k)) continue;
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push(e);
+    }
+    const before = (mk) => {
+      const [y, m] = mk.split('-').map(Number);
+      return monthKey(shiftMonth({ y, m }, -1));
+    };
+    const found = [];
+    for (const [k, all] of groups) {
+      const list = all.filter((e) => e.date.slice(0, 7) >= since);
+      if (!list.length) continue;
+      const byMonth = new Map();
+      for (const e of list) byMonth.set(e.date.slice(0, 7), [...(byMonth.get(e.date.slice(0, 7)) || []), e]);
+      if ([...byMonth.values()].some((x) => x.length > 1)) continue;
+      const months = [...byMonth.keys()].sort();
+      const latest = months[months.length - 1];
+      if (latest !== thisKey && latest !== lastKey) continue;
+      // The run of consecutive months that ends with the latest one.
+      const run = [latest];
+      for (let i = months.length - 2; i >= 0 && months[i] === before(run[0]); i--) run.unshift(months[i]);
+      const items = run.map((mk) => byMonth.get(mk)[0]);
+      const last = items[items.length - 1];
+      const billsCat = items.every(isBill);
+      const amounts = items.map((e) => e.cents);
+      const same = amounts.every((c) => c === amounts[0]);
+      const close = Math.max(...amounts) <= Math.min(...amounts) * 1.1;
+      const days = items.map(dayOf);
+      if (Math.max(...days) - Math.min(...days) > 6) continue;
+      if (!billsCat && !close) continue;
+      if (run.length < (same || billsCat ? 2 : 3)) continue;
+      // How long it has really been going, further back than the six months judged.
+      const every = new Set(all.map((e) => e.date.slice(0, 7)));
+      let count = run.length;
+      for (let mk = before(run[0]); every.has(mk); mk = before(mk)) count += 1;
+      found.push({ key: k, name: last.note, cents: last.cents, day: dayOf(last), cat: last.cat, months: count, ids: all.map((e) => e.id), billsCat });
+    }
+    return found.sort((a, b) => Number(b.billsCat) - Number(a.billsCat) || b.months - a.months || b.cents - a.cents);
+  }
+
   function makeExamples(today) {
     const y = today.getFullYear();
     const m = today.getMonth() + 1;
@@ -2597,6 +2823,8 @@
     'toast', 'toastMsg', 'toastAction',
     'tabbar', 'tabToday', 'tabLog', 'tabMonth', 'todayPanel', 'monthPanel', 'monthSub', 'monthEmpty', 'monthEmptyLog',
     'reviewCard', 'catCard', 'trendCard', 'ledgerCard', 'storageBanner', 'storageBackup', 'sheetPanel', 'sheetTop', 'sBudgetHint', 'sIncomeHint',
+    'recapCard', 'recapTitle', 'recapMeta', 'recapLead', 'recapList', 'calCard', 'calMeta', 'calendar', 'calKey', 'calDetail', 'calDetailText', 'calSee',
+    'recapToday', 'recapTodayTitle', 'recapTodayClose', 'recapTodayText', 'recapTodaySee', 'billSuggest', 'billSuggestText', 'billSuggestYes', 'billSuggestNo', 'bSuggestHint',
   ].forEach((id) => { els[id] = $(id); });
 
   const mqWide = matchMedia('(min-width: 900px)');
@@ -2624,6 +2852,7 @@
     billsOpen: false,
     editingId: null,
     editingBillId: null,
+    billFrom: null,
     editCatTouched: false,
     editOrig: null,
     // A pick remembers the description it was made for (catNote, whenNote): see quickPickApplies.
@@ -2748,6 +2977,15 @@
   }
   // Remembered per phone, not part of the ledger: which way the category chart is shown.
   const PREFS_KEY = 'pocket-ledger:prefs';
+  // Small choices kept on this phone only: the By category scope, the recap you put away, and names you said aren't bills.
+  const prefs = { catScope: 'everyday', recapSeen: '', notBills: [] };
+  function loadPrefs() {
+    const p = parseJSON(read(PREFS_KEY)) || {};
+    prefs.catScope = SCOPES.includes(p.catScope) ? p.catScope : 'everyday';
+    prefs.recapSeen = typeof p.recapSeen === 'string' ? p.recapSeen : '';
+    prefs.notBills = Array.isArray(p.notBills) ? p.notBills.filter((x) => typeof x === 'string').slice(-100) : [];
+  }
+  const savePrefs = () => write(PREFS_KEY, JSON.stringify(prefs));
 
   // The first real entry, bill or import replaces the examples.
   function leaveExamples() {
@@ -2775,6 +3013,7 @@
     renderFocus();
     renderContribs();
     renderBills();
+    renderRecapToday();
     renderReview();
     renderFooter();
   }
@@ -3028,19 +3267,17 @@
     return rows;
   }
 
+  const contribLi = (r) =>
+    h(
+      'li',
+      { class: 'contrib' },
+      h('div', { class: 'contrib-main' }, h('span', { class: 'contrib-label' }, r.label), h('span', { class: 'contrib-detail' }, r.detail)),
+      h('div', { class: 'contrib-side' }, h('span', { class: 'contrib-value' }, r.value), r.status ? h('span', { class: `status lv-${r.status.level}` }, h('i'), r.status.word) : null)
+    );
   function renderContribs() {
     const ds = state.dash;
     els.contribMeta.textContent = range(ds.d, { y: ds.y, m: ds.m });
-    els.contribs.replaceChildren(
-      ...contribRows(ds).map((r) =>
-        h(
-          'li',
-          { class: 'contrib' },
-          h('div', { class: 'contrib-main' }, h('span', { class: 'contrib-label' }, r.label), h('span', { class: 'contrib-detail' }, r.detail)),
-          h('div', { class: 'contrib-side' }, h('span', { class: 'contrib-value' }, r.value), r.status ? h('span', { class: `status lv-${r.status.level}` }, h('i'), r.status.word) : null)
-        )
-      )
-    );
+    els.contribs.replaceChildren(...contribRows(ds).map(contribLi));
     const extra = Math.max(0, els.contribs.children.length - 3);
     els.contribs.classList.toggle('is-open', state.contribOpen);
     els.contribMore.hidden = extra === 0;
@@ -3068,6 +3305,20 @@
       if (state.billsOpen) items.push(...rest.map(billRow));
     }
     els.billsList.replaceChildren(...items);
+    renderBillSuggest();
+  }
+
+  // An entry that comes once a month like a bill but isn't one: offer to set it up (one at a time).
+  const ordinal = (n) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'}`;
+  let suggestShown = null;
+  function renderBillSuggest() {
+    const sg = state.examples ? null : repeatingBills(state.expenses, state.bills, new Date(), prefs.notBills)[0] || null;
+    suggestShown = sg;
+    els.billSuggest.hidden = !sg;
+    if (!sg) return;
+    els.billSuggestText.textContent = sg.billsCat
+      ? `${sg.name} is logged under Bills every month, ${sg.months} months running. Set it up as a bill to see when it's due and mark it paid in a tap.`
+      : `${sg.name} looks like a monthly bill: ${money(sg.cents)} around the ${ordinal(sg.day)}, ${sg.months} months running.`;
   }
 
   function billRow(x) {
@@ -3098,7 +3349,7 @@
     // Nothing logged at all (and no examples): one card instead of four empty ones.
     const blank = !state.examples && state.expenses.length === 0;
     els.monthEmpty.hidden = !blank;
-    for (const card of [els.reviewCard, els.catCard, els.trendCard, els.ledgerCard]) card.hidden = blank;
+    for (const card of [els.reviewCard, els.calCard, els.catCard, els.trendCard, els.ledgerCard]) card.hidden = blank;
     els.monthLabel.textContent = monthYear(state.view);
     els.thisMonth.hidden = rv.isCurrent;
     els.monthSub.hidden = !rv.isCurrent;
@@ -3113,9 +3364,122 @@
     els.legPace.hidden = !budget;
     els.legFc.hidden = !rv.isCurrent;
     renderChart();
+    renderRecap(blank);
+    renderCalendar();
     renderBreakdown();
     renderTrend();
     renderLedger();
+  }
+
+  // ---- Month in review: a finished month at a glance (Month tab), and last month's in the first week (Today). ----
+  const recapFor = (view) => monthRecap(state.expenses, view, { budget: effBudget(), income: effIncome(), jointPlan: jointPlan(), today: new Date() });
+  const recapMonthName = (v) => (String(v.y) === state.today.slice(0, 4) ? monthLong(v) : monthYear(v));
+  function recapLeadText(r) {
+    const parts = [];
+    if (r.budget) parts.push(r.budgetLeft > 0 ? `${whole(r.budgetLeft)} under your ${whole(r.budget)} budget` : r.budgetLeft < 0 ? `${whole(-r.budgetLeft)} over your ${whole(r.budget)} budget` : `right on your ${whole(r.budget)} budget`);
+    if (r.change != null) parts.push(Math.abs(r.change) < 0.005 ? `the same as ${monthLong(r.prev)}` : `${formatPct(Math.abs(r.change))} ${r.change > 0 ? 'more' : 'less'} than ${monthLong(r.prev)}`);
+    return `${whole(r.flex)} on everyday spending${parts.length ? `: ${joinAnd(parts)}` : ''}.`;
+  }
+  function recapRows(r) {
+    const rows = [];
+    if (r.budget) {
+      const ratio = r.flex / r.budget;
+      rows.push({ label: 'Everyday', detail: `against your ${whole(r.budget)} budget`, value: money(r.flex), status: ratio <= 1 ? LADDER.good : ratio <= 1.05 ? LADDER.watch : LADDER.alert });
+    } else rows.push({ label: 'Everyday', detail: `about ${whole(r.perDay)} a day`, value: money(r.flex), status: null });
+    if (r.change != null) rows.push({ label: `Vs ${monthLong(r.prev)}`, detail: `${money(r.prevFlex)} that month`, value: arrowPct(r.change), status: null });
+    for (const c of r.top) {
+      const move = c.change == null ? '' : Math.abs(c.change) < 0.005 ? ', same as before' : `, ${c.change > 0 ? 'up' : 'down'} ${formatPct(Math.abs(c.change))}`;
+      rows.push({ label: [h('span', { class: 'cat-swatch', style: `--sw: ${CAT_COLOR[c.cat]}`, 'aria-hidden': 'true' }), catName(c.cat)], detail: `${shareText(c.share)} of everyday${move}`, value: money(c.cents), status: null });
+    }
+    const rise = r.rise;
+    if (rise && !r.top.some((c) => c.cat === rise.cat) && rise.delta >= 3000) {
+      rows.push({ label: 'Biggest rise', detail: `${catName(rise.cat)}: ${money(rise.cents)} vs ${money(rise.before)}`, value: rise.before ? `+${formatPct(rise.delta / rise.before)}` : 'New', status: null });
+    }
+    if (r.bills) rows.push({ label: 'Bills', detail: plural(r.billCount, 'payment', 'payments'), value: money(r.bills), status: null });
+    if (r.joint) rows.push({ label: 'Joint account', detail: 'set aside', value: money(r.joint), status: null });
+    if (r.savings != null) rows.push({ label: 'Saved', detail: 'of take-home pay, after everything', value: `${Math.round(r.savings * 100)}%`, status: savingsStatus(r.savings) });
+    rows.push({ label: 'No-spend days', detail: `of ${r.trackedDays}`, value: String(r.noSpendDays), status: null });
+    if (r.busiest) rows.push({ label: 'Busiest day', detail: weekdayDate(r.busiest.date), value: money(r.busiest.cents), status: null });
+    return rows;
+  }
+  function renderRecap(blank) {
+    const rv = state.review;
+    const r = blank || rv.isCurrent || rv.isFuture ? null : recapFor(state.view);
+    els.recapCard.hidden = !r;
+    if (!r) return;
+    els.recapTitle.textContent = `${recapMonthName(state.view)} in review`;
+    els.recapMeta.textContent = plural(r.count, 'entry', 'entries');
+    els.recapLead.textContent = recapLeadText(r);
+    els.recapList.replaceChildren(...recapRows(r).map(contribLi));
+  }
+  const lastMonth = () => {
+    const t = parseISO(state.today);
+    return shiftMonth({ y: t.getFullYear(), m: t.getMonth() + 1 }, -1);
+  };
+  function renderRecapToday() {
+    const prev = lastMonth();
+    const r = Number(state.today.slice(8, 10)) <= 7 && prefs.recapSeen !== monthKey(prev) ? recapFor(prev) : null;
+    els.recapToday.hidden = !r;
+    if (!r) return;
+    const name = recapMonthName(prev);
+    els.recapTodayTitle.textContent = `${name} in review`;
+    els.recapTodayText.textContent = recapLeadText(r);
+    els.recapTodayClose.setAttribute('aria-label', `Dismiss the ${name} recap`);
+  }
+
+  // ---- Day by day: a calendar of everyday spending for the month in view. A tapped day keeps its figures showing. ----
+  let calPick = null;
+  function renderCalendar() {
+    const rv = state.review;
+    if (calPick && calPick.slice(0, 7) !== rv.key) calPick = null;
+    const budget = effBudget();
+    const heat = heatLevels(rv.daily, budget, rv.dim);
+    const lead = (new Date(state.view.y, state.view.m - 1, 1).getDay() + 6) % 7;
+    const counts = new Map();
+    for (const e of rv.inMonth) counts.set(e.date, (counts.get(e.date) || 0) + 1);
+    const cells = Array.from({ length: lead }, () => h('span', { class: 'cal-blank', 'aria-hidden': 'true' }));
+    let noSpend = 0;
+    const from = firstTracked(state.expenses, rv.key);
+    for (let d = 1; d <= rv.dim; d++) {
+      const date = `${rv.key}-${pad(d)}`;
+      if (date > state.today) {
+        cells.push(h('span', { class: 'cal-day is-future', data: { day: String(d), lv: '0' }, 'aria-hidden': 'true' }, String(d)));
+        continue;
+      }
+      const cents = rv.daily[d - 1];
+      if (!cents && date < state.today && d >= from) noSpend += 1;
+      const n = counts.get(date) || 0;
+      const isToday = date === state.today;
+      const label = `${weekdayDate(date)}${isToday ? ', today' : ''}: ${cents ? `${money(cents)} everyday` : 'no everyday spending'}${n ? `, ${plural(n, 'entry', 'entries')}` : ''}`;
+      cells.push(h('button', { type: 'button', class: `cal-day${isToday ? ' is-today' : ''}`, data: { day: String(d), lv: String(heat.levels[d - 1]), date }, 'aria-pressed': String(date === calPick), 'aria-label': label }, String(d)));
+    }
+    els.calendar.replaceChildren(...cells);
+    els.calendar.setAttribute('aria-label', `Everyday spending per day, ${monthYear(state.view)}`);
+    els.calMeta.textContent = rv.isFuture ? 'Not started' : plural(noSpend, 'no-spend day', 'no-spend days');
+    const [c1, c2, c3] = heat.cuts;
+    const any = rv.daily.some((c) => c > 0);
+    els.calKey.hidden = !any;
+    if (any) {
+      const item = (lv, text) => h('span', null, h('i', { data: { lv: String(lv) } }), text);
+      const amt = c1 >= 500 ? whole : money; // whole units would read "≤S$0" when the steps are this small
+      els.calKey.replaceChildren(item(0, 'None'), item(1, `≤${amt(c1)}`), item(2, `≤${amt(c2)}`), item(3, `≤${amt(c3)}`), item(4, `>${amt(c3)}`));
+    }
+    renderCalDetail();
+  }
+  function renderCalDetail() {
+    els.calDetail.hidden = !calPick;
+    if (!calPick) return;
+    const rv = state.review;
+    const cents = rv.daily[Number(calPick.slice(8, 10)) - 1];
+    const list = rv.inMonth.filter((e) => e.date === calPick);
+    const other = total(list.filter((e) => !isFlex(e)));
+    const budget = effBudget();
+    const share = budget ? budget / rv.dim : null;
+    const bits = [list.length ? plural(list.length, 'entry', 'entries') : 'nothing logged'];
+    if (other) bits.push(`${money(other)} in bills or the joint account`);
+    if (share && cents) bits.push(Math.round(cents - share) >= 100 ? `${whole(cents - share)} more than a day's budget` : Math.round(share - cents) >= 100 ? `${whole(share - cents)} under a day's budget` : "about a day's budget");
+    els.calDetailText.replaceChildren(`${weekdayDate(calPick)} · ${cents ? `${money(cents)} everyday` : 'no everyday spending'}`, h('small', null, bits.join(' · ')));
+    els.calSee.hidden = list.length === 0;
   }
 
   // Six months to the current one. Tapping a month opens it in the review above.
@@ -3428,7 +3792,8 @@
   }
   function setScope(scope) {
     state.catScope = SCOPES.includes(scope) ? scope : 'everyday';
-    write(PREFS_KEY, JSON.stringify({ catScope: state.catScope }));
+    prefs.catScope = state.catScope;
+    savePrefs();
     renderBreakdown();
   }
 
@@ -3487,7 +3852,7 @@
       frag.append(
         h(
           'div',
-          { class: 'day' },
+          { class: 'day', data: { date: g.date } },
           h('h3', { class: 'day-head' }, h('span', null, label), h('span', { class: 'day-sum' }, plain(total(g.items)))),
           h('ul', null, g.items.map((e) => h('li', null, entryButton(e))))
         )
@@ -4028,13 +4393,22 @@
   function syncBillFreq() {
     els.bMonthWrap.hidden = radio('bFreq') !== 'yearly';
   }
-  function openBillSheet(id) {
+  // from: a repeating entry offered as a bill (see renderBillSuggest). Its entries move to Bills when it's saved.
+  function openBillSheet(id, from = null) {
     const b = id ? state.bills.find((x) => x.id === id) : null;
     state.editingBillId = b ? b.id : null;
+    state.billFrom = !b && from ? from : null;
     clearErrors(els.billForm);
-    els.bName.value = b ? b.name : '';
-    els.bAmount.value = b ? amountForInput(b.cents) : '';
-    els.bDay.value = b ? String(b.day) : '';
+    els.bName.value = b ? b.name : from ? from.name : '';
+    els.bAmount.value = b ? amountForInput(b.cents) : from ? amountForInput(from.cents) : '';
+    els.bDay.value = b ? String(b.day) : from ? String(from.day) : '';
+    els.bSuggestHint.hidden = !state.billFrom;
+    if (state.billFrom) {
+      const n = from.ids.length;
+      els.bSuggestHint.textContent = from.billsCat
+        ? `Its ${n} entries will count as this bill's payments.`
+        : `Its ${n} entries move to Bills and count as this bill's payments, so they're no longer in everyday spending.`;
+    }
     setRadio('bFreq', b && b.freq === 'yearly' ? 'yearly' : 'monthly');
     els.bMonth.value = String(b && b.month ? b.month : state.dash.m);
     syncBillFreq();
@@ -4056,15 +4430,48 @@
     if (bad) return bad.focus();
     const fields = { name, cents, day, freq, month: freq === 'yearly' ? month : null };
     const existing = state.editingBillId ? state.bills.find((x) => x.id === state.editingBillId) : null;
+    const from = existing ? null : state.billFrom;
+    state.billFrom = null;
+    let bill = existing;
     if (existing) Object.assign(existing, fields);
     else {
       leaveExamples();
-      state.bills.push({ id: uid(), created: Date.now(), ...fields });
+      bill = { id: uid(), created: Date.now(), ...fields };
+      state.bills.push(bill);
+    }
+    // From a repeating entry: its past entries become this bill's payments.
+    const moved = [];
+    if (from) {
+      for (const id of from.ids) {
+        const e = state.expenses.find((x) => x.id === id);
+        if (!e || e.billId) continue;
+        moved.push({ id: e.id, cat: e.cat, catSource: e.catSource });
+        e.cat = 'bills';
+        e.billId = bill.id;
+        delete e.catSource;
+      }
+      if (moved.length) {
+        learned = null;
+        persistEntries();
+      }
     }
     const saved = persistBills();
     closeSheet();
     render();
-    toast(`${name} saved.${saved ? '' : ' Storage is blocked.'}`);
+    if (!moved.length) return toast(`${name} saved.${saved ? '' : ' Storage is blocked.'}`);
+    toast(`${name} is now a bill${from.billsCat ? `, with ${plural(moved.length, 'payment', 'payments')} so far` : `. ${plural(moved.length, 'entry', 'entries')} moved to Bills`}.${saved ? '' : ' Storage is blocked.'}`, {
+      label: 'Undo',
+      run: () => {
+        state.bills = state.bills.filter((x) => x.id !== bill.id);
+        // By id: another tab may have saved since, which reloads every entry.
+        const ids = new Set(moved.map((m) => m.id));
+        for (const e of state.expenses) if (ids.has(e.id) && e.billId === bill.id) delete e.billId;
+        restoreCats(moved);
+        persistBills();
+        persistEntries();
+        render();
+      },
+    }, 8000);
   }
   function onBillDelete() {
     const i = state.bills.findIndex((x) => x.id === state.editingBillId);
@@ -4234,6 +4641,10 @@
     const before = snapshot();
     // A fresh start must never overwrite the sheet's copy, so sync is switched off with it (Undo brings it back).
     const sheetBefore = sheet.config ? { ...sheet.config } : null;
+    // Names you said aren't bills are your data too.
+    const { recapSeen, notBills } = prefs;
+    Object.assign(prefs, { recapSeen: '', notBills: [] });
+    savePrefs();
     forget(Object.values(KEYS));
     if (sheetBefore) sheetSave(null);
     loadState();
@@ -4247,6 +4658,8 @@
       label: 'Undo',
       run: () => {
         if (sheetBefore) sheetSave(sheetBefore);
+        Object.assign(prefs, { recapSeen, notBills });
+        savePrefs();
         const saved = putSnapshot(before);
         syncSymbols();
         render();
@@ -4705,12 +5118,67 @@
     state.searchAll = !state.searchAll;
     renderLedger();
   });
+  els.calendar.addEventListener('click', (ev) => {
+    const day = ev.target.closest('.cal-day[data-date]');
+    if (!day) return;
+    calPick = calPick === day.dataset.date ? null : day.dataset.date;
+    for (const b of els.calendar.querySelectorAll('.cal-day[data-date]')) b.setAttribute('aria-pressed', String(b.dataset.date === calPick));
+    renderCalDetail();
+    // Keep the figures in sight, clear of the tab bar.
+    if (calPick) els.calDetail.scrollIntoView({ behavior: smooth(), block: 'nearest' });
+  });
+  // To the day in the entries: everything for the month, so the day is there whatever was filtered.
+  els.calSee.addEventListener('click', () => {
+    if (!calPick) return;
+    state.filter = null;
+    state.search = '';
+    els.search.value = '';
+    state.searchAll = false;
+    renderBreakdown();
+    renderLedger();
+    const group = els.ledger.querySelector(`.day[data-date="${calPick}"]`);
+    if (!group) return;
+    group.scrollIntoView({ behavior: smooth(), block: 'start' });
+    const head = group.querySelector('.day-head');
+    head.classList.remove('flash');
+    void head.offsetWidth;
+    head.classList.add('flash');
+  });
+  els.recapTodaySee.addEventListener('click', () => {
+    state.view = lastMonth();
+    render();
+    const jumped = setTab('month', { keepScroll: true });
+    els.recapCard.scrollIntoView({ behavior: jumped ? 'auto' : smooth(), block: 'start' });
+  });
+  els.recapTodayClose.addEventListener('click', () => {
+    prefs.recapSeen = monthKey(lastMonth());
+    savePrefs();
+    renderRecapToday();
+  });
+  els.billSuggestYes.addEventListener('click', () => {
+    if (suggestShown) openBillSheet(null, suggestShown);
+  });
+  els.billSuggestNo.addEventListener('click', () => {
+    const sg = suggestShown;
+    if (!sg) return;
+    prefs.notBills.push(sg.key);
+    savePrefs();
+    renderBillSuggest();
+    toast(`Okay, ${sg.name} won't be suggested again.`, {
+      label: 'Undo',
+      run: () => {
+        prefs.notBills = prefs.notBills.filter((k) => k !== sg.key);
+        savePrefs();
+        renderBillSuggest();
+      },
+    });
+  });
   els.trend.addEventListener('click', (ev) => {
     const col = ev.target.closest('.trend-col');
     if (!col) return;
     state.view = { y: Number(col.dataset.y), m: Number(col.dataset.m) };
     render();
-    els.monthLabel.scrollIntoView({ behavior: smooth(), block: 'start' });
+    els.reviewCard.scrollIntoView({ behavior: smooth(), block: 'start' });
   });
   els.search.addEventListener('input', () => {
     state.search = els.search.value;
@@ -5179,14 +5647,14 @@
   const LOCK_RESET_SECS = 60;
   const lockEls = {};
   ['lock', 'lockInner', 'lockCancel', 'lockTitle', 'lockMsg', 'lockEntry', 'lockDots', 'lockPad', 'lockForgotBtn', 'lockDel', 'lockForgot', 'lockMeterWrap', 'lockMeter', 'lockReset', 'lockBack',
-    'sLockWrap', 'sLockState', 'sLockSet', 'sLockChange', 'sLockOff', 'sLockAfterWrap', 'sLockHint'].forEach((id) => { lockEls[id] = $(id); });
+    'sLockWrap', 'sLockState', 'sLockSet', 'sLockChange', 'sLockOff', 'sLockAfterWrap', 'sLockHint', 'lockBio', 'lockBioLabel', 'sLockBioWrap', 'sLockBio', 'sLockBioOff', 'sLockBioHint'].forEach((id) => { lockEls[id] = $(id); });
   const canHash = Boolean(window.crypto && crypto.subtle && window.TextEncoder);
-  const lk = { rec: null, mode: null, step: 0, digits: '', first: '', busy: false, done: null, back: null, coolTimer: 0, resetTimer: 0, hiddenAt: 0, hold: 0 };
+  const lk = { rec: null, mode: null, step: 0, digits: '', first: '', busy: false, done: null, back: null, coolTimer: 0, resetTimer: 0, hiddenAt: 0, hold: 0, bioBusy: false, bioHid: false, bioStop: null };
 
   function lockLoad() {
     const r = parseJSON(read(LOCK_KEY));
     lk.rec = r && typeof r.hash === 'string' && typeof r.salt === 'string'
-      ? { v: 1, salt: r.salt, hash: r.hash, iter: Number(r.iter) || LOCK_ITER, after: [0, 60, 300].includes(r.after) ? r.after : 0, fails: Number(r.fails) || 0, until: Number(r.until) || 0 }
+      ? { v: 1, salt: r.salt, hash: r.hash, iter: Number(r.iter) || LOCK_ITER, after: [0, 60, 300].includes(r.after) ? r.after : 0, fails: Number(r.fails) || 0, until: Number(r.until) || 0, bio: r.bio && typeof r.bio.id === 'string' ? { id: r.bio.id } : undefined }
       : null;
   }
   const lockStore = () => (lk.rec ? write(LOCK_KEY, JSON.stringify(lk.rec)) : (forget([LOCK_KEY]), true));
@@ -5254,6 +5722,109 @@
     paintDots();
   }
 
+  // Face ID: a passkey made on this phone and kept with the PIN record. Unlocking asks the phone to check
+  // your face (user verification required), then confirms the answer is for this challenge, this page and
+  // this passkey. With no server nothing checks the signature, which suits a lock that keeps out a glance.
+  // The PIN always works too, and Forgot? removes both.
+  // What the phone calls it. iPhones with a home button (SE) have Touch ID. Those are the ones with a 16:9 screen;
+  // the shape is used because Display Zoom changes the size. An iPad says "Macintosh" and could have either.
+  const bioName = (() => {
+    const ua = navigator.userAgent;
+    const ipad = /iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+    if (/iPhone|iPod/.test(ua)) return Math.max(screen.width, screen.height) / Math.min(screen.width, screen.height) > 2 ? 'Face ID' : 'Touch ID';
+    if (ipad) return 'Face ID or Touch ID';
+    if (/Macintosh/.test(ua)) return 'Touch ID';
+    return 'your fingerprint or face';
+  })();
+  const BioName = bioName[0].toUpperCase() + bioName.slice(1);
+  let bioAvail = false;
+  const bioOn = () => Boolean(lk.rec && lk.rec.bio && lk.rec.bio.id);
+  const b64u = (bytes) => toB64(bytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const fromB64u = (str) => {
+    const t = str.replace(/-/g, '+').replace(/_/g, '/');
+    return fromB64(t + '='.repeat((4 - (t.length % 4)) % 4));
+  };
+  async function bioProbe() {
+    try {
+      bioAvail = Boolean(window.isSecureContext && window.PublicKeyCredential && PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable && (await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()));
+    } catch (err) {
+      bioAvail = false;
+    }
+    renderLockSettings();
+  }
+  function paintBio() {
+    lockEls.lockBioLabel.textContent = `Use ${bioName}`;
+    lockEls.lockBio.hidden = !(bioOn() && lk.mode === 'unlock' && lockEls.lockForgot.hidden);
+  }
+  function clientOk(resp, type, challenge) {
+    try {
+      const cd = JSON.parse(new TextDecoder().decode(resp.clientDataJSON));
+      return cd.type === type && cd.challenge === b64u(challenge) && cd.origin === location.origin;
+    } catch (err) {
+      return false;
+    }
+  }
+  async function bioRegister() {
+    if (!lk.rec || !bioAvail || lk.bioBusy) return;
+    lk.bioBusy = true;
+    const challenge = crypto.getRandomValues(new Uint8Array(32));
+    try {
+      const cred = await navigator.credentials.create({
+        publicKey: {
+          rp: { name: 'Pocket Ledger', id: location.hostname },
+          user: { id: crypto.getRandomValues(new Uint8Array(16)), name: 'Pocket Ledger', displayName: 'Pocket Ledger app lock' },
+          challenge,
+          pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+          authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'preferred' },
+          attestation: 'none',
+          timeout: 60000,
+        },
+      });
+      if (!cred || !clientOk(cred.response, 'webauthn.create', challenge)) throw new Error('unexpected answer');
+      lk.rec.bio = { id: b64u(cred.rawId) };
+      const ok = lockStore();
+      renderLockSettings();
+      toast(ok ? `${BioName} is on. The PIN still works too.` : 'This browser is blocking storage, so this is forgotten when the app closes.');
+    } catch (err) {
+      toast(err && err.name === 'NotAllowedError' ? `${BioName} wasn't turned on.` : `${BioName} couldn't be set up in this browser.`);
+    } finally {
+      lk.bioBusy = false;
+    }
+  }
+  function bioOff() {
+    if (!lk.rec) return;
+    delete lk.rec.bio;
+    lockStore();
+    renderLockSettings();
+    toast(`${BioName} is off. The PIN unlocks the app.${/ID/.test(bioName) ? ' You can delete the Pocket Ledger passkey in the Passwords app.' : ''}`, null, 6000);
+  }
+  // auto: tried by itself when the lock comes up; a refusal then stays quiet (Safari may want a tap first).
+  async function bioUnlock(auto = false) {
+    if (!bioOn() || lk.mode !== 'unlock' || lk.bioBusy) return;
+    lk.bioBusy = true;
+    lk.bioStop = window.AbortController ? new AbortController() : null;
+    const challenge = crypto.getRandomValues(new Uint8Array(32));
+    try {
+      const a = await navigator.credentials.get({
+        signal: lk.bioStop ? lk.bioStop.signal : undefined,
+        publicKey: { challenge, rpId: location.hostname, allowCredentials: [{ type: 'public-key', id: fromB64u(lk.rec.bio.id), transports: ['internal'] }], userVerification: 'required', timeout: 60000 },
+      });
+      const flags = a ? new Uint8Array(a.response.authenticatorData)[32] : 0;
+      if (!a || b64u(a.rawId) !== lk.rec.bio.id || !clientOk(a.response, 'webauthn.get', challenge) || !(flags & 0x04)) throw new Error('unexpected answer');
+      if (lk.mode !== 'unlock') return;
+      lk.rec.fails = 0;
+      lk.rec.until = 0;
+      lockStore();
+      lockEls.lockDots.classList.add('is-ok');
+      setTimeout(() => hideLock(), 160);
+    } catch (err) {
+      if (lk.mode === 'unlock' && !(auto && err && err.name === 'NotAllowedError')) lockMsg(`${BioName} didn't unlock it. Try again, or enter your PIN.`);
+    } finally {
+      lk.bioBusy = false;
+      lk.bioStop = null;
+    }
+  }
+
   // mode: 'unlock' (app start or return), 'verify' (before change or turn off), 'set' (new PIN).
   function showLock(mode, done) {
     clearInterval(lk.resetTimer);
@@ -5278,11 +5849,14 @@
       for (const el of [document.querySelector('.shell'), els.sheet, els.toast, els.tabbar]) el.inert = true;
     }
     if (mode === 'unlock') document.documentElement.classList.add('is-locked');
+    paintBio();
     requestAnimationFrame(() => lockEls.lockInner.focus({ preventScroll: true }));
+    if (mode === 'unlock' && bioOn() && document.visibilityState === 'visible') setTimeout(() => bioUnlock(true), 300);
   }
   function hideLock(animate = true) {
     clearInterval(lk.coolTimer);
     clearInterval(lk.resetTimer);
+    if (lk.bioStop) lk.bioStop.abort(); // the PIN got there first
     lk.mode = null;
     lk.digits = '';
     document.documentElement.classList.remove('is-locked');
@@ -5380,7 +5954,7 @@
       return;
     }
     const had = Boolean(lk.rec);
-    lk.rec = { v: 1, salt: toB64(salt), hash, iter: LOCK_ITER, after: lk.rec ? lk.rec.after : 0, fails: 0, until: 0 };
+    lk.rec = { v: 1, salt: toB64(salt), hash, iter: LOCK_ITER, after: lk.rec ? lk.rec.after : 0, fails: 0, until: 0, bio: lk.rec ? lk.rec.bio : undefined };
     const ok = lockStore();
     lockEls.lockDots.classList.add('is-ok');
     setTimeout(() => {
@@ -5423,6 +5997,7 @@
     lockEls.lockEntry.hidden = true;
     lockEls.lockEntry.style.display = 'none';
     lockEls.lockForgot.hidden = false;
+    lockEls.lockBio.hidden = true;
     lockEls.lockMeterWrap.hidden = true;
     lockEls.lockReset.hidden = false;
     lockEls.lockTitle.textContent = 'Forgot your PIN?';
@@ -5465,6 +6040,13 @@
     lockEls.sLockOff.hidden = !on;
     lockEls.sLockAfterWrap.hidden = !on;
     for (const r of document.querySelectorAll('input[name="sLockAfter"]')) r.checked = on && Number(r.value) === lk.rec.after;
+    lockEls.sLockBioWrap.hidden = !(on && bioAvail);
+    lockEls.sLockBio.hidden = bioOn();
+    lockEls.sLockBioOff.hidden = !bioOn();
+    lockEls.sLockBio.textContent = `Use ${bioName} too`;
+    lockEls.sLockBioOff.textContent = `Stop using ${bioName}`;
+    lockEls.sLockBioHint.hidden = lockEls.sLockBioWrap.hidden;
+    lockEls.sLockBioHint.textContent = `${BioName} uses a passkey ${/ID/.test(bioName) ? 'kept in your Passwords app' : 'kept by this device'}, named Pocket Ledger. Backups don't include it. ${/ID/.test(bioName) ? `The phone may accept its own passcode instead, and your` : 'Your'} PIN here always works.`;
     if (!canHash) lockEls.sLockHint.textContent = 'App lock needs the app opened from its https address, such as the GitHub Pages link.';
   }
 
@@ -5476,6 +6058,9 @@
     else if (key === lockEls.lockForgotBtn) showForgot();
   });
   lockEls.lockCancel.addEventListener('click', cancelLock);
+  lockEls.lockBio.addEventListener('click', () => bioUnlock(false));
+  lockEls.sLockBio.addEventListener('click', bioRegister);
+  lockEls.sLockBioOff.addEventListener('click', bioOff);
   lockEls.lockReset.addEventListener('click', startReset);
   lockEls.lockBack.addEventListener('click', backToPad);
   // A typed PIN works too, on a computer or with a hardware keyboard.
@@ -5525,14 +6110,23 @@
     const held = lk.hold > Date.now();
     if (document.hidden) {
       lk.hiddenAt = Date.now();
+      lk.bioHid = lk.bioBusy;
       // A PIN reset only counts while the screen stays open.
       if (lk.mode === 'unlock' && !lockEls.lockForgot.hidden) backToPad();
       // Right away: cover the screen before the phone takes its app-switcher snapshot.
-      if (!held && lk.rec.after === 0) lockNow();
+      if (!held && !lk.bioBusy && lk.rec.after === 0) lockNow();
       return;
     }
+    // The Face ID prompt can hide the page for a moment, and the page may only hear it is back after the answer.
+    // That isn't leaving the app: don't lock again, and don't ask again after a cancel.
+    const byPrompt = lk.bioHid && Date.now() - lk.hiddenAt < 60000;
+    lk.bioHid = false;
+    if (byPrompt) return;
     lk.hold = 0;
-    if (!held && lk.hiddenAt && Date.now() - lk.hiddenAt >= lk.rec.after * 1000) lockNow();
+    // Locked while away: ask for Face ID now that the app is on screen (a new lock asks by itself).
+    if (lk.mode === 'unlock') {
+      if (bioOn()) setTimeout(() => bioUnlock(true), 300);
+    } else if (!held && lk.hiddenAt && Date.now() - lk.hiddenAt >= lk.rec.after * 1000) lockNow();
   });
   window.addEventListener('pageshow', (ev) => {
     if (ev.persisted && lk.rec) lockNow();
@@ -5545,11 +6139,13 @@
 
   lockLoad();
   renderLockSettings();
+  bioProbe();
   if (lk.rec) showLock('unlock');
   else document.documentElement.classList.remove('is-locked');
 
   loadState();
-  state.catScope = SCOPES.includes((parseJSON(read(PREFS_KEY)) || {}).catScope) ? parseJSON(read(PREFS_KEY)).catScope : 'everyday';
+  loadPrefs();
+  state.catScope = prefs.catScope;
   sheetLoad();
   syncSymbols();
   // Entries left in Other by an import or an older version get sorted once their description is known.
