@@ -31,6 +31,16 @@ const pause = (page, ms = 400) => page.waitForTimeout(ms);
 // innerText keeps line breaks and the no-break spaces; one plain line is easier to match.
 const text = async (page, sel) => (await page.locator(sel).innerText()).replace(/\s+/g, ' ').trim();
 const settled = (page) => page.waitForFunction(() => !document.querySelector('#sofarCard.is-cued, #sofarCard.is-playing'), null, { timeout: 4000 });
+const ringsStill = (page) => page.waitForFunction(() => document.querySelector('.gauge-unit').textContent && !document.querySelector('#gauges.is-cued, #gauges.is-playing'), null, { timeout: 4000 });
+// A S$2,500 budget with S$299 of it left on the 22nd: S$29.90 a day.
+function budgetSeed(...today) {
+  const list = [['a', '2026-12-05', 'Groceries', 'groceries', 220100], ...today.map((cents, i) => [`t${i}`, '2026-12-22', 'Lunch', 'food', cents])];
+  return {
+    ...emptySeed(),
+    'pocket-ledger:expenses': JSON.stringify(list.map(([id, date, note, cat, cents]) => ({ id, created: 1, date, note, cat, cents }))),
+    'pocket-ledger:settings': JSON.stringify({ budget: 250000, income: null, limits: {} }),
+  };
+}
 
 // Every test opens its own phone, so two can run next to each other.
 describe('today and month', { concurrency: 2 }, () => {
@@ -39,6 +49,7 @@ test('the third ring is this month with bills, split into everyday and bills', a
     await pause(page, 900);
     // S$1,955 everyday and S$1,687 in bills so far.
     assert.equal(await text(page, '#ringBills .gauge-label'), 'With bills');
+    await ringsStill(page);
     assert.equal(await text(page, '#ringBills .gauge-value'), 'S$ 3,641');
     assert.match(await text(page, '#ringBills .gauge-status'), /1,687 bills/);
     assert.match(await page.locator('#ringBills').getAttribute('aria-label'), /With bills: S\$3,641 this month.*S\$1,954 everyday.*S\$1,687 in bills.*S\$138 in bills still to come/);
@@ -46,6 +57,7 @@ test('the third ring is this month with bills, split into everyday and bills', a
     const off = (sel) => page.locator(sel).evaluate((el) => 100 - parseFloat(getComputedStyle(el).strokeDashoffset));
     assert.ok(Math.abs((await off('#ringBills .is-bills')) - 96.3) < 1, 'spent so far');
     assert.ok(Math.abs((await off('#ringBills .is-everyday')) - 51.7) < 1, 'the everyday part');
+    assert.equal(await text(page, '#ringBills .gauge-unit'), '46% bills');
     await page.locator('#ringBills').tap();
     assert.match(await text(page, '#ringDetail'), /S\$1,953\.55 everyday and S\$1,687\.00 in bills/);
     assert.match(await text(page, '#ringDetail'), /S\$138\.40 in bills still to come/);
@@ -168,6 +180,7 @@ test('a bill logged for later in the month is still to come, not spent', async (
   seed['pocket-ledger:expenses'] = JSON.stringify(list);
   await withApp({ seed }, async (page) => {
     await pause(page, 900);
+    await ringsStill(page);
     assert.equal(await text(page, '#ringBills .gauge-value'), 'S$ 3,641');
     assert.match(await page.locator('#ringBills').getAttribute('aria-label'), /S\$638 in bills still to come/);
     await page.locator('#ringBills').tap();
@@ -207,6 +220,9 @@ test('coming back to the app after touching a day starts from today again', asyn
     await page.clock.setFixedTime(new Date(DEC22.getTime() + 10 * 60000));
     await visible(true);
     await page.waitForFunction(() => document.querySelector('#sofarCard.is-playing'), null, { timeout: 2000 });
+    await page.waitForFunction(() => document.querySelector('#gauges.is-playing'), null, { timeout: 2000 }); // and the rings with it
+    await ringsStill(page);
+    assert.equal(await text(page, '#ringBills .gauge-value'), 'S$ 3,641');
     await settled(page);
     assert.equal(await text(page, '#sofarLabel'), 'Everyday');
     assert.equal(await text(page, '#sofarGap'), 'S$997 more');
@@ -328,5 +344,79 @@ test('the home-screen app is called PL and has its own icon set', async () => {
   assert.deepEqual(size('icon-512.png'), { w: 512, h: 512, alpha: false });
   assert.deepEqual(size('icon-maskable-512.png'), { w: 512, h: 512, alpha: false });
   assert.match(fs.readFileSync(path.join(ROOT, 'icons', 'icon.svg'), 'utf8'), /<title>PL<\/title>/);
+});
+
+test('the rings say what share is left, and only when there is something to compare with', async () => {
+  const units = (page) => page.locator('.gauge-unit').evaluateAll((l) => l.map((el) => el.textContent));
+  await withApp({ seed: budgetSeed() }, async (page) => {
+    await ringsStill(page);
+    assert.deepEqual(await units(page), ['100% left', '12% left', 'spent']);
+    assert.match(await page.locator('#ringMonth').getAttribute('aria-label'), /S\$299 left, 12% of a S\$2,500 everyday budget/);
+  });
+  for (const [spent, want] of [[10, '99% left'], [1400, '53% left'], [2980, '<1% left'], [3500, '17% over'], [7800, 'over']]) {
+    await withApp({ seed: budgetSeed(spent) }, async (page) => {
+      await ringsStill(page);
+      assert.equal((await units(page))[0], want, `${spent} cents spent today`);
+    });
+  }
+  await withApp({}, async (page) => {
+    await ringsStill(page);
+    assert.deepEqual(await units(page), ['spent', 'spent', '46% bills'], 'no budget, nothing to be a share of');
+  });
+});
+
+test('the figures in the rings stay clear of the rings on every width', async () => {
+  for (const width of [320, 375, 402]) for (const seed of [budgetSeed(), budgetSeed(3500), plainSeed()]) {
+    await withApp({ seed, width }, async (page) => {
+      await ringsStill(page);
+      const room = await page.locator('.gauge').evaluateAll((list) => list.map((g) => {
+        const v = g.querySelector('.gauge-viz').getBoundingClientRect();
+        const inner = (v.width / 120) * 48; // the inside edge of the ring
+        const range = document.createRange();
+        return Math.min(...['.gauge-value', '.gauge-unit'].map((c) => {
+          range.selectNodeContents(g.querySelector(c));
+          const r = range.getBoundingClientRect();
+          const mid = r.top + r.height / 2 - (v.top + v.height / 2);
+          return inner - Math.hypot(r.width / 2, mid);
+        }));
+      }));
+      for (const px of room) assert.ok(px >= 2, `${width}px: ${room.map((x) => x.toFixed(1))}`);
+    });
+  }
+});
+
+test('the rings sweep round once per opening, not with reduced motion', async () => {
+  await withApp({
+    seed: budgetSeed(),
+    // Every step the month ring takes, from the first moment on.
+    setup: (p) => p.addInitScript(() => {
+      window.steps = [];
+      document.addEventListener('DOMContentLoaded', () => {
+        const unit = document.querySelector('#ringMonth .gauge-unit');
+        new MutationObserver(() => window.steps.push(unit.textContent)).observe(unit, { childList: true, subtree: true, characterData: true });
+      });
+    }),
+  }, async (page) => {
+    await ringsStill(page);
+    const steps = await page.evaluate(() => window.steps.map((x) => parseInt(x.replace('<', ''), 10)).filter((x) => x >= 0));
+    const start = steps.lastIndexOf(0);
+    assert.ok(start >= 0 && steps.length - start > 4, `counts up from 0: ${steps}`);
+    assert.deepEqual(steps.slice(start), [...steps.slice(start)].sort((a, b) => a - b), 'and never back');
+    assert.equal(steps.at(-1), 12);
+    const offset = () => page.locator('#ringMonth .gauge-bar').evaluate((el) => parseFloat(el.style.strokeDashoffset));
+    assert.ok(Math.abs((await offset()) - 88.04) < 0.1, 'the arc ends where it belongs');
+    // Another tab and back isn't an opening.
+    await page.locator('#tabMonth').tap();
+    await page.locator('#tabToday').tap();
+    assert.equal(await page.locator('#gauges.is-cued, #gauges.is-playing').count(), 0);
+    // Logging while nothing plays shows the new share at once.
+    await page.fill('#quickInput', 'lunch 14');
+    await page.press('#quickInput', 'Enter');
+    assert.equal(await text(page, '#ringToday .gauge-unit'), '53% left');
+  });
+  await withApp({ seed: budgetSeed(), reduced: true }, async (page) => {
+    assert.equal(await page.locator('#gauges.is-cued, #gauges.is-playing').count(), 0);
+    assert.equal(await text(page, '#ringMonth .gauge-unit'), '12% left');
+  });
 });
 });

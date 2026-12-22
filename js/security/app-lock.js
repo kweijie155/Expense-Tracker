@@ -6,7 +6,7 @@ import { canHash, fromB64, LOCK_ITER, pinHash, toB64 } from './pin.js';
 import { cover } from '../ui/cover.js';
 import { els, mqReduce } from '../ui/dom.js';
 import { toast } from '../ui/toast.js';
-import { sofarCue } from '../charts/so-far.js';
+import { opened } from '../ui/opening.js';
 
 // A privacy lock for this phone: a 4-digit PIN in front of the ledger. Only a salted PBKDF2 hash is kept,
 // under its own key, so it is never in backups, never synced to Google Sheets, and survives Delete all data.
@@ -209,7 +209,7 @@ function hideLock(animate = true) {
     els.lock.classList.add('is-leaving');
     setTimeout(finish, 230);
   } else finish();
-  if (mode === 'unlock') sofarCue();
+  if (mode === 'unlock') opened();
   const back = lk.back;
   lk.back = null;
   if (back && document.contains(back) && !back.closest('.lock')) back.focus({ preventScroll: true });

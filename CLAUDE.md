@@ -116,6 +116,11 @@ Keep these unless the owner says otherwise.
 - **Status-bar strip:** a solid strip behind the iOS status bar appears once the page scrolls (`body.is-scrolled`), because the app uses `black-translucent`.
 
 ### Rings and This month so far (Today tab)
+- **A percentage sits next to the word under each amount** (Dec 2026, the owner's request): "12% left", "17% over", "22% bills". The amount stays the big figure.
+  - Today and This month: the share of the allowance or budget, the same as the arc. No budget: no percentage, just "spent".
+  - With bills: the bills' share of the figure above it, so amber against grey. No bills paid: "spent".
+  - 100% only when nothing is spent, and more than 100% over shows no percentage. The word is never dropped, because a bare 12% could be read as used.
+  - Turned down: the percentage as the big figure (hides the money, wraps at 320 px) and a tag on the ring (cuts a gap in a ring that should look full).
 - **The With bills ring** is everyday spending (grey) plus bills paid (amber), the same colours as Last 6 months. The full ring is that plus the bills still due, so the open end is what is still to come (a bill logged with a later date counts as still to come). It needs no budget and no pay.
   - The savings rate moved into this ring's details, with the "Add take-home pay" link.
   - With no budget, the first two rings' details offer "Set a budget".
@@ -124,7 +129,7 @@ Keep these unless the owner says otherwise.
   - The figure is in words ("S$997 more"). The lines are named at their ends, and the gap between them is shaded.
   - Touching the line shows both months up to that day in the same figures. There's no floating tip, as there's no room for one.
   - Nothing up: it shows the biggest fall. Nothing last month: the top category, against everything. Nothing in either month: no card.
-  - **The entrance plays once per opening,** when the card is on screen and the lock is off (`sofarCue`, `sofarTry`, `sofarDone`): lines draw, bars grow, figures count up, about 1.5 s in all. Unlocking, or coming back after five minutes, counts as opening. Changing tab doesn't.
+  - **The entrance plays once per opening,** when the card is on screen and the lock is off (`ui/opening.js`): lines draw, bars grow, figures count up, about 1.5 s in all. Unlocking, or coming back after five minutes, counts as opening. Changing tab doesn't. The rings use the same moment: they sweep round one after the other, everyday before bills, while their figures count up.
 - Overdue bills and category limits lost their line in Today's focus. The Bills card and By category still show them.
 
 ### Day by day (calendar heatmap)
@@ -203,10 +208,10 @@ Keep these unless the owner says otherwise.
 - **Ring VoiceOver labels give the figures only.** `aria-expanded` already says the ring opens details.
 
 ### Motion
-- **The Today chart's entrance is the one longer animation** (see This month so far). Everything else stays short.
+- **Opening the app is the one longer animation:** the rings and the chart on Today, together, about 1.5 s (see This month so far). Everything else stays short. A new card that should join in uses `entrance` from `ui/opening.js`.
 - **Entrances** use `cubic-bezier(0.16, 1, 0.3, 1)`. Sheets slide up over 0.32 s with `cubic-bezier(0.32, 0.72, 0, 1)`.
 - **Exits are faster:** 0.2 s ease-in.
-- **Ring fill:** 0.6 s. **Chip press:** scale 0.96.
+- **Ring fill** after a change: 0.6 s. **Chip press:** scale 0.96.
 - **Reduced motion means gentler, not none.** Nothing moves; sheets, toasts and feedback fade in over 0.12 s.
 
 ### Considered and turned down (Dec 2026 review)

@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="PL">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="pocket-ledger-version" content="pocket-ledger-safer-data-2026-12-22">
+<meta name="pocket-ledger-version" content="pocket-ledger-ring-percent-2026-12-22">
 <script>
   // App lock: hide the ledger before anything paints when a PIN is set. The main script shows the keypad.
   try { if (localStorage.getItem('pocket-ledger:lock')) document.documentElement.classList.add('is-locked'); } catch (err) {}
@@ -76,6 +76,7 @@
 <link rel="modulepreload" href="js/ui/import-csv.js">
 <link rel="modulepreload" href="js/ui/import.js">
 <link rel="modulepreload" href="js/ui/one-offs.js">
+<link rel="modulepreload" href="js/ui/opening.js">
 <link rel="modulepreload" href="js/ui/quick-add.js">
 <link rel="modulepreload" href="js/ui/recap.js">
 <link rel="modulepreload" href="js/ui/recovery.js">
@@ -189,7 +190,7 @@
       </section>
 
       <section class="card" aria-label="At a glance">
-        <div class="gauges">
+        <div id="gauges" class="gauges">
           <button id="ringToday" type="button" class="gauge" data-ring="today" aria-expanded="false" aria-controls="ringDetail">
             <span class="gauge-viz" aria-hidden="true">
               <svg viewBox="0 0 120 120"><g transform="rotate(-90 60 60)"><circle class="gauge-track" cx="60" cy="60" r="52"/><circle class="gauge-bar" cx="60" cy="60" r="52" pathLength="100"/></g></svg>

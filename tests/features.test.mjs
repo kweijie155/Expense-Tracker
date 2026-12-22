@@ -306,8 +306,10 @@ test('Face ID unlocks the app; the PIN stays as the way back in', async () => {
     await page.reload();
     await pause(page, 1000);
     assert.ok(await page.locator('#lock').isVisible());
+    assert.equal(await page.locator('#gauges.is-cued').count(), 1, 'the rings wait behind the lock');
     await page.faceId(true);
     await page.locator('#lockBio').tap();
+    await page.waitForFunction(() => document.querySelector('#gauges.is-playing'), null, { timeout: 5000 });
     await page.waitForFunction(() => document.getElementById('lock').hidden, null, { timeout: 5000 });
     // Turning it off leaves the PIN alone.
     await page.locator('#settingsBtn').tap();

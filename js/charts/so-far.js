@@ -2,12 +2,13 @@
 import { CAT_COLOR, catName } from '../domain/categories.js';
 import { compactWhole } from '../domain/money.js';
 import { state, sym, whole } from '../state.js';
-import { els, h, mqReduce, sv } from '../ui/dom.js';
+import { els, h, sv } from '../ui/dom.js';
 import { monthLong, monthShort, range, shareText } from '../ui/format.js';
+import { eased, entrance } from '../ui/opening.js';
 
 // This month so far (Today): everyday spending day by day against the same days last month, and the category
 // that moved most.
-export const sofar = { state: 'idle', seen: false, nums: [], hide: null, timer: 0, hiddenAt: 0 };
+export const sofar = { nums: [], hide: null };
 // What the right side shows: the biggest rise; if nothing is up, the biggest fall; with nothing to compare, the top category.
 export function sofarMove(ds) {
   if (!ds.prevToDate) return ds.topCat ? { ...ds.topCat, kind: 'top' } : null;
@@ -166,7 +167,7 @@ function renderSofarChart(compare) {
     return `${by}: ${Math.abs(gap) < 50 ? 'no change' : `${whole(Math.abs(gap))} ${gap > 0 ? 'more' : 'less'}`}. ${whole(cur)}, against ${whole(prev)} by ${Math.min(day, ds.cutoff)} ${monthLong(ds.prev)}`;
   };
   look = (day) => {
-    sofarDone();
+    sofarIn.done();
     els.sofarDay.value = String(day);
     els.sofarDay.setAttribute('aria-valuetext', describe(day));
     cross.setAttribute('x1', f(X(day)));
@@ -207,34 +208,13 @@ function renderSofarChart(compare) {
     els.sofarDay.setAttribute('aria-valuetext', describe(days));
   }
 }
-// The entrance plays once each time the app is opened, when the card is on screen and the lock is off.
-export function sofarCue() {
-  if (mqReduce.matches || !window.IntersectionObserver || sofar.state === 'playing') return;
-  if (sofar.hide) sofar.hide(); // a day still being looked at
-  sofar.state = 'cued';
-  els.sofarCard.classList.add('is-cued');
-  sofarTry();
-}
-export function sofarTry() {
-  if (sofar.state !== 'cued' || !sofar.seen || document.hidden || document.documentElement.classList.contains('is-locked')) return;
-  sofar.state = 'playing';
-  els.sofarCard.classList.replace('is-cued', 'is-playing');
-  let t0 = null;
-  const step = (t) => {
-    if (sofar.state !== 'playing') return;
-    if (t0 == null) t0 = t;
-    const x = Math.min(1, (t - t0) / 1100);
-    for (const paint of sofar.nums) paint(1 - (1 - x) ** 3);
-    if (x < 1) requestAnimationFrame(step);
-  };
-  requestAnimationFrame(step);
-  clearTimeout(sofar.timer);
-  sofar.timer = setTimeout(sofarDone, 2000);
-}
-function sofarDone() {
-  clearTimeout(sofar.timer);
-  if (sofar.state === 'idle') return;
-  sofar.state = 'idle';
-  els.sofarCard.classList.remove('is-cued', 'is-playing');
-  if (!sofar.hide) for (const paint of sofar.nums) paint(1);
-}
+// The lines draw and the bars grow in CSS (is-playing); the figures count up here.
+const sofarIn = entrance(els.sofarCard, {
+  ms: 2000,
+  rootMargin: '0px 0px -60px 0px',
+  reset: () => { if (sofar.hide) sofar.hide(); }, // a day still being looked at
+  paint: (t) => {
+    if (sofar.hide && t === Infinity) return; // the figures are the day's
+    for (const draw of sofar.nums) draw(eased(t, 0, 1100));
+  },
+});

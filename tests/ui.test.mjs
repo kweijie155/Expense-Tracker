@@ -151,7 +151,7 @@ test('dragging the handle down closes a sheet; a short drag springs back', async
 
 test('over budget, the rings fill in the alert colour instead of going blank', async () => {
   await withApp({ seed: overSeed() }, async (page) => {
-    await page.waitForTimeout(1000);
+    await page.waitForFunction(() => document.querySelector('.gauge-unit').textContent && !document.querySelector('#gauges.is-cued, #gauges.is-playing'));
     for (const id of ['#ringToday', '#ringMonth']) {
       const bar = await page.locator(`${id} .gauge-bar`).evaluate((el) => ({ cls: el.getAttribute('class'), opacity: getComputedStyle(el).opacity, offset: parseFloat(getComputedStyle(el).strokeDashoffset) }));
       assert.match(bar.cls, /lv-alert/, id);

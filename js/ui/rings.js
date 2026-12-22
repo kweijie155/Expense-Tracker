@@ -4,6 +4,8 @@ import { compactWhole } from '../domain/money.js';
 import { joinAnd, plural } from '../domain/text.js';
 import { money, state, sym, whole } from '../state.js';
 import { els, h } from './dom.js';
+import { shareText } from './format.js';
+import { eased, entrance } from './opening.js';
 import { openSettings } from './settings-form.js';
 
 const symSpan = () => h('span', { class: 'gauge-sym' }, sym());
@@ -12,20 +14,31 @@ function setRing(btn, opt) {
   // Over budget, the ring fills completely in the alert colour, so it reads as "past the limit"
   // rather than an empty, finished ring.
   bar.setAttribute('class', `gauge-bar lv-${opt.over ? 'alert' : opt.status.level}`);
-  setArc(bar, opt.over ? 1 : opt.frac);
-  setRingText(btn, opt);
+  setRingText(btn, opt, (part) => setArc(bar, part * (opt.over ? 1 : opt.frac)));
 }
 function setArc(bar, share) {
   const frac = Math.max(0, Math.min(1, share || 0));
   bar.style.strokeDashoffset = String(100 - frac * 100);
   bar.style.opacity = frac > 0.001 ? '1' : '0'; // a round cap would leave a dot on an empty ring
 }
-function setRingText(btn, opt) {
+// The share of the whole in the middle of a ring. Only a full ring says 100%, and only an empty one 0%.
+const pctText = (share) => (share > 0.99 && share < 1 ? '99%' : shareText(share));
+// draws: how a ring looks part of the way through its entrance (1 = at rest).
+const draws = new Map();
+function setRingText(btn, opt, arcs) {
   const value = btn.querySelector('.gauge-value');
-  value.replaceChildren(...opt.value);
-  value.classList.toggle('is-long', String(opt.value[opt.value.length - 1]).length > 4);
+  const amount = h('span', null);
+  value.replaceChildren(symSpan(), amount);
+  value.classList.toggle('is-long', compactWhole(opt.cents).length > 4);
   const unit = btn.querySelector('.gauge-unit');
-  unit.textContent = opt.unit;
+  const pct = opt.pct == null ? null : h('b', null);
+  unit.replaceChildren(...(pct ? [pct, ' '] : []), opt.unit);
+  draws.set(btn, (part) => {
+    arcs(part);
+    amount.textContent = compactWhole(opt.cents * part);
+    if (pct) pct.textContent = pctText(opt.pct * part);
+  });
+  draws.get(btn)(1);
   unit.classList.toggle('is-over', Boolean(opt.over));
   const st = btn.querySelector('.gauge-status');
   st.className = `gauge-status status lv-${opt.status.level}`;
@@ -33,6 +46,17 @@ function setRingText(btn, opt) {
   btn.setAttribute('aria-label', opt.aria);
   btn.setAttribute('aria-expanded', String(state.ring === btn.dataset.ring));
 }
+
+// On opening, the rings sweep round one after the other while their figures count up.
+const ringsIn = entrance(els.gauges, {
+  ms: 1300,
+  paint: (t) => [...draws.values()].forEach((draw, i) => draw(eased(t, i * 110, 1000))),
+});
+
+// What is left (or over) against its whole. More than twice the allowance gets no percentage: "161% over" of S$30 says
+// less than the amount does.
+const ratio = (left, all) => (all > 0 && left > -all ? Math.abs(left) / all : null);
+const share = (left, all) => (ratio(left, all) == null ? '' : `, ${pctText(ratio(left, all))}`);
 
 // This month's bills: gone out by today, and still to come (due, or logged with a later date).
 const billsSoFar = (ds) => ({ paid: ds.billsPaid - ds.billsLater, due: ds.billsDue + ds.billsLater });
@@ -44,13 +68,14 @@ export function renderRings() {
     setRing(els.ringToday, {
       frac: ds.allowance > 0 ? Math.max(0, ds.leftToday) / ds.allowance : 0,
       over,
-      value: [symSpan(), compactWhole(Math.abs(ds.leftToday))],
+      cents: Math.abs(ds.leftToday),
+      pct: ratio(ds.leftToday, ds.allowance),
       unit: over ? 'over' : 'left',
       status: t,
-      aria: `Today: ${whole(Math.abs(ds.leftToday))} ${over ? 'over' : 'left'} of a ${whole(ds.allowance)} allowance. ${t.word}.`,
+      aria: `Today: ${whole(Math.abs(ds.leftToday))} ${over ? 'over' : 'left'}${share(ds.leftToday, ds.allowance)} of a ${whole(ds.allowance)} allowance. ${t.word}.`,
     });
   } else {
-    setRing(els.ringToday, { frac: 0, value: [symSpan(), compactWhole(ds.flexToday)], unit: 'spent', status: t, aria: `Today: ${whole(ds.flexToday)} spent. No budget set.` });
+    setRing(els.ringToday, { frac: 0, cents: ds.flexToday, unit: 'spent', status: t, aria: `Today: ${whole(ds.flexToday)} spent. No budget set.` });
   }
 
   const p = paceStatus(ds) || { level: 'none', word: 'No budget' };
@@ -59,13 +84,14 @@ export function renderRings() {
     setRing(els.ringMonth, {
       frac: Math.max(0, ds.leftMonth) / ds.budget,
       over,
-      value: [symSpan(), compactWhole(Math.abs(ds.leftMonth))],
+      cents: Math.abs(ds.leftMonth),
+      pct: ratio(ds.leftMonth, ds.budget),
       unit: over ? 'over' : 'left',
       status: p,
-      aria: `This month: ${whole(Math.abs(ds.leftMonth))} ${over ? 'over' : 'left'} of a ${whole(ds.budget)} everyday budget. ${p.word}.`,
+      aria: `This month: ${whole(Math.abs(ds.leftMonth))} ${over ? 'over' : 'left'}${share(ds.leftMonth, ds.budget)} of a ${whole(ds.budget)} everyday budget. ${p.word}.`,
     });
   } else {
-    setRing(els.ringMonth, { frac: 0, value: [symSpan(), compactWhole(ds.flexToDate)], unit: 'spent', status: p, aria: `This month: ${whole(ds.flexToDate)} spent. No budget set.` });
+    setRing(els.ringMonth, { frac: 0, cents: ds.flexToDate, unit: 'spent', status: p, aria: `This month: ${whole(ds.flexToDate)} spent. No budget set.` });
   }
   // The dot marks an even pace: a ring that reaches past it means you are under.
   els.ringTick.setAttribute('transform', `rotate(${((1 - ds.d / ds.dim) * 360).toFixed(1)} 60 60)`);
@@ -79,15 +105,21 @@ export function renderRings() {
   const [billsArc, gapArc, dayArc] = ['is-bills', 'is-gap', 'is-everyday'].map((c) => els.ringBills.querySelector(`.${c}`));
   const daily = full ? ds.flexToDate / full : 0;
   const both = ds.flexToDate > 0 && paid > 0;
-  setArc(billsArc, full && paid ? spent / full : 0);
-  setArc(gapArc, both ? daily + 0.014 : 0);
-  setArc(dayArc, daily);
   setRingText(els.ringBills, {
-    value: [symSpan(), compactWhole(spent)],
-    unit: 'spent',
+    cents: spent,
+    pct: paid ? paid / spent : null,
+    unit: paid ? 'bills' : 'spent',
     status: paid ? { level: 'bills', word: `${compactWhole(paid)} bills` } : { level: 'none', word: due ? 'None paid yet' : 'No bills' },
-    aria: `With bills: ${whole(spent)} this month. ${whole(ds.flexToDate)} everyday, ${whole(paid)} in bills.${due ? ` ${whole(due)} in bills still to come.` : ''}`,
+    aria: `With bills: ${whole(spent)} this month. ${whole(ds.flexToDate)} everyday, ${whole(paid)} in bills${paid ? ` (${pctText(paid / spent)})` : ''}.${due ? ` ${whole(due)} in bills still to come.` : ''}`,
+  }, (part) => {
+    // One sweep: everyday first, then on into the bills.
+    const at = full ? (part * spent) / full : 0;
+    const inBills = paid > 0 && at > daily;
+    setArc(billsArc, inBills ? at : 0);
+    setArc(gapArc, both && inBills ? daily + 0.014 : 0);
+    setArc(dayArc, Math.min(at, daily));
   });
+  ringsIn.redrawn();
   renderRingDetail();
 }
 

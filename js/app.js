@@ -5,6 +5,7 @@ import { loadPrefs, prefs } from './storage/prefs.js';
 import { state } from './state.js';
 import { startLock } from './security/app-lock.js';
 import { els, mqNarrow } from './ui/dom.js';
+import { opened, resumed } from './ui/opening.js';
 import { drawFooter } from './ui/footer.js';
 import { syncSymbols } from './ui/forms.js';
 import { render, setPainters } from './ui/redraw.js';
@@ -14,7 +15,7 @@ import { closeSheet, onSheetClose, sheetIsOpen } from './ui/sheet.js';
 import { renderSheet, startSync, sync, SYNC_KEYS } from './ui/sync-panel.js';
 import { toast } from './ui/toast.js';
 import { chartHide, renderChart } from './charts/month-chart.js';
-import { renderSofar, sofar, sofarCue, sofarTry } from './charts/so-far.js';
+import { renderSofar, sofar } from './charts/so-far.js';
 import { onUpdate, updateReady, useUpdate } from './offline.js';
 
 setPainters({ screen: drawScreen, review: drawReview, footer: drawFooter });
@@ -47,16 +48,17 @@ window.addEventListener('storage', (ev) => {
   return undefined;
 });
 
+let hiddenAt = 0;
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) {
     if (!saving.durable && saveAgain()) render();
     checkToday();
     if (updateWaits || updateReady()) offerUpdate();
   }
-  // Back after a while counts as opening the app again, so the Today chart draws once more.
-  if (document.hidden) sofar.hiddenAt = Date.now();
-  else if (sofar.hiddenAt && Date.now() - sofar.hiddenAt > 5 * 60000) sofarCue();
-  else sofarTry();
+  // Back after a while counts as opening the app again, so the rings and the chart on Today draw once more.
+  if (document.hidden) hiddenAt = Date.now();
+  else if (hiddenAt && Date.now() - hiddenAt > 5 * 60000) opened();
+  else resumed();
 });
 window.addEventListener('pageshow', checkToday);
 window.addEventListener('focus', checkToday);
@@ -115,11 +117,5 @@ renderSheet();
 // Changes made just before the app last closed go out now.
 setTimeout(() => sync.wake(), 1500);
 requestAnimationFrame(() => document.body.classList.add('ready'));
-if (window.IntersectionObserver) {
-  new IntersectionObserver((seen) => {
-    sofar.seen = seen[seen.length - 1].isIntersecting;
-    sofarTry();
-  }, { threshold: 0.5, rootMargin: '0px 0px -60px 0px' }).observe(els.sofarCard);
-  sofarCue();
-}
+opened();
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => renderChart());
