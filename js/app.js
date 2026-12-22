@@ -10,12 +10,12 @@ import { syncSymbols } from './ui/forms.js';
 import { render, setPainters } from './ui/redraw.js';
 import { checkToday, drawReview, drawScreen } from './ui/screen.js';
 import { disarmClear } from './ui/settings-form.js';
-import { closeSheet, onSheetClose } from './ui/sheet.js';
+import { closeSheet, onSheetClose, sheetIsOpen } from './ui/sheet.js';
 import { renderSheet, startSync, sync, SYNC_KEYS } from './ui/sync-panel.js';
 import { toast } from './ui/toast.js';
 import { chartHide, renderChart } from './charts/month-chart.js';
 import { renderSofar, sofar, sofarCue, sofarTry } from './charts/so-far.js';
-import './offline.js';
+import { onUpdate, updateReady, useUpdate } from './offline.js';
 
 setPainters({ screen: drawScreen, review: drawReview, footer: drawFooter });
 onSaved(() => sync.soon());
@@ -51,6 +51,7 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden) {
     if (!saving.durable && saveAgain()) render();
     checkToday();
+    if (updateWaits || updateReady()) offerUpdate();
   }
   // Back after a while counts as opening the app again, so the Today chart draws once more.
   if (document.hidden) sofar.hiddenAt = Date.now();
@@ -63,11 +64,16 @@ setInterval(() => {
   if (!document.hidden) checkToday();
 }, 60000);
 
-// The installed app announces a new version once it has taken over (see the phone build's start-up script).
-// Nothing reloads by itself, so a half-filled sheet is never lost.
-window.addEventListener('pocket-ledger:update', () => {
-  toast('Update ready.', { label: 'Reload', run: () => location.reload() }, 20000);
-});
+// A new version is offered when there is nothing a reload could lose: no open form, and nothing that isn't saved yet.
+let updateWaits = false;
+function offerUpdate() {
+  updateWaits = true;
+  if (sheetIsOpen() || (!saving.durable && !state.recovery)) return;
+  updateWaits = false;
+  toast('Update ready.', { label: 'Reload', run: useUpdate }, 20000);
+}
+onUpdate(offerUpdate);
+onSheetClose(() => { if (updateWaits) setTimeout(() => { if (updateWaits) offerUpdate(); }, 4000); }); // after what closing had to say
 
 startSync();
 

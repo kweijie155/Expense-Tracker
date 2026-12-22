@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { appFiles, stamped } from '../scripts/stamp.mjs';
 import { ROOT, filesUnder } from './helpers.mjs';
 
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
@@ -34,10 +35,11 @@ test('the rules and the store never touch the page, storage or the network', () 
   }
 });
 
-test('the offline copy and the preloads list every file of the app', () => {
-  const sw = read('sw.js');
+test('sw.js and index.html are stamped with the files as they are now, and with one version', () => {
+  const out = stamped(appFiles(ROOT), (f) => fs.readFileSync(path.join(ROOT, f)));
+  for (const f of ['index.html', 'sw.js']) assert.ok(read(f) === out[f], `${f} is out of date: run "npm run stamp"`);
   const html = read('index.html');
-  for (const f of [...modules, ...filesUnder('styles')]) assert.ok(sw.includes(`'${f}'`), `${f} is in sw.js`);
-  for (const f of modules) if (f !== 'js/app.js') assert.ok(html.includes(`<link rel="modulepreload" href="${f}">`), `${f} is preloaded`);
-  for (const [, f] of html.matchAll(/(?:modulepreload|stylesheet)" href="([^"]+)"/g)) assert.ok(fs.existsSync(path.join(ROOT, f)), `${f} exists`);
+  assert.equal(/const VERSION = '([^']+)'/.exec(read('sw.js'))[1], /pocket-ledger-version" content="([^"]+)"/.exec(html)[1]);
+  for (const f of [...modules, ...filesUnder('styles')]) assert.ok(read('sw.js').includes(`  '${f}': 'sha256-`), f);
+  for (const [, f] of html.matchAll(/(?:modulepreload|stylesheet|icon|manifest)" href="([^"]+)"/g)) assert.ok(out['sw.js'].includes(`'${f}'`), `${f} is kept for offline`);
 });

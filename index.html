@@ -91,9 +91,12 @@
 <link rel="modulepreload" href="js/ui/toast.js">
 <link rel="modulepreload" href="js/ui/trend.js">
 <!-- modules:end -->
-<script type="module" src="js/app.js" blocking="render"></script>
+<script type="module" src="js/app.js" blocking="render" onerror="document.documentElement.classList.add('not-loaded')"></script>
+<style>.not-loaded .shell, .not-loaded .tabbar { display: none } html:not(.not-loaded) #notLoaded { display: none }</style>
 </head>
 <body data-tab="today">
+<!-- Only when part of the app is missing, as when the connection drops in the middle of an update. -->
+<p id="notLoaded" role="alert" style="max-width: 420px; margin: 0 auto; padding: 30vh 24px 0; color: #eef1f2; font: 16px/1.5 system-ui, sans-serif">Pocket Ledger didn't load completely. Your entries are safe on this phone. Connect to the internet and open the app again.</p>
 <div class="glow" aria-hidden="true"></div>
 <div class="statusbar" aria-hidden="true"></div>
 <div class="shell">

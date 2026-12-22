@@ -10,19 +10,26 @@ const require = createRequire(import.meta.url);
 
 const TYPES = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.txt': 'text/plain' };
 
-export function serve() {
-  const server = http.createServer((req, res) => {
-    const url = new URL(req.url, 'http://x');
-    const rel = decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname);
+// base: the folder the app is served from, as on GitHub Pages. changed: files served in place of the ones on disk
+// (null: missing). down: drops every connection, as with no internet.
+export function serve({ base = '/' } = {}) {
+  const site = { changed: new Map(), down: false };
+  site.server = http.createServer((req, res) => {
+    if (site.down) return req.socket.destroy();
+    const at = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    const rel = at.startsWith(base) ? at.slice(base.length) || 'index.html' : at;
+    const type = TYPES[path.extname(rel)] || 'application/octet-stream';
     const file = path.join(ROOT, rel);
-    if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
-      res.writeHead(404);
-      return res.end();
+    const changed = site.changed.get(rel);
+    if (changed === null || (changed === undefined && (!at.startsWith(base) || !file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()))) {
+      res.writeHead(404, { 'content-type': 'text/plain' });
+      return res.end('Not found');
     }
-    res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream' });
-    fs.createReadStream(file).pipe(res);
+    res.writeHead(200, { 'content-type': type });
+    if (changed !== undefined) return res.end(changed);
+    return fs.createReadStream(file).pipe(res);
   });
-  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({ server, url: `http://127.0.0.1:${server.address().port}/` })));
+  return new Promise((resolve) => site.server.listen(0, '127.0.0.1', () => resolve(Object.assign(site, { url: `http://127.0.0.1:${site.server.address().port}${base}` }))));
 }
 
 // 10am on Monday 21 December 2026 in Singapore: the demo data is built from "today".
@@ -34,14 +41,15 @@ export async function launch() {
 }
 
 // A fresh phone-sized page. seed: localStorage values written before the app starts.
+// workers: with the service worker (offline copy), which other tests do without.
 // now: the fixed clock (the demo data is built from it). host: 'localhost' where an IP address won't do, as for passkeys.
-export async function openApp(browser, base, { width = 390, height = 844, seed = null, reduced = false, blockStorage = false, now = NOW, host = null, setup = null } = {}) {
+export async function openApp(browser, base, { width = 390, height = 844, seed = null, reduced = false, blockStorage = false, now = NOW, host = null, setup = null, workers = false } = {}) {
   const ctx = await browser.newContext({
     viewport: { width, height },
     isMobile: true,
     hasTouch: true,
     timezoneId: 'Asia/Singapore',
-    serviceWorkers: 'block',
+    serviceWorkers: workers ? 'allow' : 'block',
     reducedMotion: reduced ? 'reduce' : 'no-preference',
   });
   const page = await ctx.newPage();
