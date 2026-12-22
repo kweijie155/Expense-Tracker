@@ -5,6 +5,7 @@ import { b64u, bioName, BioName, clientOk, fromB64u } from './passkey.js';
 import { canHash, fromB64, LOCK_ITER, pinHash, toB64 } from './pin.js';
 import { cover } from '../ui/cover.js';
 import { els, mqReduce } from '../ui/dom.js';
+import { soften } from '../ui/motion.js';
 import { toast } from '../ui/toast.js';
 import { opened } from '../ui/opening.js';
 
@@ -76,6 +77,7 @@ const TITLES = {
 };
 function setStep(key, msg) {
   const [title, sub] = TITLES[key];
+  if (els.lockTitle.textContent !== title && !els.lock.hidden) soften(els.lockTitle);
   els.lockTitle.textContent = title;
   lockMsg(msg != null ? msg : sub, false);
   lk.digits = '';
@@ -207,7 +209,7 @@ function hideLock(animate = true) {
   };
   if (animate && !mqReduce.matches) {
     els.lock.classList.add('is-leaving');
-    setTimeout(finish, 230);
+    setTimeout(finish, 260);
   } else finish();
   if (mode === 'unlock') opened();
   const back = lk.back;

@@ -1,15 +1,23 @@
 /* Reduced motion. */
-/* Reduced motion: nothing slides, scales or shakes, and the rings and bars jump to their values. Short
-   fades (120ms) stay, so a sheet or a confirmation still reads as appearing rather than flashing in. */
+/* Nothing slides, scales, draws or shakes, and the rings and bars jump to their values. Short fades (120ms) stay, so a
+   sheet or a confirmation still reads as appearing rather than flashing in. js/ui/motion.js does the same for what it
+   plays, and js/ui/opening.js doesn't play at all. */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
     animation-iteration-count: 1 !important;
     transition-property: opacity, color, background-color, border-color, fill, stroke !important;
     transition-duration: 0.12s !important;
+    transition-delay: 0s !important;
     scroll-behavior: auto !important;
   }
-  .sheet-panel, .sheet-scrim, .quick-done, .gauge-detail, .toast { animation: fade-in 0.12s ease-out !important; }
-  .sheet.is-closing .sheet-panel, .sheet.is-closing .sheet-scrim { animation: fade-out 0.12s ease-in forwards !important; }
-  .repeat:active, .tab:active svg, .tab-log:active span, .quick-add:active, .btn:active, .lock-key:active, .lock-key.is-press { transform: none !important; }
+  /* Where they belong from the start; only the fade is left. */
+  .sheet-panel { opacity: 0; }
+  .sheet .sheet-panel, .sheet.is-open .sheet-panel { transform: none; }
+  .sheet.is-open .sheet-panel { opacity: 1; }
+  .sheet.is-held .sheet-panel { transition: none !important; }
+  .toast, .toast.is-up { transform: translateX(-50%); }
+  .lock-hero, .lock.is-leaving .lock-hero, .lock.is-leaving .lock-pad, .lock-hero:has(.is-ok) { transform: none; }
+  :is(button, .btn, .chip, .tab):active, .tab:active svg, .tab-log:active span, .lock-key.is-press { transform: none !important; }
 }

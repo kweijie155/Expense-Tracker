@@ -1,6 +1,7 @@
 // Errors and fields shared by the forms.
 import { decimals, sym } from '../state.js';
 import { els } from './dom.js';
+import { shake } from './motion.js';
 
 // What is wrong with a field, until it is put right: input -> { box, msgEl, check }.
 const wrong = new Map();
@@ -26,7 +27,10 @@ export function validate(form, fields) {
     if (text) fieldError(f.input, f.box, f.msg, text, f.check);
   }
   const bad = form.querySelector('[aria-invalid="true"]');
-  if (bad) bad.focus();
+  if (bad) {
+    bad.focus();
+    shake((wrong.get(bad) || {}).box || bad);
+  }
   return !bad;
 }
 // An error goes as soon as its field is right, and stays while it isn't. One field can settle another (the currency

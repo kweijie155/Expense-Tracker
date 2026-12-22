@@ -1,17 +1,22 @@
 // Day by day.
 import { catName, total } from '../domain/categories.js';
 import { heatLevels } from '../domain/chart-math.js';
-import { pad } from '../domain/dates.js';
+import { monthKey, pad } from '../domain/dates.js';
 import { dayTotals, firstTracked } from '../domain/insights.js';
 import { plural } from '../domain/text.js';
 import { effBudget, money, state, whole } from '../state.js';
 import { els, h, smooth } from './dom.js';
 import { renderLedger } from './entries.js';
 import { monthYear, scopeName, weekdayDate } from './format.js';
+import { glide, rise, soften } from './motion.js';
+import { entrance } from './opening.js';
 import { paintFilterChip, paintScope } from './rows.js';
 
 // ---- Day by day: a calendar of everyday spending for the month in view. A tapped day keeps its figures showing. ----
 let calPick = null;
+// On opening, the colour runs over the month from its first corner to its last (CSS, by each day's --d).
+entrance(els.calendar, { ms: 950, threshold: 0.4 });
+let calKey = '';
 export function renderCalendar() {
   const rv = state.review;
   if (calPick && calPick.slice(0, 7) !== rv.key) calPick = null;
@@ -44,7 +49,20 @@ export function renderCalendar() {
     const label = `${weekdayDate(date)}${isToday ? ', today' : ''}: ${calAmount(cents)}${n ? `, ${plural(n, 'entry', 'entries')}` : ''}`;
     cells.push(h('button', { type: 'button', class: `cal-day${isToday ? ' is-today' : ''}`, data: { day: String(d), lv: String(heat.levels[d - 1]), date }, 'aria-pressed': String(date === calPick), 'aria-label': label }, String(d)));
   }
-  els.calendar.replaceChildren(...cells);
+  // The same month in another view: the days stay and change colour, instead of being put in again.
+  const key = `${monthKey(state.view)} ${state.today}`;
+  const same = calKey === key && els.calendar.childElementCount === cells.length;
+  calKey = key;
+  if (same) {
+    cells.forEach((cell, i) => {
+      const old = els.calendar.children[i];
+      for (const a of ['data-lv', 'aria-pressed', 'aria-label']) if (cell.hasAttribute(a)) old.setAttribute(a, cell.getAttribute(a));
+    });
+  } else {
+    // Along the diagonal, each step a little shorter than the one before.
+    cells.forEach((cell, i) => cell.style.setProperty('--d', `${Math.round(420 * (1 - (1 - (Math.floor(i / 7) + (i % 7)) / 12) ** 1.5))}ms`));
+    els.calendar.replaceChildren(...cells);
+  }
   els.calendar.setAttribute('aria-label', `${cat ? catName(cat) : scopeName(scope)} per day, ${monthYear(state.view)}`);
   els.calMeta.textContent = rv.isFuture ? 'Not started' : cat ? `on ${plural(spendDays, 'day', 'days')}` : plural(noSpend, 'no-spend day', 'no-spend days');
   const [c1, c2, c3] = heat.cuts;
@@ -86,9 +104,12 @@ function renderCalDetail() {
 els.calendar.addEventListener('click', (ev) => {
   const day = ev.target.closest('.cal-day[data-date]');
   if (!day) return;
+  const open = Boolean(calPick);
   calPick = calPick === day.dataset.date ? null : day.dataset.date;
   for (const b of els.calendar.querySelectorAll('.cal-day[data-date]')) b.setAttribute('aria-pressed', String(b.dataset.date === calPick));
-  renderCalDetail();
+  glide(renderCalDetail);
+  if (open) soften(els.calDetailText);
+  else rise(els.calDetail);
   // Keep the figures in sight, clear of the tab bar.
   if (calPick) els.calDetail.scrollIntoView({ behavior: smooth(), block: 'nearest' });
 });

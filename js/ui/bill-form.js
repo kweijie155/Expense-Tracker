@@ -9,6 +9,7 @@ import { amountForInput, decimals, forgetLearned, money, state } from '../state.
 import { els, h, mqFine } from './dom.js';
 import { notSaved } from './format.js';
 import { clearErrors, radio, setRadio, validate } from './forms.js';
+import { leave } from './motion.js';
 import { render } from './redraw.js';
 import { closeSheet, openSheet } from './sheet.js';
 import { toast } from './toast.js';
@@ -101,6 +102,8 @@ function onBillDelete() {
   const i = state.bills.findIndex((x) => x.id === state.editingBillId);
   closeSheet();
   if (i < 0) return render();
+  const row = els.billsList.querySelector(`[data-bill="${CSS.escape(state.bills[i].id)}"]`);
+  leave(row && row.closest('li'));
   const [removed] = state.bills.splice(i, 1);
   // Its payments stay as Bills entries, tied to nothing.
   const were = new Map(state.expenses.filter((e) => e.billId === removed.id).map((e) => [e.id, { billFor: e.billFor, settles: e.settles }]));

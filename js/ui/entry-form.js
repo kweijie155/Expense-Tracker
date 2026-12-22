@@ -11,6 +11,7 @@ import { amountForInput, decimals, forgetLearned, learnedNow, money, state } fro
 import { els, h, mqFine } from './dom.js';
 import { notSaved } from './format.js';
 import { clearErrors, radio, setRadio, validate } from './forms.js';
+import { leave } from './motion.js';
 import { render } from './redraw.js';
 import { flash } from './rows.js';
 import { closeSheet, openSheet } from './sheet.js';
@@ -165,6 +166,8 @@ function onEntryDelete() {
   const i = state.expenses.findIndex((x) => x.id === state.editingId);
   closeSheet();
   if (i < 0) return render();
+  const row = els.ledger.querySelector(`[data-id="${CSS.escape(state.expenses[i].id)}"]`);
+  leave(row && row.closest('li'));
   const [removed] = state.expenses.splice(i, 1);
   forgetLearned();
   const saved = persist();

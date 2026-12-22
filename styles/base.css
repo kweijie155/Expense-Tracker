@@ -25,13 +25,17 @@ body[data-mood="alert"] { --mood: var(--alert); --glow: var(--glow-alert); }
 body.sheet-open { overflow: hidden; }
 h1, h2, h3 { text-wrap: balance; }
 
-/* Ambient glow tinted by this month's pace, the way Oura tints by readiness. */
+/* Ambient glow tinted by this month's pace, the way Oura tints by readiness. It changes colour slowly, and only here:
+   @property lets this one element fade it, so the rest of the page isn't worked out again for every step. */
+@property --tint { syntax: "<color>"; inherits: false; initial-value: rgba(134, 185, 217, 0.13); }
 .glow {
+  --tint: var(--glow);
   position: absolute;
   inset: 0 0 auto;
   height: 560px;
   pointer-events: none;
-  background: radial-gradient(90% 70% at 50% -12%, var(--glow), transparent 70%);
+  background: radial-gradient(90% 70% at 50% -12%, var(--tint), transparent 70%);
+  transition: --tint 0.9s ease;
 }
 
 .shell {
@@ -55,7 +59,17 @@ h1, h2, h3 { text-wrap: balance; }
   .layout { grid-template-columns: 400px minmax(0, 1fr); column-gap: 20px; align-items: start; }
 }
 
-.card { --pad: 18px; background: var(--card); border: 1px solid var(--line); border-radius: 22px; padding: var(--pad); min-width: 0; }
+.card {
+  --pad: 18px;
+  position: relative;
+  min-width: 0;
+  padding: var(--pad);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  /* A little light from above, so a card reads as a surface and not as an outline. */
+  background: linear-gradient(180deg, rgba(243, 241, 236, 0.028), transparent 132px) var(--card);
+  box-shadow: inset 0 1px 0 rgba(243, 241, 236, 0.035);
+}
 @media (min-width: 900px) { .card { --pad: 22px; } }
 .card-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); }
 .card-title { font-size: var(--type-lead); font-weight: 600; color: var(--ink); }
@@ -85,9 +99,8 @@ h1, h2, h3 { text-wrap: balance; }
   font-size: var(--type-lead);
   font-weight: 600;
   white-space: nowrap;
-  transition: background-color var(--quick) ease, border-color var(--quick) ease, color var(--quick) ease, transform 0.1s ease;
+  transition: background-color var(--quick) ease, border-color var(--quick) ease, color var(--quick) ease, transform var(--press) var(--ease-out);
 }
-.btn:active { transform: translateY(1px); }
 .btn-primary { background: var(--gold); color: var(--on-gold); }
 @media (hover: hover) { .btn-primary:hover { background: var(--gold-hover); } }
 .btn-ghost { border: 1px solid var(--rule); color: var(--ink); font-weight: 500; }
@@ -106,7 +119,7 @@ h1, h2, h3 { text-wrap: balance; }
   border: 1px solid var(--line);
   background: var(--card);
   color: var(--ink-2);
-  transition: background-color var(--quick) ease, color var(--quick) ease;
+  transition: background-color var(--quick) ease, color var(--quick) ease, transform var(--press) var(--ease-out);
 }
 @media (hover: hover) { .icon-btn:hover { background: var(--card-2); color: var(--ink); } }
 .pill-btn {
@@ -121,11 +134,25 @@ h1, h2, h3 { text-wrap: balance; }
   color: var(--ink);
   font-size: var(--type-body);
   font-weight: 500;
+  transition: background-color var(--quick) ease, transform var(--press) var(--ease-out);
 }
 @media (hover: hover) { .pill-btn:hover { background: var(--card-2); } }
-.link-btn { position: relative; color: var(--gold); font-size: var(--type-body); font-weight: 600; border-radius: 4px; text-underline-offset: 3px; }
+.link-btn { position: relative; color: var(--gold); font-size: var(--type-body); font-weight: 600; border-radius: 4px; text-underline-offset: 3px; transition: opacity var(--quick) ease; }
+.link-btn:active { opacity: 0.6; }
 .link-btn::after { content: ""; position: absolute; inset: -12px -8px; } /* 44px tap area around short text links */
 @media (hover: hover) { .link-btn:hover { text-decoration: underline; } }
+/* Everything that can be tapped gives under the finger, at once: small things more, wide rows only a little. A long
+   press doesn't select the words on a control, and two quick taps are two taps, not a zoom. */
+button, summary, .chip, .check, .file-btn { touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+:is(.btn, .pill-btn, .chip-btn, .filter-chip, .bill-pay, .repeat, .toast-action, .gauge, .chip):active { transform: scale(0.97); }
+:is(.icon-btn, .quick-add, .tab-log span):active, .tab-log:active span { transform: scale(0.93); }
+:is(.entry, .cat-row, .bill-main, .trend-col, .sync-copies button):active { transform: scale(0.985); }
+:is(.entry, .cat-row):active { background-color: var(--card-2); }
+.btn:disabled:active { transform: none; }
+/* What is on its way out, over the place it had (js/ui/motion.js). */
+.is-ghost { position: absolute !important; z-index: 1; margin: 0 !important; pointer-events: none; }
+.drop { position: fixed; z-index: 55; width: 0; height: 0; pointer-events: none; }
+.drop b { position: absolute; left: -6px; top: -6px; width: 12px; height: 12px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 14px 2px var(--gold-line); }
 /* A slider that nobody sees lies over a chart, so the arrow keys and VoiceOver can go through its days. The chart itself
    shows the focus, and the finger still lands on the chart. */
 .chart-box { position: relative; margin-top: auto; }
@@ -140,5 +167,13 @@ h1, h2, h3 { text-wrap: balance; }
 @media (min-width: 768px) { .topbar { padding-block: 28px 22px; } }
 .brand { display: flex; align-items: center; gap: var(--space-2); font-size: var(--type-tiny); font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
 .mark { flex: none; width: 17px; height: auto; }
+/* Until the page is drawn there would only be empty cards to see, and they would blink before they rise. If it never
+   gets that far, they show after two seconds. */
+body:not(.ready) :is(.col > .card, .mark) { animation: not-yet 2s linear; }
+@keyframes not-yet { 0%, 99% { opacity: 0; } }
+/* The mark writes itself when the app is opened (js/ui/opening.js adds is-playing). */
+.topbar.is-cued .mark path { stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0; }
+.topbar.is-playing .mark path { stroke-dasharray: 1; animation: sf-draw 0.7s var(--ease-in-out) both; }
+.topbar.is-playing .mark path + path { animation-duration: 0.45s; animation-delay: 0.4s; }
 .today-title { margin-top: 6px; font-size: 24px; font-weight: 400; letter-spacing: -0.01em; color: var(--ink); }
 @media (min-width: 768px) { .today-title { font-size: 28px; } }

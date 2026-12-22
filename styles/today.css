@@ -25,10 +25,9 @@
   border-radius: var(--r-pill);
   background: var(--gold);
   color: var(--on-gold);
-  transition: background-color var(--quick) ease, transform 0.1s ease;
+  transition: background-color var(--quick) ease, transform var(--press) var(--ease-out);
 }
 @media (hover: hover) { .quick-add:hover { background: var(--gold-hover); } }
-.quick-add:active { transform: scale(0.96); }
 .quick-preview { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: var(--space-3); padding-inline: 4px; }
 .qp-amount { font-size: var(--type-title); font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
 .qp-amount.is-missing { font-size: var(--type-body); font-weight: 500; color: var(--watch); }
@@ -47,6 +46,7 @@
   font-size: var(--type-body);
   font-weight: 500;
   white-space: nowrap;
+  transition: border-color var(--quick) ease, background-color var(--quick) ease, color var(--quick) ease, transform var(--press) var(--ease-out);
 }
 @media (hover: hover) { .chip-btn:hover { border-color: var(--muted); } }
 .chip-btn[aria-expanded="true"], .chip-btn[aria-pressed="true"] { border-color: var(--gold); background: var(--gold-soft); }
@@ -70,7 +70,6 @@
   background: var(--card-2);
   color: var(--ink);
   font-size: var(--type-body);
-  animation: rise 0.2s ease-out;
 }
 .quick-done svg { flex: none; color: var(--good); }
 .quick-done .qd-warn { display: none; color: var(--watch); }
@@ -101,23 +100,25 @@
   background: var(--card-2);
   color: var(--ink);
   font-size: var(--type-body);
-  transition: border-color var(--quick) ease, background-color var(--quick) ease, transform 0.12s var(--ease-out);
+  transition: border-color var(--quick) ease, background-color var(--quick) ease, transform var(--press) var(--ease-out);
 }
 @media (hover: hover) { .repeat:hover { border-color: var(--gold-line); } }
-.repeat:active { transform: scale(0.96); }
 .repeat svg { color: var(--gold); }
 .repeat.is-done { border-color: rgba(143, 209, 138, 0.5); background: var(--glow-good); }
-.repeat.is-done svg { color: var(--good); animation: tick-in 0.24s var(--ease-out); }
-@keyframes tick-in { from { opacity: 0; transform: scale(0.6); } to { opacity: 1; transform: none; } }
+.repeat.is-done svg { color: var(--good); }
 .repeat-amt { color: var(--muted); font-variant-numeric: tabular-nums; }
 
 /* Rings */
 .gauges { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-.gauge { display: flex; flex-direction: column; align-items: center; gap: 7px; min-width: 0; padding: 6px 2px 10px; border-radius: 18px; transition: background-color var(--quick) ease; }
+.gauge { display: flex; flex-direction: column; align-items: center; gap: 7px; min-width: 0; padding: 6px 2px 10px; border-radius: 18px; transition: background-color var(--quick) ease, transform var(--press) var(--ease-out); }
 .gauge[aria-expanded="true"] { background: var(--card-2); }
 @media (hover: hover) { .gauge:hover { background: var(--card-2); } }
 .gauge-viz { position: relative; width: min(100%, 112px); aspect-ratio: 1; }
 .gauge-viz svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+/* The colour of its status, faintly, inside the ring. */
+.gauge-viz::before { content: ""; position: absolute; inset: 9%; border-radius: 50%; background: radial-gradient(circle at 50% 42%, var(--lv, transparent), transparent 68%); opacity: 0.1; }
+.gauge.lv-none .gauge-viz::before { opacity: 0.05; }
+.gauge-ping { fill: none; stroke: var(--lv, var(--faint)); stroke-width: 6; opacity: 0; transform-box: fill-box; transform-origin: center; }
 .gauge-track { fill: none; stroke: var(--track); stroke-width: 8; }
 .gauge-bar { fill: none; stroke: var(--lv, var(--faint)); stroke-width: 8; stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: 100; }
 .ready .gauge-bar { transition: stroke-dashoffset 0.6s var(--ease-out), stroke 0.3s ease, opacity 0.2s ease; }
@@ -168,8 +169,12 @@
   background: var(--card-2);
   font-size: var(--type-body);
   color: var(--ink-2);
-  animation: rise 0.2s ease-out;
 }
+/* The box points at its ring, and the point slides along with it. */
+.gauge-detail { position: relative; }
+.gauge-detail::before { content: ""; position: absolute; top: -6px; left: calc((100% + 2px) / 6 - 6px); width: 11px; height: 11px; border: 1px solid var(--line); border-right: 0; border-bottom: 0; border-radius: 3px 0 0 0; background: var(--card-2); transform: translateX(calc(var(--at, 0) * var(--step, 0px))) rotate(45deg); transition: transform var(--settle) var(--ease-out); }
+.gauge-detail[data-at="month"] { --at: 1; }
+.gauge-detail[data-at="bills"] { --at: 2; }
 .gauge-detail strong { font-weight: 600; color: var(--ink); }
 .gauge-detail .link-btn { justify-self: start; }
 
@@ -250,15 +255,19 @@
 .bill > .bill-amt { grid-area: amt; justify-self: end; align-self: end; }
 .bill > :last-child:not(.bill-main):not(.bill-amt) { grid-area: side; align-self: start; }
 .bill:first-child { border-top: 0; }
-.bill-main { display: block; min-width: 0; text-align: left; border-radius: var(--r-small); }
+.bill-main { display: block; min-width: 0; text-align: left; border-radius: var(--r-small); transform-origin: left; transition: transform var(--press) var(--ease-out); }
 .bill-name { display: block; font-size: var(--type-lead); color: var(--ink); overflow-wrap: anywhere; }
 .bill-when { display: flex; align-items: center; gap: 6px; margin-top: 2px; font-size: var(--type-label); color: var(--muted); }
 .bill-when i { width: 6px; height: 6px; border-radius: 50%; background: var(--lv, var(--faint)); flex: none; }
 .bill-part { display: block; margin-top: 2px; font-size: var(--type-label); color: var(--muted); font-variant-numeric: tabular-nums; }
 .bill-amt { font-size: var(--type-body); color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.bill-pay { position: relative; justify-self: end; height: 34px; padding: 0 12px; border-radius: var(--r-pill); border: 1px solid var(--rule); color: var(--ink); font-size: var(--type-label); font-weight: 600; white-space: nowrap; }
+.bill-pay { position: relative; justify-self: end; height: 34px; padding: 0 12px; border-radius: var(--r-pill); border: 1px solid var(--rule); color: var(--ink); font-size: var(--type-label); font-weight: 600; white-space: nowrap; transition: background-color var(--quick) ease, transform var(--press) var(--ease-out); }
 .bill-pay::after { content: ""; position: absolute; inset: -5px -4px; }
 @media (hover: hover) { .bill-pay:hover { background: var(--card-2); } }
+.bill-pay:active { background: var(--glow-good); border-color: rgba(143, 209, 138, 0.5); }
+/* On opening, the first rows come in one after the other. */
+.bills.is-cued > li { opacity: 0; }
+.bills.is-playing > li { animation: rise-in 0.32s var(--ease-out) both; }
 .bills-toggle { padding-top: 12px; border-top: 1px solid var(--line); }
 .bills-clear { padding: 4px 0 10px; font-size: var(--type-body); color: var(--muted); }
 .bill-done { justify-self: end; display: inline-flex; min-height: 20px; align-items: center; gap: var(--space-1); font-size: var(--type-label); color: var(--muted); }

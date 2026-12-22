@@ -1,16 +1,20 @@
-// What plays once each time the app is opened: the rings and This month so far. Unlocking, and coming back after a
-// while, count as opening too.
+// What plays once each time the app is opened, on each card when it first comes on screen. Unlocking, and coming back
+// after a while, count as opening too.
 import { mqReduce } from './dom.js';
+import { play } from './motion.js';
 
 const all = [];
 // A card's entrance. It waits (is-cued) until the card is on screen and the lock is off, then runs (is-playing) for
 // `ms`. paint(t) draws the moment t milliseconds in; paint(Infinity) is how the card looks at rest, which is also how
-// it is drawn without any of this.
-export function entrance(card, { ms, paint, reset = null, rootMargin = '0px' }) {
+// it is drawn without any of this. What CSS does by itself needs no paint. watch: the part that has to be in sight,
+// where the card is a long one, and how much of it. A figure waits at nothing, so it has to be among them: a wrong amount
+// must never be there to read.
+export function entrance(card, { ms, paint = () => {}, reset = null, rootMargin = '0px', watch = card, threshold = 0.5 }) {
   let phase = 'idle';
   let seen = false;
   let timer = 0;
   const e = {
+    get idle() { return phase === 'idle'; },
     // Drawn again while waiting: back to the start.
     redrawn() { if (phase === 'cued') paint(0); },
     done() {
@@ -45,15 +49,32 @@ export function entrance(card, { ms, paint, reset = null, rootMargin = '0px' }) 
     },
   };
   if (window.IntersectionObserver) {
-    new IntersectionObserver((list) => {
-      seen = list[list.length - 1].isIntersecting;
+    const inside = new Set();
+    const io = new IntersectionObserver((list) => {
+      for (const x of list) inside[x.isIntersecting ? 'add' : 'delete'](x.target);
+      seen = inside.size > 0;
       e.play();
-    }, { threshold: 0.5, rootMargin }).observe(card);
+    }, { threshold, rootMargin });
+    for (const el of [watch].flat()) io.observe(el);
   }
   all.push(e);
   return e;
 }
-export const opened = () => all.forEach((e) => e.cue());
+// The cards on screen come up one after the other, each a little sooner after the last.
+export function arrive() {
+  if (mqReduce.matches) return;
+  let i = 0;
+  for (const card of document.querySelectorAll('.col > .card')) {
+    const r = card.getBoundingClientRect();
+    if (!r.height || r.top > innerHeight || r.bottom < 0) continue;
+    play(card, [{ opacity: 0, transform: 'translateY(16px)' }, { opacity: 1, transform: 'none' }], { ms: 420, delay: Math.round(170 * (1 - 0.72 ** i)), kind: 'arrive' });
+    i += 1;
+  }
+}
+export function opened() {
+  arrive();
+  all.forEach((e) => e.cue());
+}
 export const resumed = () => all.forEach((e) => e.play());
 // How far along something is that starts at `from` and takes `ms`, slowing down towards the end.
 export const eased = (t, from, ms) => 1 - (1 - Math.max(0, Math.min(1, (t - from) / ms))) ** 3;

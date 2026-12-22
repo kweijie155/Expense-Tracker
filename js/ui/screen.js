@@ -1,11 +1,11 @@
 // Drawing the whole page and the month in review.
 import { isoDate, monthKey, parseISO, shiftMonth } from '../domain/dates.js';
 import { dashboard, monthReview, paceStatus } from '../domain/insights.js';
-import { effBudget, effIncome, jointPlan, plain, state, sym, whole } from '../state.js';
+import { effBudget, effIncome, jointPlan, state, whole } from '../state.js';
 import { renderBills } from './bills-card.js';
 import { renderCalendar } from './calendar.js';
 import { renderBreakdown } from './category-card.js';
-import { els, h, mqNarrow } from './dom.js';
+import { els, mqNarrow } from './dom.js';
 import { renderLedger } from './entries.js';
 import { drawFooter } from './footer.js';
 import { monthLong, monthYear } from './format.js';
@@ -16,7 +16,8 @@ import { drawRecovery } from './recovery.js';
 import { render } from './redraw.js';
 import { renderRings } from './rings.js';
 import { renderTrend } from './trend.js';
-import { renderChart } from '../charts/month-chart.js';
+import { turnTo } from './turn.js';
+import { drawTotal, renderChart } from '../charts/month-chart.js';
 import { renderSofar } from '../charts/so-far.js';
 
 export function drawScreen() {
@@ -50,7 +51,7 @@ export function drawReview() {
     const t = parseISO(state.today);
     els.thisMonth.textContent = `Back to ${monthLong({ y: t.getFullYear(), m: t.getMonth() + 1 })}`;
   }
-  els.chartTotal.replaceChildren(h('small', null, sym()), plain(rv.flexTotal));
+  drawTotal();
   const budget = effBudget();
   els.chartNote.textContent = rv.isCurrent && budget ? `Budget ${whole(budget)}` : rv.isFuture ? 'Not started' : budget ? `Budget ${whole(budget)}` : '';
   els.legPace.hidden = !budget;
@@ -64,18 +65,11 @@ export function drawReview() {
   renderLedger();
 }
 
-els.prevMonth.addEventListener('click', () => {
-  state.view = shiftMonth(state.view, -1);
-  render();
-});
-els.nextMonth.addEventListener('click', () => {
-  state.view = shiftMonth(state.view, 1);
-  render();
-});
+els.prevMonth.addEventListener('click', () => turnTo(shiftMonth(state.view, -1)));
+els.nextMonth.addEventListener('click', () => turnTo(shiftMonth(state.view, 1)));
 els.thisMonth.addEventListener('click', () => {
   const t = new Date();
-  state.view = { y: t.getFullYear(), m: t.getMonth() + 1 };
-  render();
+  turnTo({ y: t.getFullYear(), m: t.getMonth() + 1 });
 });
 
 // Keep "today" right when the page is left open, or resumed, past midnight. A review that was

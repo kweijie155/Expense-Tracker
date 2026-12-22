@@ -8,10 +8,30 @@ import { effLimits, money, state, whole } from '../state.js';
 import { renderCalendar } from './calendar.js';
 import { els, h } from './dom.js';
 import { arrowPct, monthLong, range, scopeName, shareText } from './format.js';
+import { glide, play } from './motion.js';
+import { entrance } from './opening.js';
 import { renderReview } from './redraw.js';
 import { paintScope } from './rows.js';
 import { showEntries } from './tabs.js';
 import { renderDonut, setCenter } from '../charts/donut.js';
+
+// The bars grow one after the other on opening (CSS). After that a bar goes from its last length to the new one, and
+// rows that change places slide there.
+const barsIn = entrance(els.breakdown, { ms: 900, threshold: 0.12 });
+const rowKey = (li) => {
+  const row = li.querySelector('.cat-row');
+  return row ? row.dataset.cat : `after ${li.className} ${state.filter}`;
+};
+const bars = () => new Map([...els.breakdown.querySelectorAll('.cat-row')].map((row) => [row.dataset.cat, row.querySelector('.meter span')]).filter(([, bar]) => bar));
+function redrawRows(items) {
+  const was = barsIn.idle ? new Map([...bars()].map(([cat, bar]) => [cat, bar.getBoundingClientRect().width])) : new Map();
+  glide(() => els.breakdown.replaceChildren(...items), { of: () => [...els.breakdown.children], key: rowKey, base: els.catCard, ms: 360, far: 100 });
+  for (const [cat, bar] of was.size ? bars() : []) {
+    const before = was.get(cat) || 0;
+    const now = bar.getBoundingClientRect().width;
+    if (now && Math.abs(before - now) >= 1) play(bar, [{ transform: `scaleX(${(before / now).toFixed(4)})` }, { transform: 'none' }], { ms: 560, kind: 'bar' });
+  }
+}
 
 function catRow(c, outside, lim) {
   const { cat, cents, share, change, before, now, count } = c;
@@ -91,28 +111,33 @@ export function renderBreakdown() {
     showLink(rv.bills);
   }
   if (!scopeHasJoint(scope) && rv.joint.cents) items.push(h('li', { class: 'bills-line' }, catRow(rv.joint, true)));
-  els.breakdown.replaceChildren(...items);
+  redrawRows(items);
 }
 
 function setScope(scope) {
   state.catScope = SCOPES.includes(scope) ? scope : 'everyday';
   prefs.catScope = state.catScope;
   savePrefs();
-  renderCalendar();
-  renderBreakdown();
+  glide(() => {
+    renderCalendar();
+    renderBreakdown();
+  });
 }
 
+// Tapping the picked one lets go of it.
+function pickCategory(cat) {
+  state.filter = state.filter === cat ? null : cat;
+  glide(renderReview);
+}
 els.breakdown.addEventListener('click', (ev) => {
   if (ev.target.closest('#catShow')) return showEntries();
   const row = ev.target.closest('.cat-row');
   if (!row) return;
-  state.filter = state.filter === row.dataset.cat ? null : row.dataset.cat;
-  renderReview();
+  pickCategory(row.dataset.cat);
 });
 for (const chip of [els.filterChip, els.calFilter]) {
   chip.addEventListener('click', () => {
-    state.filter = null;
-    renderReview();
+    pickCategory(null);
   });
 }
 
@@ -125,8 +150,7 @@ for (const box of [els.calScope, els.catCard]) {
 els.donutWrap.addEventListener('click', (ev) => {
   const slice = ev.target.closest && ev.target.closest('.slice');
   if (!slice) return;
-  state.filter = state.filter === slice.dataset.cat ? null : slice.dataset.cat;
-  renderReview();
+  pickCategory(slice.dataset.cat);
 });
 els.donutWrap.addEventListener('pointerover', (ev) => {
   const slice = ev.pointerType === 'mouse' && ev.target.closest && ev.target.closest('.slice');

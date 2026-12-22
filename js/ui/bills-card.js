@@ -10,8 +10,21 @@ import { forgetLearned, money, plain, state } from '../state.js';
 import { openBillSheet } from './bill-form.js';
 import { els, h, ICON, svgNode } from './dom.js';
 import { monthShort, notSaved, shortDate } from './format.js';
+import { draw, glide, leave } from './motion.js';
+import { entrance } from './opening.js';
 import { render } from './redraw.js';
 import { toast } from './toast.js';
+
+// On opening, the rows come in one after the other (CSS).
+entrance(els.billsList, { ms: 600, threshold: 0.1 });
+// How long the rows wait before they close up behind one that is being ticked off.
+let hold = 0;
+const rowKey = (li) => {
+  const main = li.querySelector('.bill-main');
+  return main ? main.dataset.bill : li.className;
+};
+const FADE = [{ opacity: 1 }, { opacity: 0 }];
+const rowOf = (id) => { const main = els.billsList.querySelector(`[data-bill="${CSS.escape(id)}"]`); return main && main.closest('li'); };
 
 export function renderBills() {
   const rows = state.dash.billRows;
@@ -33,7 +46,7 @@ export function renderBills() {
     items.push(h('li', { class: 'bills-toggle' }, h('button', { type: 'button', class: 'link-btn', 'aria-expanded': String(state.billsOpen), data: { toggle: 'bills' } }, `${state.billsOpen ? 'Hide' : 'Show'} ${parts}`)));
     if (state.billsOpen) items.push(...rest.map(billRow));
   }
-  els.billsList.replaceChildren(...items);
+  glide(() => els.billsList.replaceChildren(...items), { of: () => [...els.billsList.children], key: rowKey, base: els.billsList, delay: hold });
   renderBillSuggest();
 }
 
@@ -89,7 +102,26 @@ function markPaid(billId) {
   state.expenses.push(entry);
   forgetLearned();
   const saved = persist();
-  render();
+  // Its tick draws where the button was. Then it goes, and the rows under it close up. With the paid ones showing, it
+  // slides down to them instead.
+  if (!state.billsOpen) {
+    leave(rowOf(b.id), {
+      key: b.id,
+      delay: 480,
+      ms: 240,
+      dress: (copy) => {
+        const pay = copy.querySelector('.bill-pay');
+        const tick = h('span', { class: 'bill-done' }, svgNode(ICON.check), 'Paid');
+        if (pay) pay.replaceWith(tick);
+        copy.querySelector('.bill-when').className = 'bill-when lv-good';
+        draw(tick, { ms: 300 });
+      },
+    });
+    hold = 480;
+  }
+  glide(render, { delay: hold });
+  hold = 0;
+  if (state.billsOpen) draw(rowOf(b.id) && rowOf(b.id).querySelector('.bill-done svg'), { ms: 300, delay: 160 });
   toast(`${b.name} marked paid, ${money(entry.cents)}${plan.paidCents ? ' more' : ''}.${saved ? '' : ` ${notSaved()}`}`, {
     label: 'Undo',
     run: () => {
@@ -104,8 +136,9 @@ function markPaid(billId) {
 els.addBill.addEventListener('click', () => openBillSheet(null));
 els.billsList.addEventListener('click', (ev) => {
   if (ev.target.closest('[data-toggle="bills"]')) {
+    if (state.billsOpen) for (const li of [...els.billsList.querySelectorAll('.bills-toggle ~ .bill')].slice(0, 8)) leave(li, { frames: FADE, ms: 140 });
     state.billsOpen = !state.billsOpen;
-    return renderBills();
+    return glide(renderBills);
   }
   const pay = ev.target.closest('[data-pay]');
   if (pay) return markPaid(pay.dataset.pay);
@@ -121,13 +154,14 @@ els.billSuggestNo.addEventListener('click', () => {
   if (!sg) return;
   prefs.notBills.push(sg.key);
   savePrefs();
-  renderBillSuggest();
+  leave(els.billSuggest);
+  glide(renderBillSuggest);
   toast(`Okay, ${sg.name} won't be suggested again.`, {
     label: 'Undo',
     run: () => {
       prefs.notBills = prefs.notBills.filter((k) => k !== sg.key);
       savePrefs();
-      renderBillSuggest();
+      glide(renderBillSuggest);
     },
   });
 });

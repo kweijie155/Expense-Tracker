@@ -1,7 +1,7 @@
 // Phone-sized browser tests (Chromium via Playwright). Run: node --test tests/*.test.mjs
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { serve, launch, openApp, inView, overSeed, emptySeed, iso } from './helpers.mjs';
+import { serve, still, launch, openApp, inView, overSeed, emptySeed, iso } from './helpers.mjs';
 
 let srv;
 let browser;
@@ -232,8 +232,10 @@ for (const width of [320, 390]) {
   test(`month name stays on one line and the arrows keep their place (${width}px)`, async () => {
     await withApp({ width }, async (page) => {
       await page.locator('#tabMonth').tap();
+      await still(page);
       const next1 = await page.locator('#nextMonth').boundingBox();
       await page.locator('#prevMonth').tap();
+      await still(page);
       const next2 = await page.locator('#nextMonth').boundingBox();
       const label = await page.locator('#monthLabel').boundingBox();
       assert.ok(Math.abs(next1.x - next2.x) < 1, `next arrow moved ${next2.x - next1.x}px`);
@@ -277,6 +279,7 @@ test('controls are at least 44px to tap', async () => {
     // Quick-add chips
     await page.locator('#quickInput').fill('kopi 1.80');
     await page.locator('#qpCat').tap();
+    await still(page);
     for (const sel of ['#qpCat', '#qpDate', '#qpCats [data-cat="food"]']) {
       const b = await page.locator(sel).boundingBox();
       assert.ok(b.height >= 44, `${sel} is ${b.height}px tall`);
@@ -297,6 +300,7 @@ test('controls are at least 44px to tap', async () => {
     // Toast Undo
     await page.locator('.entry').first().tap();
     await page.locator('#eDelete').tap();
+    await still(page);
     const t = await page.locator('#toastAction').boundingBox();
     assert.ok(t.height >= 44, `Undo is ${t.height}px tall`);
   });
@@ -381,6 +385,7 @@ test('messages sit above the tab bar', async () => {
     await page.locator('#tabMonth').tap();
     await page.locator('.entry').first().tap();
     await page.locator('#eDelete').tap();
+    await still(page);
     const t = await page.locator('#toast').boundingBox();
     const bar = await page.locator('#tabbar').boundingBox();
     assert.ok(t.y + t.height <= bar.y, `toast ends at ${t.y + t.height}, bar starts at ${bar.y}`);

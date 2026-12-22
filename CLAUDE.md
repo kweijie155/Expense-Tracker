@@ -11,6 +11,7 @@ Read this first. It records how the app is built, how to test it, and the design
   - `js/storage/`: `store.js` keeps the ledger record, `ledger.js` ties it to what's on screen, `prefs.js` holds small choices.
   - `js/sync/`: `engine.js` decides what to send and when, `sheets-client.js` makes the request.
   - `js/security/`: PIN, passkey and the lock screen. `js/charts/` and `js/ui/`: what's on screen, one file per card or sheet.
+  - `js/ui/motion.js` holds everything that moves by script (see Motion), `opening.js` what plays once per opening, `turn.js` going to another month.
   - `styles/`: `tokens.css` names colours, type sizes, spacing, corners and motion. `base.css` holds the shared parts, including the hidden scrollbars.
   - `sw.js` is the offline copy, `js/offline.js` the page's side of it. `scripts/stamp.mjs` writes the version and file list.
   - `manifest.webmanifest`.
@@ -25,7 +26,7 @@ Read this first. It records how the app is built, how to test it, and the design
 - `main` is the live site. Work on a branch. Don't push to or merge into `main` without the owner's OK.
 - **After any change to the app's files, run `npm run stamp`.** It writes every file's fingerprint into `sw.js` and the module list into `index.html`. Without it a phone can't fetch the new version, and `tests/modules.test.mjs` fails.
 - For every change that ships, give it a new version: `npm run stamp -- pocket-ledger-what-changed-YYYY-MM-DD`. It sets `VERSION` in `sw.js` and the meta tag in `index.html`, which Settings shows.
-- Category colours (`CAT_COLOR` in `index.html`) are repeated in `CATS` in `google-sheets-script.txt`. Change both together.
+- Category colours (`CAT_COLOR` in `js/domain/categories.js`) are repeated in `CATS` in `google-sheets-script.txt`. Change both together.
 - Modules never import each other in a circle, and `js/domain/` and `js/storage/store.js` stay free of the page. `tests/modules.test.mjs` checks both.
 - Changing `google-sheets-script.txt` means the owner has to paste it again and deploy a new version of the existing deployment. Publish the app first, then the script. If the messages between them change, raise `PROTOCOL` in both.
 
@@ -41,11 +42,14 @@ Read this first. It records how the app is built, how to test it, and the design
 - `tests/a11y.test.mjs` covers keyboard use, focus, form errors, and that everything scrolls with no scrollbar showing.
 - `tests/offline.test.mjs` covers the service worker: offline opening, updates, and other apps on the same site. It is the only suite that lets the worker run (`workers: true`).
 - `tests/modules.test.mjs` covers how the files fit together.
+- `tests/motion.test.mjs` covers what moves: nothing waits for it, it can be interrupted, nothing is left behind (copies, held heights), the page never gets wider than the phone, and nothing moves with reduced motion. Extend its `walk` when a new thing moves.
+  - Measuring something? Wait with `still(page)` from the helpers first. A chip that is popping in is smaller for a moment.
+  - Reading a figure on the rings, the month's total or the donut? Wait until its card is neither `is-cued` nor `is-playing`.
 - `tests/ui.test.mjs` runs phone-sized Chromium through Playwright:
   - touch emulation;
   - a fixed clock of Mon 21 Dec 2026, 10:00 Singapore time;
   - the built-in demo data.
-- `tests/today.test.mjs` covers the With bills ring, This month so far, the calendar's category switch, big one-offs, and the app's name and icon. It uses `plainSeed()`: no budget and no pay, on Tue 22 Dec 2026. That's how the owner's own app is set up, so check new work in that state first.
+- `tests/today.test.mjs` covers the With bills ring, This month so far, the calendar's category switch, big one-offs, and the app's name and icon. It uses `plainSeed()`: no budget and no pay, on Tue 22 Dec 2026. The owner's own app was set up that way at first and has a S$2,500 budget since, on a screen about 402 px wide. Check new work in both states.
 - `tests/features.test.mjs` covers the calendar, the recap, repeating expenses and Face ID, with the same setup.
   - Face ID runs on Chromium's virtual authenticator. It needs `host: 'localhost'`, because an IP address can't hold a passkey.
   - `openApp` also takes `now` (another date) and `setup(page, ctx)` (runs before the page loads).
@@ -208,19 +212,31 @@ Keep these unless the owner says otherwise.
 - **The "press / to log" tip only shows with a mouse or trackpad** (pointer: fine).
 - **Ring VoiceOver labels give the figures only.** `aria-expanded` already says the ring opens details.
 
-### Motion
-- **Opening the app is the one longer animation:** the rings and the chart on Today, together, about 1.5 s (see This month so far). Everything else stays short. A new card that should join in uses `entrance` from `ui/opening.js`.
-- **Entrances** use `cubic-bezier(0.16, 1, 0.3, 1)`. Sheets slide up over 0.32 s with `cubic-bezier(0.32, 0.72, 0, 1)`.
-- **Exits are faster:** 0.2 s ease-in.
-- **Ring fill** after a change: 0.6 s. **Chip press:** scale 0.96.
-- **Reduced motion means gentler, not none.** Nothing moves; sheets, toasts and feedback fade in over 0.12 s.
+### Motion (Dec 2026, the owner asked for an app "packed with animation")
+- **The page changes first, at once. What plays afterwards only shows how it got there.** Nothing is ever waited for: a tap saves, counts and redraws in the same moment, and the labels for VoiceOver have the final figure from the start.
+- **How to add something:** use `js/ui/motion.js`, not a new keyframe.
+  - `glide(change)` runs a change to the page and slides whatever it moved to its new place. Cards open and close by clipping. Every redraw goes through it (`setPainters` in `app.js`). For rows inside a card pass `of`, `key` and `base`.
+  - `leave(el)` leaves a copy behind that plays its way out, so the real one can go at once. The copy is inert and has no ids. Give it a `key` when the thing may be back (Undo) before the copy is gone.
+  - `rise`, `slide`, `soften`, `pop`, `shake`, `draw`, `count`: coming in, coming from a side, words changing in place, a small spring, a wrong field, a line or tick, a figure.
+  - `drop(from, to)`: the gold drop from + or a chip into the ring that counts the entry (Today, This month, With bills). Not for the joint account, which no ring counts.
+  - `entrance` in `opening.js`: plays once per opening, when the card is first seen.
+- **What plays when the app opens** (or is unlocked, or comes back after five minutes): the PL mark writes itself, the cards rise one after the other, the rings sweep and This month so far draws, about 1.5 s together. On Month each card plays when it first comes on screen: the line draws, the calendar fills from its corner, the donut sweeps, bars grow. Changing tab doesn't play them again.
+  - **A figure in sight never waits at S$0.00.** Whatever counts up belongs in the entrance's `watch`, so it starts as soon as the figure itself is on screen, also with the phone held sideways. A test tries every scroll position.
+  - The cards stay hidden until the app is `ready`, or they would show empty for a moment, vanish and rise. If starting up fails, they show after two seconds.
+- **Directions mean something.** Month lies to the right of Today, later months to the right of earlier ones. What goes leaves to the left. Messages and sheets come from the bottom and go back there.
+- **It can be interrupted at any moment** and goes on from where it is: sheets and messages move by transitions, the rest by the Web Animations API with one animation of a kind per element. A sheet can be caught while it rises. A message can be pushed down with a finger.
+- **Typing sets off nothing** except the preview's first appearance and a category that was just recognised. The + button in the tab bar doesn't slide the page: the field is there at once.
+- **Only transform, opacity, clip-path, stroke dashes and a short blur move.** Never a width, a height or a place (a test checks the stylesheets). The page is never pushed further sideways than its 16 px margin, or a phone could move it sideways.
+- **Curves and times** are in `tokens.css`. In: `--ease-out`. On screen from A to B: `--ease-in-out`. Sheets: `--ease-sheet`. A spring only for what pops where it stands, never for a marker, which would go past its place. Everyday things take under 300 ms, a sheet 0.42 s in and 0.24 s out.
+- **Every button gives a little when pressed** (scale 0.97, 0.16 s). iPhones only show that because `app.js` listens for `touchstart`; don't remove that line.
+- **Nothing plays behind the lock, in the background, or before the first drawing** (`asleep` in `motion.js`).
+- **Reduced motion means gentler, not none.** Nothing moves, draws or counts. Sheets, messages and feedback fade in over 0.12 s.
+- More than 400 entries on screen: the list changes without sliding, to stay quick.
 
 ### Considered and turned down (Dec 2026 review)
 - **Making Today one big number.** The three rings are the point, and fixing the over-budget state gave that state its emphasis.
 - **Renaming "Fair".** It's Oura's ladder, kept on purpose.
 - **Recolouring categories away from red and green.** The palette is colour-blind checked, matches the Google Sheets script, and every swatch has its name next to it. Only the 6-month bar colours were fixed.
-- **A collapse animation when a row is deleted.** The sheet covers the list at that moment, so nobody would see it. The Undo toast is the feedback.
-- **A crossfade when changing month.** Repeated taps on the arrows should feel instant.
 - **Shortening the 1.6 s highlight on an edited row.** It's how you find the row after the list moves.
 - **Showing cents in the donut centre.** Whole units are deliberate (see above).
 

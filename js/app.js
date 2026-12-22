@@ -5,7 +5,8 @@ import { loadPrefs, prefs } from './storage/prefs.js';
 import { state } from './state.js';
 import { startLock } from './security/app-lock.js';
 import { els, mqNarrow } from './ui/dom.js';
-import { opened, resumed } from './ui/opening.js';
+import { glide } from './ui/motion.js';
+import { arrive, entrance, opened, resumed } from './ui/opening.js';
 import { drawFooter } from './ui/footer.js';
 import { syncSymbols } from './ui/forms.js';
 import { render, setPainters } from './ui/redraw.js';
@@ -18,9 +19,13 @@ import { chartHide, renderChart } from './charts/month-chart.js';
 import { renderSofar, sofar } from './charts/so-far.js';
 import { onUpdate, updateReady, useUpdate } from './offline.js';
 
-setPainters({ screen: drawScreen, review: drawReview, footer: drawFooter });
+// Whatever a redraw moves slides to its new place.
+setPainters({ screen: () => glide(drawScreen), review: () => glide(drawReview), footer: drawFooter });
 onSaved(() => sync.soon());
 onSheetClose(disarmClear);
+
+// iPhones only show a button as pressed (:active) on a page that listens for touches.
+document.addEventListener('touchstart', () => {}, { passive: true });
 
 document.addEventListener('pointerdown', (ev) => {
   if (chartHide && !els.chart.contains(ev.target)) chartHide();
@@ -91,6 +96,7 @@ window.addEventListener('resize', () => {
   });
 });
 
+entrance(document.querySelector('.topbar'), { ms: 900 }); // the mark writes itself (CSS)
 startLock();
 
 loadState();
@@ -116,6 +122,9 @@ if (sortedAtLoad.length) {
 renderSheet();
 // Changes made just before the app last closed go out now.
 setTimeout(() => sync.wake(), 1500);
-requestAnimationFrame(() => document.body.classList.add('ready'));
+requestAnimationFrame(() => {
+  document.body.classList.add('ready'); // from here on things move
+  arrive();
+});
 opened();
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => renderChart());

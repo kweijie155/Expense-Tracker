@@ -8,6 +8,7 @@ import { prefs, savePrefs } from '../storage/prefs.js';
 import { effBudget, effIncome, jointPlan, money, state, whole } from '../state.js';
 import { els, h, smooth } from './dom.js';
 import { arrowPct, monthLong, monthYear, shareText, weekdayDate } from './format.js';
+import { glide, leaveCard } from './motion.js';
 import { render } from './redraw.js';
 import { contribLi } from './rows.js';
 import { setTab } from './tabs.js';
@@ -77,5 +78,7 @@ els.recapTodaySee.addEventListener('click', () => {
 els.recapTodayClose.addEventListener('click', () => {
   prefs.recapSeen = monthKey(lastMonth());
   savePrefs();
-  renderRecapToday();
+  // It goes out to the side while the cards below close up.
+  leaveCard(els.recapToday);
+  glide(renderRecapToday);
 });

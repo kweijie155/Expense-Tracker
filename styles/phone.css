@@ -33,12 +33,16 @@ body { overscroll-behavior-y: none; -webkit-tap-highlight-color: transparent; }
   .toast { bottom: calc(12px + var(--tab-h) + env(safe-area-inset-bottom, 0px)); }
 }
 .tab { display: grid; justify-items: center; align-content: center; gap: 3px; height: 100%; min-height: 44px; color: var(--muted); font-size: var(--type-tiny); font-weight: 600; letter-spacing: 0.01em; transition: color var(--quick) ease; }
-.tab svg { transition: transform 0.12s var(--ease-out); }
-.tab:active svg { transform: scale(0.9); }
+.tab svg { transition: transform var(--press) var(--ease-out); }
+.tab:active svg { transform: scale(0.88); }
+/* A light over the tab you are on: it slides across, past the +. */
+.tabbar::before { content: ""; grid-area: 1 / 1; align-self: start; justify-self: stretch; height: 34px; margin-top: -1px; pointer-events: none; background: linear-gradient(var(--gold), var(--gold)) 50% 0 / 30px 2px no-repeat, radial-gradient(34px 26px at 50% 0, var(--gold-soft), transparent); transition: transform var(--settle) var(--ease-out); }
+.tabbar > * { grid-row: 1; }
+.tabbar > .tab:first-of-type { grid-column: 1; }
+body[data-tab="month"] .tabbar::before { transform: translateX(calc(100% + 64px)); }
 .tab[aria-current="page"] { color: var(--gold); }
 .tab-log { display: grid; place-items: center; width: 64px; height: 100%; }
-.tab-log span { display: grid; place-items: center; width: 48px; height: 40px; border-radius: var(--r-pill); background: var(--gold); color: var(--on-gold); transition: background-color var(--quick) ease, transform 0.12s var(--ease-out); }
-.tab-log:active span { transform: scale(0.94); }
+.tab-log span { display: grid; place-items: center; width: 48px; height: 40px; border-radius: var(--r-pill); background: var(--gold); color: var(--on-gold); transition: background-color var(--quick) ease, transform var(--press) var(--ease-out); }
 @media (hover: hover) { .tab-log:hover span { background: var(--gold-hover); } }
 /* Cards a link jumps to stop clear of the status bar. */
 .card { scroll-margin-top: calc(12px + env(safe-area-inset-top, 0px)); }

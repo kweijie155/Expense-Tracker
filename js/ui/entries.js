@@ -1,15 +1,30 @@
 // The list of entries, with search.
 import { CAT_LABEL, total } from '../domain/categories.js';
-import { addDays, isoDate, parseISO } from '../domain/dates.js';
+import { addDays, isoDate, monthKey, parseISO } from '../domain/dates.js';
 import { normalize } from '../domain/text.js';
 import { money, plain, state } from '../state.js';
 import { els, h, mqNarrow } from './dom.js';
 import { openEntrySheet } from './entry-form.js';
 import { monthLong, monthShort, weekdayDate } from './format.js';
+import { glide, pop } from './motion.js';
 import { renderReview } from './redraw.js';
 import { entryButton, paintFilterChip } from './rows.js';
 
-export function renderLedger() {
+// Rows that stay slide to where they now belong, and new ones come in. Not for another month (that comes in from its
+// side, see turn.js), not while typing in the search, and not for a list too long to look at one by one.
+const rowsIn = () => [...els.ledger.querySelectorAll('.day-head, li, .footing')];
+const rowKey = (el) => (el.localName === 'li' ? el.firstElementChild.dataset.id : el.localName === 'h3' ? el.parentElement.dataset.date : 'total');
+let drawnFor = '';
+function redraw(node, typing) {
+  const now = monthKey(state.view);
+  const calm = typing || drawnFor !== now || els.ledger.querySelectorAll('li').length > 400;
+  drawnFor = now;
+  const put = () => els.ledger.replaceChildren(node);
+  if (calm) put();
+  else glide(put, { of: rowsIn, key: rowKey, base: els.ledgerCard });
+}
+
+export function renderLedger(typing = false) {
   const rv = state.review;
   const month = monthLong(state.view);
   const q = normalize(state.search);
@@ -31,7 +46,7 @@ export function renderLedger() {
     const body = q || state.filter
       ? h('button', { type: 'button', class: 'link-btn', 'data-action': 'clear-filter' }, 'Show all entries')
       : rv.isFuture ? 'This month has not started.' : 'Log one at the top of the page. It is saved in this browser straight away.';
-    els.ledger.replaceChildren(h('div', { class: 'empty' }, h('p', { class: 'empty-title' }, title), h('p', { class: 'empty-body' }, body)));
+    redraw(h('div', { class: 'empty' }, h('p', { class: 'empty-title' }, title), h('p', { class: 'empty-body' }, body)), typing);
     return;
   }
 
@@ -58,17 +73,18 @@ export function renderLedger() {
   }
   const shownLabel = state.filter ? `${state.filter === 'bills' ? 'Bills' : CAT_LABEL[state.filter]} total${all ? ', all months' : ''}` : q ? 'Matching total' : all ? 'Total, all months' : `${month} total`;
   frag.append(h('div', { class: 'footing' }, h('span', { class: 'footing-label' }, shownLabel), h('span', { class: 'footing-amt' }, money(total(rows)))));
-  els.ledger.replaceChildren(frag);
+  redraw(frag, typing);
 }
 
 els.searchAll.addEventListener('click', () => {
   state.searchAll = !state.searchAll;
   renderLedger();
+  pop(els.searchAll, 0.94);
 });
 
 els.search.addEventListener('input', () => {
   state.search = els.search.value;
-  renderLedger();
+  renderLedger(true);
 });
 els.ledger.addEventListener('click', (ev) => {
   if (ev.target.closest('[data-action="clear-filter"]')) {

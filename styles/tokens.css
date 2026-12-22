@@ -49,11 +49,16 @@
   --r-field: 14px;
   --r-tile: 12px;
   --r-small: 8px;
-  /* Motion: things arrive fast and settle; a sheet rises like an iOS one; hover and press take 0.15s. */
+  /* Motion: things arrive fast and settle, and leave the same way, only quicker. Nothing starts slowly. A sheet
+     rises like an iOS one. A marker slides without going past its place; what pops where it stands (a chip, an
+     icon) gives a little on a spring. */
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-in-out: cubic-bezier(0.45, 0, 0.2, 1);
   --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+  --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   --quick: 0.15s;
+  --press: 0.16s;
+  --settle: 0.45s; /* how long a marker slides */
   /* Everyday, bills and shared costs, where a chart splits them. */
   --everyday-c: #8a8f90;
   --bills-c: #c98500;
@@ -65,4 +70,8 @@
   --heat-3: #84b9f3;
   --heat-4: #b6d5f8;
   --on-heat: #060708;
+}
+/* The same spring with its real settling (0.42 s, bounce 0.3), where the browser can draw one: iOS 17.2 and later. */
+@supports (transition-timing-function: linear(0, 1)) {
+  :root { --spring: linear(0, 0.046, 0.156, 0.297, 0.447, 0.588, 0.713, 0.816, 0.897, 0.957, 0.998, 1.025, 1.04, 1.045, 1.045, 1.041, 1.035, 1.029, 1.022, 1.016, 1.01, 1.006, 1.003, 1.001, 0.999, 0.998, 0.998, 0.998, 1); }
 }

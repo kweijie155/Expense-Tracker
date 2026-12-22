@@ -1,6 +1,6 @@
 // Logging: the typed line, its chips, Log again, and undo.
 import { linkPayment, openBillFor } from '../domain/bills.js';
-import { CAT_LABEL, CATEGORIES } from '../domain/categories.js';
+import { CAT_LABEL, CATEGORIES, OUTSIDE_CATS } from '../domain/categories.js';
 import { addDays, isoDate, isValidISO } from '../domain/dates.js';
 import { uid } from '../domain/ids.js';
 import { frequentItems, parseQuick, quickPickApplies } from '../domain/quick-entry.js';
@@ -9,7 +9,9 @@ import { applySortOther, backToExamples, leaveExamples, persist, restoreCats } f
 import { decimals, forgetLearned, learnedNow, money, plain, state } from '../state.js';
 import { els, h, ICON, mqFine, svgNode } from './dom.js';
 import { notSaved, weekdayDate } from './format.js';
+import { draw, drop, glide, leave, play, pop, rise, shake, soften } from './motion.js';
 import { render } from './redraw.js';
+import { landOn } from './rings.js';
 import { toast } from './toast.js';
 
 // While the "Logged" line is up, the chips stay exactly as they were (the same chips, in the same
@@ -21,7 +23,8 @@ const repeatKey = (it) => `${normalize(it.note)}|${it.cents}|${it.cat}`;
 export function renderRepeats() {
   const items = repeatFrozen || frequentItems(state.expenses, new Date());
   repeatShown = items;
-  els.repeats.replaceChildren(
+  // The same chips in another order slide to their places.
+  glide(() => els.repeats.replaceChildren(
     ...items.map((it) => {
       const done = repeatDone === repeatKey(it);
       return h(
@@ -32,7 +35,7 @@ export function renderRepeats() {
         h('span', { class: 'repeat-amt' }, plain(it.cents))
       );
     })
-  );
+  ), { of: () => [...els.repeats.children], key: (b) => `${b.dataset.note}|${b.dataset.cents}|${b.dataset.cat}`, base: els.repeats });
   const typing = els.quickInput.value.trim() !== '';
   els.repeatsWrap.hidden = typing || !items.length;
 }
@@ -52,9 +55,17 @@ function whenLabel(when) {
   return 'Today';
 }
 
+// The preview comes in with the first letter and goes with the last. In between, only a category that was just
+// recognised draws the eye: typing itself never waits for or sets off anything else.
 function updateQuick() {
+  const has = els.quickInput.value.trim() !== '';
+  if (has === !els.quickPreview.hidden) return paintQuick(has);
+  glide(() => paintQuick(has));
+  if (has) rise(els.quickPreview);
+  return undefined;
+}
+function paintQuick(has) {
   const text = els.quickInput.value;
-  const has = text.trim() !== '';
   els.quickPreview.hidden = !has;
   if (!has) {
     state.quick = { cat: null, catNote: '', when: 'today', whenNote: '', other: '', picked: false };
@@ -72,11 +83,14 @@ function updateQuick() {
   if (state.quick.picked && !quickPickApplies(state.quick.whenNote, p.note)) Object.assign(state.quick, { when: 'today', other: '', picked: false });
   const cat = state.quick.cat || p.cat;
   const when = whenOf(p);
+  const wasMissing = els.qpAmount.classList.contains('is-missing');
   els.qpAmount.textContent = p.cents != null ? money(p.cents) : p.problem ? 'Check the amount' : 'Add an amount';
-  els.qpAmount.classList.toggle('is-missing', p.cents == null);
+  if (els.qpAmount.classList.toggle('is-missing', p.cents == null) !== wasMissing) soften(els.qpAmount);
   els.qpNote.textContent = p.note || CAT_LABEL[cat];
   const unmatched = !state.quick.cat && p.source === 'default' && Boolean(p.note);
+  const newCat = els.qpCatLabel.textContent !== CAT_LABEL[cat];
   els.qpCatLabel.textContent = CAT_LABEL[cat];
+  if (newCat) pop(els.qpCat, 0.94);
   els.qpCat.classList.toggle('is-guess', unmatched);
   els.qpGuess.hidden = !unmatched;
   els.qpCat.setAttribute('aria-label', `Category: ${CAT_LABEL[cat]}${unmatched ? ', no match yet' : ''}. Change`);
@@ -94,7 +108,9 @@ function onQuickSubmit(ev) {
   const text = els.quickInput.value;
   const p = parseQuick(text, learnedNow(), decimals(), state.currency);
   if (p.cents == null) {
-    els.quickError.textContent = p.problem || (text.trim() ? 'Add an amount, like "kopi 1.80".' : 'Type what you spent, like "kopi 1.80".');
+    glide(() => { els.quickError.textContent = p.problem || (text.trim() ? 'Add an amount, like "kopi 1.80".' : 'Type what you spent, like "kopi 1.80".'); });
+    rise(els.quickError);
+    shake(els.quickAdd.parentElement);
     els.quickInput.setAttribute('aria-invalid', 'true');
     els.quickInput.focus();
     return;
@@ -104,11 +120,29 @@ function onQuickSubmit(ev) {
   const cat = state.quick.cat || p.cat;
   // A category you picked or tagged is yours, and it outranks the automatic one from then on.
   const chosen = Boolean(state.quick.cat) || p.source === 'tag';
-  logEntries([{ note: p.note || CAT_LABEL[cat], cat, cents: p.cents, date: dateFor(whenOf(p)), catSource: chosen ? 'user' : null }]);
-  els.quickInput.value = '';
-  updateQuick();
+  const item = { note: p.note || CAT_LABEL[cat], cat, cents: p.cents, date: dateFor(whenOf(p)), catSource: chosen ? 'user' : null };
+  glide(() => {
+    logEntries([item]);
+    els.quickInput.value = '';
+    updateQuick();
+    falls(item, els.quickAdd);
+  });
+  play(els.quickAdd.querySelector('svg'), [{ transform: 'rotate(-90deg)' }, { transform: 'none' }], { ms: 420, ease: 'spring', kind: 'turn' });
+  logged();
   if (mqFine.matches) els.quickInput.focus();
   else els.quickInput.blur();
+}
+
+// The money falls into the ring that counts it, which answers with a ripple.
+function falls(item, from) {
+  const today = isoDate(new Date());
+  const ring = item.cat === 'bills' ? els.ringBills : OUTSIDE_CATS.includes(item.cat) ? null : item.date === today ? els.ringToday : item.date.slice(0, 7) === today.slice(0, 7) ? els.ringMonth : null;
+  const ms = ring && drop(from, ring.querySelector('.gauge-viz'));
+  if (ms) landOn(ring, ms - 40);
+}
+function logged() {
+  rise(els.quickDone);
+  draw(els.quickDone.querySelector(els.quickDone.classList.contains('is-warn') ? '.qd-warn' : '.qd-ok'), { delay: 90, ms: 280 });
 }
 
 function logEntries(items, fromChip = null) {
@@ -155,7 +189,10 @@ function showQuickDone(text, undo, warn = false) {
   els.quickDone.classList.toggle('is-warn', warn);
   els.quickDone.hidden = false;
   clearTimeout(doneTimer);
-  doneTimer = setTimeout(hideQuickDone, 6000);
+  doneTimer = setTimeout(() => {
+    leave(els.quickDone, { frames: [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(-6px)' }] });
+    glide(hideQuickDone);
+  }, 6000);
   renderRepeats();
 }
 function hideQuickDone() {
@@ -178,8 +215,11 @@ function undoLast() {
     forgetLearned();
     persist();
   }
-  hideQuickDone();
-  render();
+  leave(els.quickDone);
+  glide(() => {
+    hideQuickDone();
+    render();
+  });
   toast('Removed.');
 }
 
@@ -187,9 +227,13 @@ els.qpCats.replaceChildren(...CATEGORIES.map(([id, label]) => h('button', { type
 
 els.quickForm.addEventListener('submit', onQuickSubmit);
 els.quickInput.addEventListener('input', () => {
-  els.quickError.textContent = '';
-  els.quickInput.removeAttribute('aria-invalid');
-  updateQuick();
+  const clear = () => {
+    els.quickError.textContent = '';
+    els.quickInput.removeAttribute('aria-invalid');
+    updateQuick();
+  };
+  if (els.quickError.textContent) glide(clear);
+  else clear();
 });
 // Tapping a preview chip keeps focus in the field, so the phone keyboard stays up.
 for (const el of [els.quickPreview, els.qpCats, els.qpDates]) {
@@ -197,27 +241,24 @@ for (const el of [els.quickPreview, els.qpCats, els.qpDates]) {
     if (ev.target.closest('button')) ev.preventDefault();
   });
 }
-els.qpCat.addEventListener('click', () => {
-  const open = els.qpCats.hidden;
-  els.qpCats.hidden = !open;
-  els.qpDates.hidden = true;
-  els.qpCat.setAttribute('aria-expanded', String(open));
-  els.qpDate.setAttribute('aria-expanded', 'false');
-});
-els.qpDate.addEventListener('click', () => {
-  const open = els.qpDates.hidden;
-  els.qpDates.hidden = !open;
-  els.qpCats.hidden = true;
-  els.qpDate.setAttribute('aria-expanded', String(open));
-  els.qpCat.setAttribute('aria-expanded', 'false');
-});
+// One of the two lists of choices is open at a time, or none (null).
+function showOptions(box) {
+  glide(() => {
+    for (const [btn, list] of [[els.qpCat, els.qpCats], [els.qpDate, els.qpDates]]) {
+      list.hidden = list !== box;
+      btn.setAttribute('aria-expanded', String(list === box));
+    }
+  });
+  if (box) [...box.children].forEach((b, i) => rise(b, Math.min(i, 8) * 18));
+}
+els.qpCat.addEventListener('click', () => showOptions(els.qpCats.hidden ? els.qpCats : null));
+els.qpDate.addEventListener('click', () => showOptions(els.qpDates.hidden ? els.qpDates : null));
 els.qpCats.addEventListener('click', (ev) => {
   const b = ev.target.closest('[data-cat]');
   if (!b) return;
   state.quick.cat = b.dataset.cat;
   state.quick.catNote = quickNote();
-  els.qpCats.hidden = true;
-  els.qpCat.setAttribute('aria-expanded', 'false');
+  showOptions(null);
   updateQuick();
   els.quickInput.focus({ preventScroll: true });
 });
@@ -227,9 +268,9 @@ els.qpDates.addEventListener('click', (ev) => {
   state.quick.when = b.dataset.when;
   state.quick.whenNote = quickNote();
   state.quick.picked = true;
-  els.qpDates.hidden = true;
-  els.qpDate.setAttribute('aria-expanded', 'false');
+  showOptions(null);
   updateQuick();
+  pop(els.qpDate, 0.94);
   els.quickInput.focus({ preventScroll: true });
 });
 els.qpOtherDate.addEventListener('change', () => {
@@ -244,6 +285,15 @@ els.quickUndo.addEventListener('click', undoLast);
 els.repeats.addEventListener('click', (ev) => {
   const b = ev.target.closest('.repeat');
   if (!b) return;
-  const it = { note: b.dataset.note, cat: b.dataset.cat, cents: Number(b.dataset.cents) };
-  logEntries([{ ...it, date: isoDate(new Date()) }], repeatKey(it));
+  const it = { note: b.dataset.note, cat: b.dataset.cat, cents: Number(b.dataset.cents), date: isoDate(new Date()) };
+  glide(() => {
+    logEntries([{ ...it }], repeatKey(it));
+    falls(it, els.repeats.querySelector('.is-done') || els.repeats);
+  });
+  logged();
+  const done = els.repeats.querySelector('.is-done');
+  if (done) {
+    pop(done, 0.94);
+    draw(done.querySelector('svg'), { ms: 280 });
+  }
 });

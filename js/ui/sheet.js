@@ -2,6 +2,7 @@
 import { state } from '../state.js';
 import { cover } from './cover.js';
 import { els, mqReduce, mqSheetCard } from './dom.js';
+import { slide } from './motion.js';
 import { render } from './redraw.js';
 
 // An open sheet adds one step to the browser history, so Back (or an edge swipe) closes the sheet
@@ -14,10 +15,7 @@ const onSheetEntry = () => Boolean(history.state && history.state.plSheet);
 export function openSheet(form, title, focusEl) {
   if (!sheetIsOpen()) {
     clearTimeout(sheetCloseTimer);
-    const reopening = !els.sheet.hidden;
     els.sheet.classList.remove('is-closing');
-    resetPanel();
-    if (reopening) void els.sheetPanel.offsetWidth; // play the rise again
     sheetReturn = whereFrom(document.activeElement);
     cover('sheet', true);
     if (!sheetPushed) {
@@ -27,9 +25,15 @@ export function openSheet(form, title, focusEl) {
       } catch (err) {}
     }
   }
+  const already = sheetIsOpen() && form.hidden;
   for (const f of els.sheet.querySelectorAll('.sheet-form')) f.hidden = f !== form;
   els.sheetTitle.textContent = title;
   els.sheet.hidden = false;
+  // It rises by a transition, from wherever it is: one that was on its way out turns round.
+  if (!els.sheet.classList.contains('is-open')) void els.sheetPanel.offsetWidth;
+  letGo();
+  els.sheet.classList.add('is-open');
+  if (already) slide(form, 1); // the next step of the same thing
   els.sheetPanel.scrollTop = 0;
   document.body.classList.add('sheet-open');
   fitKeyboard();
@@ -66,31 +70,30 @@ export function closeSheet(opts = {}) {
   for (const fn of closeHooks) fn();
   if (!opts.fromHistory && sheetPushed && onSheetEntry()) history.back();
   sheetPushed = false;
-  // Out faster than in: the sheet drops away in 200ms (a fade where motion is reduced).
-  els.sheetPanel.style.animation = '';
+  // Out faster than in, from where it is, and by a flick as fast as the finger (a fade where motion is reduced).
+  const ms = mqReduce.matches ? 120 : opts.ms || 240;
+  els.sheet.style.setProperty('--out', `${ms}ms`);
+  drag = null;
+  letGo();
   els.sheet.classList.add('is-closing');
+  els.sheet.classList.remove('is-open');
   clearTimeout(sheetCloseTimer);
   sheetCloseTimer = setTimeout(() => {
     els.sheet.hidden = true;
     els.sheet.classList.remove('is-closing');
-    resetPanel();
-  }, mqReduce.matches ? 120 : 200);
+  }, ms);
   cover('sheet', false);
   const from = sheetReturn;
   sheetReturn = null;
   queueMicrotask(() => goBack(from)); // once whoever closed it has redrawn the page
 }
-function resetPanel() {
-  const p = els.sheetPanel;
-  p.style.animation = '';
-  p.style.transform = '';
-  p.style.removeProperty('--drag');
-  p.classList.remove('is-settling');
+// No longer in the hand: the panel and the shade go on from where they were held.
+function letGo() {
+  if (els.sheet.classList.contains('is-held')) void els.sheetPanel.offsetWidth;
+  els.sheet.classList.remove('is-held');
+  els.sheetPanel.style.transform = '';
+  els.sheetScrim.style.opacity = '';
 }
-// Once the rise has played, drags move the panel directly.
-els.sheetPanel.addEventListener('animationend', (ev) => {
-  if (ev.target === els.sheetPanel && !els.sheet.classList.contains('is-closing')) els.sheetPanel.style.animation = 'none';
-});
 window.addEventListener('popstate', () => {
   if (sheetIsOpen() && !onSheetEntry()) {
     sheetPushed = false;
@@ -106,16 +109,21 @@ if (onSheetEntry()) {
   try { history.replaceState(null, ''); } catch (err) {}
 }
 
-// Drag the handle (or anywhere on the title row) down to close, as on iOS. A short drag springs back.
+// Drag the handle (or anywhere on the title row) down to close, as on iOS. A short drag springs back. It can be caught
+// while it is still rising, and the shade behind it lifts as it goes down.
 let drag = null;
 els.sheetTop.addEventListener('pointerdown', (ev) => {
-  if (mqSheetCard.matches || ev.button > 0 || ev.target.closest('button, a, input, select, textarea')) return;
-  const t = performance.now();
-  drag = { id: ev.pointerId, y0: ev.clientY, dy: 0, lastY: ev.clientY, lastT: t, v: 0 };
+  if (drag || mqSheetCard.matches || ev.button > 0 || !sheetIsOpen() || ev.target.closest('button, a, input, select, textarea')) return;
+  const at = new DOMMatrixReadOnly(getComputedStyle(els.sheetPanel).transform).m42;
+  drag = { id: ev.pointerId, y0: ev.clientY - at, from: at, dy: at, tall: els.sheetPanel.offsetHeight, lastY: ev.clientY, lastT: performance.now(), v: 0 };
   try { els.sheetTop.setPointerCapture(ev.pointerId); } catch (err) {}
-  els.sheetPanel.style.animation = 'none';
-  els.sheetPanel.classList.remove('is-settling');
+  els.sheet.classList.add('is-held');
+  hold();
 });
+function hold() {
+  els.sheetPanel.style.transform = `translateY(${drag.dy.toFixed(1)}px)`;
+  els.sheetScrim.style.opacity = String(1 - Math.max(0, Math.min(1, drag.dy / drag.tall)));
+}
 els.sheetTop.addEventListener('pointermove', (ev) => {
   if (!drag || ev.pointerId !== drag.id) return;
   const raw = ev.clientY - drag.y0;
@@ -124,22 +132,20 @@ els.sheetTop.addEventListener('pointermove', (ev) => {
   if (t > drag.lastT) drag.v = (ev.clientY - drag.lastY) / (t - drag.lastT);
   drag.lastY = ev.clientY;
   drag.lastT = t;
-  els.sheetPanel.style.transform = `translateY(${drag.dy}px)`;
+  hold();
 });
 const endDrag = (ev) => {
   if (!drag || ev.pointerId !== drag.id) return;
-  const { dy, v } = drag;
+  const { dy, from, tall } = drag;
+  const moved = dy - from;
+  // A finger that stopped before it let go isn't flicking.
+  const v = performance.now() - drag.lastT > 80 ? 0 : drag.v;
   drag = null;
-  // Far enough (110px), or a real flick downward: close from where the finger let go.
-  if (dy > 110 || (dy > 60 && v > 0.5)) {
-    els.sheetPanel.style.setProperty('--drag', `${dy}px`);
-    els.sheetPanel.style.transform = '';
-    closeSheet();
+  // Far enough (110px), or a real flick downward: close from where the finger let go, at its speed.
+  if (moved > 110 || (moved > 60 && v > 0.5)) {
+    closeSheet({ ms: Math.round(Math.max(130, Math.min(240, v > 0 ? (tall - dy) / v : 240))) });
     render();
-  } else {
-    els.sheetPanel.classList.add('is-settling');
-    els.sheetPanel.style.transform = '';
-  }
+  } else letGo();
 };
 els.sheetTop.addEventListener('pointerup', endDrag);
 els.sheetTop.addEventListener('pointercancel', endDrag);

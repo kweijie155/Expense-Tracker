@@ -76,6 +76,9 @@ export async function openApp(browser, base, { width = 390, height = 844, seed =
 // What is saved on the phone right now.
 export const ledger = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('pocket-ledger:ledger')));
 
+// Once nothing moves any more, for what is measured: a chip that is still popping in is a little smaller.
+export const still = (page) => page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running'), null, { timeout: 4000 });
+
 export const inView = (page, sel) =>
   page.locator(sel).first().evaluate((el) => {
     const r = el.getBoundingClientRect();

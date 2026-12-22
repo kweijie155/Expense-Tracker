@@ -2,6 +2,7 @@
 import { parseISO } from '../domain/dates.js';
 import { state } from '../state.js';
 import { els, mqWide, smooth } from './dom.js';
+import { play, pop, slide } from './motion.js';
 import { render } from './redraw.js';
 import { sheetIsOpen } from './sheet.js';
 import { renderChart } from '../charts/month-chart.js';
@@ -37,11 +38,14 @@ export function setTab(tab, opts = {}) {
   else renderSofar();
   if (mqWide.matches) return false;
   if (!opts.keepScroll) window.scrollTo(0, tabScroll[tab]);
+  // Today lies to the left of Month. + has no time for this: the log field is there at once.
+  if (!opts.still) slide(tab === 'month' ? els.monthPanel : els.todayPanel, tab === 'month' ? 1 : -1);
   return true;
 }
 // + in the tab bar: straight to the log field, keyboard up (the focus stays inside the tap).
 function goLog() {
-  setTab('today', { keepScroll: true });
+  setTab('today', { keepScroll: true, still: true });
+  play(els.tabLog.querySelector('svg'), [{ transform: 'rotate(-90deg)' }, { transform: 'none' }], { ms: 420, ease: 'spring' });
   window.scrollTo(0, 0);
   els.quickInput.focus({ preventScroll: true });
 }
@@ -57,7 +61,7 @@ document.addEventListener('keydown', (ev) => {
   if (ev.key !== '/' || ev.metaKey || ev.ctrlKey || ev.altKey || sheetIsOpen()) return;
   if (ev.target.closest && ev.target.closest('input, textarea, select, [contenteditable="true"]')) return;
   ev.preventDefault();
-  const moved = setTab('today', { keepScroll: true });
+  const moved = setTab('today', { keepScroll: true, still: true });
   els.quickInput.focus();
   els.quickInput.scrollIntoView({ behavior: moved ? 'auto' : smooth(), block: 'center' });
 });
@@ -66,7 +70,10 @@ for (const b of [els.tabToday, els.tabMonth]) {
   b.addEventListener('click', () => {
     // Tapping the tab you are on goes back to its top, as in iOS.
     if (state.tab === b.dataset.tab) window.scrollTo({ top: 0, behavior: smooth() });
-    else setTab(b.dataset.tab);
+    else {
+      setTab(b.dataset.tab);
+      pop(b.querySelector('svg'), 0.82);
+    }
   });
 }
 els.tabLog.addEventListener('click', goLog);

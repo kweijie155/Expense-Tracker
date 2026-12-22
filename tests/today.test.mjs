@@ -413,9 +413,14 @@ test('the rings sweep round once per opening, not with reduced motion', async ()
     await page.locator('#tabMonth').tap();
     await page.locator('#tabToday').tap();
     assert.equal(await page.locator('#gauges.is-cued, #gauges.is-playing').count(), 0);
-    // Logging while nothing plays shows the new share at once.
+    // Logging while nothing plays: the ring says the new share at once, and its figure runs on to it from the old one.
+    await page.evaluate(() => { window.steps = []; const v = document.querySelector('#ringToday .gauge-value'); new MutationObserver(() => window.steps.push(parseInt(v.textContent, 10))).observe(v, { childList: true, subtree: true, characterData: true }); });
     await page.fill('#quickInput', 'lunch 14');
     await page.press('#quickInput', 'Enter');
+    assert.match(await page.locator('#ringToday').getAttribute('aria-label'), /S\$16 left, 53%/);
+    await page.waitForFunction(() => document.querySelector('#ringToday .gauge-value').textContent === '53%' || /53/.test(document.querySelector('#ringToday .gauge-value').textContent), null, { timeout: 2000 });
+    const down = (await page.evaluate(() => window.steps)).filter((n) => n >= 0);
+    assert.deepEqual(down, [...down].sort((a, b) => b - a), `straight down to it: ${down}`);
     assert.equal(await text(page, '#ringToday .gauge-value'), '53 %');
     assert.equal(await text(page, '#ringToday .gauge-unit'), 'S$16 left');
   });

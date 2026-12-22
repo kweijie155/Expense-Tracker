@@ -211,6 +211,7 @@ function renderSofarChart(compare) {
 // The lines draw and the bars grow in CSS (is-playing); the figures count up here.
 const sofarIn = entrance(els.sofarCard, {
   ms: 2000,
+  watch: [els.sofarGap, els.sofarRiseValue, els.sofarCard],
   rootMargin: '0px 0px -60px 0px',
   reset: () => { if (sofar.hide) sofar.hide(); }, // a day still being looked at
   paint: (t) => {

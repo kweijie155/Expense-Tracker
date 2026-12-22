@@ -5,7 +5,10 @@ import { state, whole } from '../state.js';
 import { els, h } from './dom.js';
 import { openEntrySheet } from './entry-form.js';
 import { monthLong, shareText } from './format.js';
+import { entrance } from './opening.js';
 import { entryButton } from './rows.js';
+
+entrance(els.oneOffs, { ms: 600, threshold: 0.1 }); // its rows come in one after the other (CSS)
 
 // Big one-offs: the month's large everyday entries under a name no other month has, right before the entries.
 export function renderOneOffs() {

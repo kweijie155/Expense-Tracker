@@ -5,6 +5,7 @@ import { joinAnd, plural } from '../domain/text.js';
 import { money, state, sym, whole } from '../state.js';
 import { els, h } from './dom.js';
 import { shareText } from './format.js';
+import { glide, play, rise, soften, tween } from './motion.js';
 import { eased, entrance } from './opening.js';
 import { openSettings } from './settings-form.js';
 
@@ -23,8 +24,9 @@ function setArc(bar, share) {
 }
 // The share of the whole in the middle of a ring. Only a full ring says 100%, and only an empty one 0%.
 const pctText = (share) => (share > 0.99 && share < 1 ? '99%' : shareText(share));
-// draws: how a ring looks part of the way through its entrance (1 = at rest).
+// How a ring is drawn part of the way through its entrance (1 = at rest), and what it last said.
 const draws = new Map();
+const said = new Map();
 function setRingText(btn, opt, arcs) {
   // The share leads, with the amount under it. Nothing to be a share of: the amount leads.
   const value = btn.querySelector('.gauge-value');
@@ -41,24 +43,58 @@ function setRingText(btn, opt, arcs) {
   }
   value.classList.toggle('is-long', opt.pct == null && compactWhole(opt.cents).length > 4);
   unit.classList.toggle('has-sum', opt.pct != null);
+  const write = (cents, pct) => {
+    amount.textContent = compactWhole(cents);
+    if (opt.pct != null) lead.textContent = pctText(pct).slice(0, -1);
+  };
   draws.set(btn, (part) => {
     arcs(part);
-    amount.textContent = compactWhole(opt.cents * part);
-    if (opt.pct != null) lead.textContent = pctText(opt.pct * part).slice(0, -1);
+    write(opt.cents * part, opt.pct * part);
   });
-  draws.get(btn)(1);
   unit.classList.toggle('is-over', Boolean(opt.over));
   const st = btn.querySelector('.gauge-status');
   st.className = `gauge-status status lv-${opt.status.level}`;
   st.replaceChildren(h('i'), opt.status.word);
+  btn.className = `gauge lv-${opt.over ? 'alert' : opt.status.level}`;
   btn.setAttribute('aria-label', opt.aria);
   btn.setAttribute('aria-expanded', String(state.ring === btn.dataset.ring));
+
+  // A changed figure runs on from what it shows while its arc moves (in CSS), and a ripple leaves the ring. Another
+  // kind of figure, such as left turned into over, has nothing to run on from.
+  const last = said.get(btn);
+  const now = { kind: `${opt.unit}|${opt.pct == null}|${sym()}`, to: opt.cents, word: opt.status.word };
+  said.set(btn, now);
+  arcs(1);
+  const follows = Boolean(last) && ringsIn.idle && last.kind === now.kind;
+  const from = follows ? { cents: last.cents, pct: last.pct } : { cents: opt.cents, pct: opt.pct };
+  tween(value, (p) => {
+    now.cents = p === 1 ? opt.cents : from.cents + (opt.cents - from.cents) * p;
+    now.pct = p === 1 ? opt.pct : from.pct + (opt.pct - from.pct) * p;
+    write(now.cents, now.pct);
+  }, from.cents === opt.cents && from.pct === opt.pct ? 0 : 600);
+  if (!last || !ringsIn.idle) return;
+  if (last.to !== opt.cents || last.kind !== now.kind) ripple(btn);
+  if (last.word !== now.word) soften(st);
+}
+const ripple = (btn, delay = 0) => play(btn.querySelector('.gauge-ping'), [{ opacity: 0.55, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(1.16)' }], { ms: 700, delay, kind: 'ripple' });
+
+// Something fell into a ring: it gives a little, and the ripple starts there and then.
+export function landOn(btn, delay) {
+  ripple(btn, delay);
+  play(btn.querySelector('.gauge-viz'), [{ transform: 'none' }, { transform: 'scale(0.95)', offset: 0.3 }, { transform: 'none' }], { ms: 320, delay, kind: 'land' });
 }
 
-// On opening, the rings sweep round one after the other while their figures count up.
+// On opening, the rings sweep round one after the other while their figures count up, and each lets go of a ripple as
+// it comes to rest.
 const ringsIn = entrance(els.gauges, {
   ms: 1300,
-  paint: (t) => [...draws.values()].forEach((draw, i) => draw(eased(t, i * 110, 1000))),
+  threshold: 0.2,
+  paint: (t) => {
+    [...draws].forEach(([btn, draw], i) => {
+      draw(eased(t, i * 110, 1000));
+      if (t === Infinity) ripple(btn, i * 90);
+    });
+  },
 });
 
 // What is left (or over) against its whole. Four figures of per cent don't fit, and say nothing the amount doesn't.
@@ -174,12 +210,18 @@ function renderRingDetail() {
       );
     }
   }
+  els.ringDetail.dataset.at = which;
+  els.ringDetail.style.setProperty('--step', `${els.ringMonth.offsetLeft - els.ringToday.offsetLeft}px`);
   els.ringDetail.replaceChildren(...kids.filter(Boolean));
 }
 
 for (const ring of [els.ringToday, els.ringMonth, els.ringBills]) {
   ring.addEventListener('click', () => {
+    const open = Boolean(state.ring);
     state.ring = state.ring === ring.dataset.ring ? null : ring.dataset.ring;
-    renderRings();
+    glide(renderRings);
+    // From one ring to the next the box stays, and only its words change.
+    if (!open) rise(els.ringDetail);
+    else for (const line of els.ringDetail.children) soften(line);
   });
 }

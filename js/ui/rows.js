@@ -14,7 +14,11 @@ export const contribLi = (r) =>
 
 // The Everyday / With bills / Everything switch sits on the calendar and on By category; both show the same choice.
 export function paintScope(box) {
-  for (const b of box.querySelectorAll('[data-scope]')) b.setAttribute('aria-pressed', String(b.dataset.scope === state.catScope));
+  for (const [i, b] of [...box.querySelectorAll('[data-scope]')].entries()) {
+    const on = b.dataset.scope === state.catScope;
+    b.setAttribute('aria-pressed', String(on));
+    if (on) b.parentElement.dataset.at = String(i); // where the marker behind it slides to
+  }
 }
 export function paintFilterChip(chip) {
   chip.hidden = !state.filter;
