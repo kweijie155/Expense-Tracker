@@ -7,7 +7,7 @@
 // Written by scripts/stamp.mjs.
 // stamp:start
 const VERSION = 'pocket-ledger-sums-ask-why-2026-12-29';
-const BUILD = '2605698c';
+const BUILD = '92bc53c4';
 const FILES = {
   './': 'sha256-1qTzioSPNpfhS5tFH2S1Eiys3lwGC5k1Ev5CVzjmVhI=',
   'fonts/OFL.txt': 'sha256-2CarZYOxLCaAfYcWpUW9u7Zy3wT0hgijZLqe/b5QHDA=',
@@ -39,7 +39,7 @@ const FILES = {
   'js/domain/money.js': 'sha256-wMcF9GLZxld/pp7xzV3REf+kj5YpfBuREBMYmejadSo=',
   'js/domain/quick-entry.js': 'sha256-BSL7q2dI4iZat9qXhL7k3ozmcDpnV1//Tgr6u519EfA=',
   'js/domain/records.js': 'sha256-+dxVECnJy8KGdqm/un7dmMeaMBhhEcdm0XwJ0VawFQI=',
-  'js/domain/refunds.js': 'sha256-enDOPx2wyK26czMgTd3ZxupbA/u4q4mIajX/aJy8CF0=',
+  'js/domain/refunds.js': 'sha256-5mqP40rsywJrfr/2Do5ZzWPFetG+3LtUP18ZFJoBFio=',
   'js/domain/statement.js': 'sha256-Tf/5xhUWiC6UD0GUnpGCDyT9U6UvlWBkRmG5B2wkedI=',
   'js/domain/sums.js': 'sha256-1jzw49j37Ogvy1WMWq4ftKJrVeUkFuv7VfZr22LafQY=',
   'js/domain/text.js': 'sha256-raI4drSkZzGnt32Yu+ZjvXroKw00IG/DcIIVogZIcWY=',
@@ -65,7 +65,7 @@ const FILES = {
   'js/ui/day-scale.js': 'sha256-/jZGi2qpg30H6mKKvkYCkWPxaiQp13vhDfHxt25wyqQ=',
   'js/ui/dom.js': 'sha256-LWvaSDTsr/SdAI5GewgjPVDaevVZkl6UKxUllaCkYdI=',
   'js/ui/entries.js': 'sha256-rWNIlJCe3c9WvTP+w47Q+0ebPinFLE9EFbWU9nU+ygQ=',
-  'js/ui/entry-form.js': 'sha256-dz204dHEfgJOq0pJtplttdWh5DCmNTuwqmnnUz7mAdc=',
+  'js/ui/entry-form.js': 'sha256-907CsIOzaCrYFkEEdY89Z6Qw8KmHYiCZdwTWZh/5xhk=',
   'js/ui/export.js': 'sha256-0IAkgkWCKywYo0nrlOCn1hkCJRX/b2+lrcIzl+1gt4Q=',
   'js/ui/footer.js': 'sha256-fUQnpDHNKeSuLlLb7Pb4M5vddNOa5eQN2S65WfC05FI=',
   'js/ui/format.js': 'sha256-B//i2a2doxy8lOeiGCGj0gY1k4PqTqx7fDWqlwFT4Bw=',
@@ -98,7 +98,7 @@ const FILES = {
   'styles/base.css': 'sha256-pws5mUofAY+NGhd5TwG9/ZycPUPAGQeJZVHsTCFazNU=',
   'styles/fonts.css': 'sha256-OfuCCLdZ9iQHLtwgwbBGSkIIOKfRZGan2a0Z69GD47I=',
   'styles/lock.css': 'sha256-/VBRla3zCmxuP20L+3ZBsKfwBF8Mkp2zavZoigE2noA=',
-  'styles/month.css': 'sha256-zN1eJ9H2FEj76naocKMaadHs481PR7InvnkOyi6dpkY=',
+  'styles/month.css': 'sha256-2Qk3N4RszJR0gGnb66LjFOXsfGZBlf5ZkfsIUZd9IBI=',
   'styles/motion.css': 'sha256-w5fqqKL1CV+hBDo+AaK++GdR1DvipA6hkxdBNIbizj4=',
   'styles/phone.css': 'sha256-riBrNwTfcSp0p+9L6VPST2OJf9mJhvAtlMWbXoejF7c=',
   'styles/sheet.css': 'sha256-WPtb4dMKMS0vVY7uJw305XS8X3juiJ7f0lwdpFpTJsk=',

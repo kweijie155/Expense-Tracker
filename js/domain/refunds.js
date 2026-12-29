@@ -37,3 +37,12 @@ export function takeBack(entries, bills, id, cents, today) {
   if (paid) linkPayment(rest, paid.bill.id, paid.period, true);
   return entries.map((x) => (x === e ? rest : x));
 }
+
+// An entry whose amount was corrected by hand. What it cost stays as it was, so more or less of it came back, or nothing.
+export function correctAmount(e, cents) {
+  const back = e.cents + (e.back || 0) - cents;
+  e.cents = cents;
+  if (e.back && back > 0) e.back = back;
+  else delete e.back;
+  return e;
+}

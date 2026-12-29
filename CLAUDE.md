@@ -166,6 +166,7 @@ Keep these unless the owner says otherwise.
   - `++` is 10% service, then 9% GST on both, each to the cent, and only in S$. **When GST changes, change `GST` at the top of `js/domain/sums.js`.**
 - **`refund uniqlo 39.90` comes off the purchase.** The Google Sheet refuses amounts that aren't above 0, so there are no negative entries: the purchase gets smaller and keeps what came back in `back`. One that came back whole is removed.
   - The preview names the purchase and what becomes of it, and a tap picks another. With no fitting purchase it says so and logs nothing. A minus sign isn't guessed at: it says how to write a refund.
+  - Correcting the amount of such an entry keeps what it cost, so more or less of it came back. At its full price again, nothing did.
   - Known limit: after a whole refund, a bank file that has the purchase offers it again.
 - **A question is never logged by itself** ("jacket 120?", "can I afford a jacket for 120"). The + becomes a ?, and the answer says what it leaves and what that is a day, then and now. A day is what is left over the days left, today included.
   - The bar is what is left this month and how much of that this takes. When it takes more, the bar is the price, with a line where the money ends. There is no bar without a budget.

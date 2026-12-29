@@ -8,7 +8,7 @@ import { sanitize } from '../js/domain/records.js';
 import { afford, askLater, dueNow, notAsked, readWaiting } from '../js/domain/afford.js';
 import { dashboard } from '../js/domain/insights.js';
 import { hintFor, parseQuick } from '../js/domain/quick-entry.js';
-import { purchasesFor, takeBack } from '../js/domain/refunds.js';
+import { correctAmount, purchasesFor, takeBack } from '../js/domain/refunds.js';
 import { emptySeed, launch, ledger, openApp, serve, still } from './helpers.mjs';
 
 const engine = learnCategories([]);
@@ -56,6 +56,13 @@ test('refund: what came back is kept on the purchase, and one that came back who
   // It survives saving and a backup, and nonsense doesn't.
   assert.equal(sanitize(part)[0].back, 3990);
   for (const back of [0, -5, 'x', 1.5, null]) assert.equal('back' in sanitize([{ ...list[0], back }])[0], false, String(back));
+});
+test('refund: what it cost stays when the amount is corrected by hand', () => {
+  const part = () => E('a', '2026-12-12', 'Uniqlo', 'shopping', 2000, { back: 3990 });
+  assert.deepEqual(correctAmount(part(), 3000), { ...part(), cents: 3000, back: 2990 }, 'less of it came back');
+  assert.deepEqual(correctAmount(part(), 1000), { ...part(), cents: 1000, back: 4990 }, 'more of it');
+  for (const cents of [5990, 7000]) assert.deepEqual(correctAmount(part(), cents), E('a', '2026-12-12', 'Uniqlo', 'shopping', cents), 'nothing came back after all');
+  assert.deepEqual(correctAmount(E('b', '2026-12-12', 'Kopi', 'food', 180), 170), E('b', '2026-12-12', 'Kopi', 'food', 170), 'any other entry is just corrected');
 });
 test('refund: a bill that was paid stays paid when part of it comes back', () => {
   const bill = { id: 'm', created: 0, name: 'Mobile plan', cents: 4200, day: 3, freq: 'monthly', month: null };
@@ -362,7 +369,7 @@ test('an entry says what came back, in the list and in its sheet, also after an 
   const rows = [['2026-12-12', 'Uniqlo', 'shopping', 2000, { back: 3990 }], ['2026-12-20', 'Lunch', 'food', 650]];
   await withApp({ seed: seedOf(rows) }, async (page) => {
     await page.locator('#tabMonth').tap();
-    const row = page.locator('.entry', { hasText: 'Uniqlo' });
+    const row = page.locator('#ledger .entry', { hasText: 'Uniqlo' });
     assert.match(await row.innerText(), /S\$39\.90 back/);
     assert.match(await row.getAttribute('aria-label'), /S\$20\.00, S\$39\.90 came back\. Edit$/);
     await row.tap();
@@ -372,6 +379,14 @@ test('an entry says what came back, in the list and in its sheet, also after an 
     await page.locator('#entryForm button[type="submit"]').tap();
     await page.waitForFunction(() => document.getElementById('sheet').hidden);
     assert.deepEqual((await saved(page))[0], ['Uniqlo shirt', 2000, 'shopping', 3990]);
+    // Put back to its full price by hand: nothing came back after all.
+    await row.tap();
+    await still(page);
+    await page.locator('#eAmount').fill('59.90');
+    await page.locator('#entryForm button[type="submit"]').tap();
+    await page.waitForFunction(() => document.getElementById('sheet').hidden);
+    assert.deepEqual((await saved(page))[0], ['Uniqlo shirt', 5990, 'shopping', 0]);
+    assert.doesNotMatch(await row.innerText(), /back/);
     await page.locator('.entry', { hasText: 'Lunch' }).tap();
     assert.ok(await page.locator('#eBackNote').isHidden());
   });

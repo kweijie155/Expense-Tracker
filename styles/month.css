@@ -120,7 +120,7 @@
 .cat-row[aria-pressed="true"] { background: var(--gold-soft); }
 .cat-row[aria-pressed="true"] .meter span { background: var(--gold); opacity: 1; }
 .breakdown.is-filtered .cat-row:not([aria-pressed="true"]) :is(.coin, .meter) { opacity: 0.35; }
-.cat-show { display: flex; flex-direction: column; align-items: flex-end; padding: 2px 0 8px; }
+.cat-show { display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-2); padding: 2px 0 8px; }
 .cat-show .link-btn { display: inline-flex; align-items: center; gap: var(--space-1); }
 .cat-why { align-self: stretch; padding-top: 6px; }
 .cat-empty { padding: 12px 0; font-size: var(--type-body); color: var(--muted); }

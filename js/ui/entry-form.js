@@ -5,6 +5,7 @@ import { categorize, similarEntries } from '../domain/categorize.js';
 import { isoDate, isValidISO, monthKey, shiftMonth } from '../domain/dates.js';
 import { amountProblem, parseAmount } from '../domain/money.js';
 import { unlinkBill } from '../domain/records.js';
+import { correctAmount } from '../domain/refunds.js';
 import { normalize, plural } from '../domain/text.js';
 import { applySortOther, persist, restoreCats } from '../storage/ledger.js';
 import { amountForInput, decimals, forgetLearned, learnedNow, money, state } from '../state.js';
@@ -125,7 +126,7 @@ function onEntrySubmit(ev) {
   // Picking a different category yourself is a correction, and it is remembered for next time.
   const corrected = state.editCatTouched && cat !== orig.cat;
   const before = { ...e };
-  Object.assign(e, { cents, date, cat, note });
+  Object.assign(correctAmount(e, cents), { date, cat, note });
   const letGo = applyBillPart(e) ? billById(before.billId) : null;
   if (corrected) e.catSource = 'user';
   forgetLearned();
