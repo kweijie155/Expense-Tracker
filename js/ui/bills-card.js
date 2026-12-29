@@ -10,13 +10,13 @@ import { forgetLearned, money, plain, state } from '../state.js';
 import { openBillSheet } from './bill-form.js';
 import { els, h, ICON, svgNode } from './dom.js';
 import { monthShort, notSaved, shortDate } from './format.js';
-import { draw, glide, leave } from './motion.js';
+import { draw, glide, leave, play, rise, soften } from './motion.js';
 import { entrance } from './opening.js';
 import { render } from './redraw.js';
 import { toast } from './toast.js';
 
 // On opening, the rows come in one after the other (CSS).
-entrance(els.billsList, { ms: 600, threshold: 0.1 });
+entrance(els.billsList, { ms: 850, threshold: 0.1 });
 // How long the rows wait before they close up behind one that is being ticked off.
 let hold = 0;
 const rowKey = (li) => {
@@ -24,6 +24,12 @@ const rowKey = (li) => {
   return main ? main.dataset.bill : li.className;
 };
 const FADE = [{ opacity: 1 }, { opacity: 0 }];
+const paidLeaf = () => h('span', { class: 'leaf lv-good is-paid', 'aria-hidden': 'true' }, svgNode(ICON.check));
+// The next leaf falls open, and its tick is drawn.
+function turnLeaf(leaf, delay = 0) {
+  play(leaf, [{ transform: 'perspective(200px) rotateX(-85deg)' }, { transform: 'none' }], { ms: 420, delay });
+  draw(leaf, { ms: 300, delay: delay + 130 });
+}
 const rowOf = (id) => { const main = els.billsList.querySelector(`[data-bill="${CSS.escape(id)}"]`); return main && main.closest('li'); };
 
 export function renderBills() {
@@ -40,13 +46,20 @@ export function renderBills() {
   const rest = sorted.filter((x) => !isOpen(x));
   const count = (status) => rest.filter((x) => x.status === status).length;
   const items = open.map(billRow);
-  if (!open.length && rows.length) items.push(h('li', { class: 'bills-clear' }, count('scheduled') ? 'Every bill due this month is paid or scheduled.' : 'Every bill due this month is paid.'));
+  if (!open.length && rows.length) items.push(h('li', { class: 'bills-clear' }, paidLeaf(), count('scheduled') ? 'Every bill due this month is paid or scheduled.' : 'Every bill due this month is paid.'));
+  const wasClear = !els.billsList.childElementCount || els.billsList.querySelector('.bills-clear');
   if (rest.length) {
     const parts = joinAnd([['scheduled', 'scheduled'], ['paid', 'paid'], ['upcoming', 'yearly']].filter(([s]) => count(s)).map(([s, word]) => `${count(s)} ${word}`));
     items.push(h('li', { class: 'bills-toggle' }, h('button', { type: 'button', class: 'link-btn', 'aria-expanded': String(state.billsOpen), data: { toggle: 'bills' } }, `${state.billsOpen ? 'Hide' : 'Show'} ${parts}`)));
     if (state.billsOpen) items.push(...rest.map(billRow));
   }
   glide(() => els.billsList.replaceChildren(...items), { of: () => [...els.billsList.children], key: rowKey, base: els.billsList, delay: hold });
+  const clear = wasClear ? null : els.billsList.querySelector('.bills-clear');
+  if (clear) {
+    const at = hold ? hold + 200 : 0; // after the row that was here
+    rise(clear, at);
+    turnLeaf(clear.querySelector('.leaf'), at + 60);
+  }
   renderBillSuggest();
 }
 
@@ -80,7 +93,7 @@ function billRow(x) {
       const part = x.part && x.dueThisMonth ? h('span', { class: 'bill-part' }, `${plain(x.paidCents + x.laterCents)} of ${plain(x.cents)} paid`) : null;
       // The day it is due, as a leaf of a calendar. Paid: a tick.
       const paid = x.status === 'paid';
-      const leaf = h('span', { class: `leaf lv-${level}${paid ? ' is-paid' : ''}`, 'aria-hidden': 'true' }, paid ? svgNode(ICON.check) : String(Number(x.dueISO.slice(8))));
+      const leaf = paid ? paidLeaf() : h('span', { class: `leaf lv-${level}`, 'aria-hidden': 'true' }, String(Number(x.dueISO.slice(8))));
       return h(
         'li',
         { class: `bill${quiet ? ' is-quiet' : ''}` },
@@ -116,20 +129,22 @@ function markPaid(billId) {
       ms: 240,
       dress: (copy) => {
         const pay = copy.querySelector('.bill-pay');
-        const tick = h('span', { class: 'bill-done' }, svgNode(ICON.check), 'Paid');
+        const tick = h('span', { class: 'bill-done' }, svgNode(ICON.check));
         if (pay) pay.replaceWith(tick);
-        const leaf = h('span', { class: 'leaf lv-good is-paid' }, svgNode(ICON.check));
-        copy.querySelector('.leaf').replaceWith(leaf);
-        draw(leaf, { ms: 300 });
-        copy.querySelector('.bill-when').className = 'bill-when lv-good';
         draw(tick, { ms: 300 });
+        const leaf = paidLeaf();
+        copy.querySelector('.leaf').replaceWith(leaf);
+        turnLeaf(leaf);
+        const when = copy.querySelector('.bill-when');
+        when.replaceWith(h('span', { class: 'bill-when lv-good' }, `Paid ${shortDate(entry.date)}`));
+        soften(copy.querySelector('.bill-when'));
       },
     });
     hold = 480;
   }
   glide(render, { delay: hold });
   hold = 0;
-  if (state.billsOpen) draw(rowOf(b.id) && rowOf(b.id).querySelector('.leaf svg'), { ms: 300, delay: 160 });
+  if (state.billsOpen) turnLeaf(rowOf(b.id) && rowOf(b.id).querySelector('.leaf'), 60);
   toast(`${b.name} marked paid, ${money(entry.cents)}${plan.paidCents ? ' more' : ''}.${saved ? '' : ` ${notSaved()}`}`, {
     label: 'Undo',
     run: () => {

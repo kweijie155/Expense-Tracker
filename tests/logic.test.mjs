@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { repeatingBills } from '../js/domain/bills.js';
 import { learnCategories } from '../js/domain/categorize.js';
-import { heatLevels } from '../js/domain/chart-math.js';
+import { backwards, curve, heatLevels, pathOf } from '../js/domain/chart-math.js';
 import { makeExamples } from '../js/domain/examples.js';
 import { bigOneOffs, dashboard, dayTotals, monthRecap, monthReview, monthTrend, paceStatus, todayStatus } from '../js/domain/insights.js';
 import { amountProblem, compactWhole, formatMoney, formatPct, formatWhole, parseAmount, readAmount } from '../js/domain/money.js';
@@ -268,4 +268,30 @@ test('quick add never joins or guesses digits', () => {
   assert.deepEqual([q('kopi 1.80 yesterday #transport').cat, q('kopi 1.80 yesterday #transport').when], ['transport', 'yesterday']);
   const own = learnCategories([{ date: '2026-12-01', created: 1, cents: 1, note: 'Gate 88', cat: 'leisure' }]);
   assert.deepEqual([parseQuick('12 gate 88', own).cents, parseQuick('12 gate 88', own).note], [1200, 'Gate 88'], 'a name from your own entries');
+});
+
+test('a smooth line goes through every amount and never past one', () => {
+  const at = ([a, b, c, d], t) => [0, 1].map((k) => (1 - t) ** 3 * a[k] + 3 * (1 - t) ** 2 * t * b[k] + 3 * (1 - t) * t ** 2 * c[k] + t ** 3 * d[k]);
+  for (const ys of [[0, 0, 5, 5, 90, 91, 91, 400], [400, 10, 10, 0], [3, 8], [0, 100, 0, 100, 100, 0]]) {
+    const pts = ys.map((y, i) => [i * 10, y]);
+    const line = curve(pts);
+    assert.equal(line.length, pts.length - 1);
+    line.forEach((piece, i) => {
+      assert.deepEqual([piece[0], piece[3]], [pts[i], pts[i + 1]]);
+      const [lo, hi] = [ys[i], ys[i + 1]].sort((a, b) => a - b);
+      let x0 = -1;
+      for (let t = 0; t <= 1; t += 0.05) {
+        const [x, y] = at(piece, t);
+        assert.ok(y >= lo - 1e-9 && y <= hi + 1e-9, `${y} is between ${lo} and ${hi}`);
+        assert.ok(x > x0, 'and always further to the right');
+        x0 = x;
+      }
+    });
+    assert.deepEqual(backwards(line)[0][0], pts.at(-1));
+    assert.deepEqual(backwards(backwards(line)), line);
+  }
+  assert.deepEqual(curve([[0, 1]]), []);
+  assert.equal(pathOf([]), '');
+  assert.equal(pathOf(curve([[0, 0], [30, 30]])), 'M0.0,0.0C10.0,10.0 20.0,20.0 30.0,30.0');
+  assert.match(pathOf(curve([[0, 0], [30, 30]]), 'L'), /^L0\.0,0\.0C/);
 });

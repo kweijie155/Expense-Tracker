@@ -1,5 +1,19 @@
-// The month as a scale under the date, and the light over the page, which stands where today does.
+// The top of the page: the date, the month as a scale under it, and the light over the page, which stands where today does.
 import { els, h } from './dom.js';
+import { entrance } from './opening.js';
+
+// On opening, the mark writes itself, the date comes word by word, the days light up as far as today, and the light goes
+// along with them (all of it CSS). The date is in words of its own only for as long as that takes.
+const bar = els.dayScale.parentElement;
+entrance(bar, {
+  ms: 1200,
+  reset: () => {
+    const words = els.todayTitle.textContent.split(' ');
+    els.todayTitle.replaceChildren(...words.flatMap((w, i) => [i ? ' ' : '', h('span', { style: `--i: ${i}` }, w)]));
+  },
+  paint: (t) => { if (t === Infinity) els.todayTitle.textContent = els.todayTitle.textContent; },
+});
+entrance(els.light, { ms: 1200, watch: bar });
 
 let drawn = '';
 export function renderDayScale(today) {

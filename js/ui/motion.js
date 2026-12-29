@@ -19,7 +19,7 @@ export function stop(el, kind = 'move') {
   const mine = running.get(el);
   if (mine && mine[kind]) mine[kind].cancel();
 }
-export function play(el, frames, { ms = 220, ease = 'ease-out', delay = 0, kind = 'move', after = null } = {}) {
+export function play(el, frames, { ms = 220, ease = 'ease-out', delay = 0, kind = 'move', fill = 'backwards', after = null } = {}) {
   if (asleep() || !shown(el)) return null;
   let steps = frames;
   if (mqReduce.matches) {
@@ -30,7 +30,7 @@ export function play(el, frames, { ms = 220, ease = 'ease-out', delay = 0, kind 
   stop(el, kind);
   let a;
   try {
-    a = el.animate(steps, { duration: mqReduce.matches ? 120 : ms, delay: mqReduce.matches ? 0 : delay, easing: curve(ease), fill: kind === 'leave' ? 'both' : 'backwards' });
+    a = el.animate(steps, { duration: mqReduce.matches ? 120 : ms, delay: mqReduce.matches ? 0 : delay, easing: curve(ease), fill });
   } catch (err) {
     return null; // a browser that doesn't know the curve or a property: it is simply there
   }
@@ -50,6 +50,8 @@ export const rise = (el, delay = 0) => play(el, [{ opacity: 0, transform: 'trans
 // Words changing where they stand: a soft blur keeps the old and the new from reading as two things.
 export const soften = (el) => play(el, [{ opacity: 0.25, filter: 'blur(3px)' }, { opacity: 1, filter: 'blur(0)' }], { ms: 200, kind: 'soften' });
 export const pop = (el, from = 0.9) => play(el, [{ transform: `scale(${from})` }, { transform: 'none' }], { ms: 420, ease: 'spring', kind: 'pop' });
+// A sign going a little the way it points, and back.
+export const nudge = (el, to, ms = 420) => play(el, [{ transform: 'none' }, { transform: to, offset: 0.35 }, { transform: 'none' }], { ms, ease: 'ease-in-out', kind: 'nudge' });
 export const shake = (el) => play(el, ['none', 'translateX(-5px)', 'translateX(4px)', 'translateX(-3px)', 'translateX(1px)', 'none'].map((transform) => ({ transform })), { ms: 320, kind: 'shake' });
 // The strokes of a drawing (a tick, a line), one after the other.
 export function draw(el, { ms = 260, delay = 0, gap = 0, ease = 'ease-out' } = {}) {
@@ -164,35 +166,53 @@ export function leave(el, { frames = AWAY, dress = null, key = null, delay = 0, 
     copy.remove();
     if (copies.get(key) === copy) copies.delete(key);
   };
-  if (!play(copy, frames, { ms, delay: behindSheet() + delay, kind: 'leave', after: gone })) gone();
+  if (!play(copy, frames, { ms, delay: behindSheet() + delay, kind: 'leave', fill: 'both', after: gone })) gone();
 }
 // A whole card: its copy lies on the page.
 export const leaveCard = (card) => leave(card, { home: document.querySelector('.shell') });
 
-// A drop of gold from what was tapped to where the money went: the top of a ring. Gives how long it is on its way, or null when it
-// wouldn't be seen.
+// A drop of gold from what was tapped to where the money went: the top of a ring. It goes across, then down, faster and
+// faster, and what it drags behind it is as long as it is fast. Gives how long it is on its way, or null when it wouldn't be
+// seen. All of it is one line drawn six times over: only the stretch that shows, and how wide, differ.
+const FALL = 430;
+const TRAILS = [[140, 1.5, 0.3], [90, 3, 0.35], [45, 5.5, 0.5], [20, 8.5, 0.7], [0, 26, 0.16], [0, 12, 1]]; // ms behind, width, how solid
 export function drop(from, to) {
   if (asleep() || mqReduce.matches || !shown(from) || !shown(to)) return null;
   const a = from.getBoundingClientRect();
   const b = to.getBoundingClientRect();
   if (b.top < 0 || b.bottom > innerHeight || a.bottom < 0) return null;
-  const [x0, y0, x1, y1] = [a.left + a.width / 2, a.top + a.height / 2, b.left + b.width / 2, b.top + b.height * 0.07];
-  const ms = 460;
-  // Across and down on curves of their own, so it falls in an arc.
-  const dot = document.createElement('i');
-  const ball = document.createElement('b');
-  dot.className = 'drop';
-  dot.setAttribute('aria-hidden', 'true');
-  dot.style.cssText = `left: ${x0.toFixed(1)}px; top: ${y0.toFixed(1)}px`;
-  dot.append(ball);
-  document.body.append(dot);
-  play(dot, [{ transform: 'none' }, { transform: `translateX(${(x1 - x0).toFixed(1)}px)` }], { ms, after: () => dot.remove() });
-  play(ball, [
-    { transform: 'translateY(0) scale(1)', opacity: 1 },
-    { opacity: 1, offset: 0.8 },
-    { transform: `translateY(${(y1 - y0).toFixed(1)}px) scale(0.5)`, opacity: 0 },
-  ], { ms, ease: 'ease-in-out' });
-  return ms;
+  const [x1, y1] = [b.left + b.width / 2, b.top + b.height * 0.07];
+  // It leaves at the edge on its way, so what is drawn in the middle (the +) stays in sight.
+  let [x0, y0] = [a.left + a.width / 2, a.top + a.height / 2];
+  if (Math.abs(x1 - x0) > 30) x0 += Math.sign(x1 - x0) * Math.min(14, a.width / 2);
+  else y0 += Math.min(14, a.height / 2);
+  const [left, top] = [Math.min(x0, x1) - 16, Math.min(y0, y1) - 16];
+  const f = (n) => n.toFixed(1);
+  const d = `M${f(x0 - left)} ${f(y0 - top)}Q${f(x1 - left)} ${f(y0 - top)} ${f(x1 - left)} ${f(y1 - top)}`;
+  const box = document.createElement('div');
+  box.className = 'drop';
+  box.setAttribute('aria-hidden', 'true');
+  box.style.cssText = `left: ${f(left)}px; top: ${f(top)}px; width: ${f(Math.abs(x1 - x0) + 32)}px; height: ${f(Math.abs(y1 - y0) + 32)}px`;
+  box.innerHTML = `<svg width="100%" height="100%">${TRAILS.map(([, w, o]) => `<path d="${d}" stroke-width="${w}" stroke-opacity="${o}"/>`).join('')}</svg>`;
+  document.body.append(box);
+  const lines = [...box.querySelectorAll('path')];
+  const long = lines[0].getTotalLength();
+  const all = FALL + TRAILS[0][0];
+  const at = (ms) => { const p = Math.max(0, Math.min(1, ms / FALL)); return long * p * (0.35 + 0.65 * p); };
+  const N = 18;
+  const runs = lines.map((line, i) => {
+    const late = TRAILS[i][0];
+    const frames = Array.from({ length: N + 1 }, (_, k) => {
+      const t = (all * k) / N;
+      const tail = at(t - late);
+      const shows = at(t) - tail + 0.01;
+      const gap = long + 40;
+      return { strokeDasharray: `${f(shows + 0.1)} ${f(gap)}`, strokeDashoffset: f(shows + 0.1 + gap - tail), opacity: t > FALL && !late ? 0 : 1 };
+    });
+    return play(line, frames, { ms: all, ease: 'linear', after: i ? null : () => box.remove() });
+  });
+  if (!runs[0]) box.remove();
+  return runs[0] ? FALL : null;
 }
 
 // steps(p) from 0 to 1, slowing down towards the end. Straight to 1 when nobody would see the way there.

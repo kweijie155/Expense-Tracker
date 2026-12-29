@@ -321,7 +321,7 @@ test('long text and huge amounts stay inside the screen at 320px', async () => {
       const vw = document.documentElement.clientWidth;
       const out = [];
       for (const el of document.querySelectorAll('body *')) {
-        if (el.closest('[hidden], .repeats')) continue;
+        if (el.closest('[hidden], .repeats, .glow')) continue; // a row that scrolls, and the light, cut off at the edge
         const r = el.getBoundingClientRect();
         if (r.width && (r.right > vw + 1 || r.left < -1)) out.push(el.className || el.tagName);
       }

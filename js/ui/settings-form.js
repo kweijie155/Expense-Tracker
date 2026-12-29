@@ -13,6 +13,7 @@ import { storageText } from './footer.js';
 import { clearErrors, syncSymbols, validate } from './forms.js';
 import { notSaved } from './format.js';
 import { coin, lineIcon } from './icons.js';
+import { nudge } from './motion.js';
 import { render } from './redraw.js';
 import { closeSheet, openSheet } from './sheet.js';
 import { sync } from './sync-panel.js';
@@ -175,7 +176,10 @@ els.sCurrency.replaceChildren(...Object.entries(CURRENCIES).map(([code, [s]]) =>
 
 els.clearExamples.addEventListener('click', clearExamples);
 
-els.settingsBtn.addEventListener('click', () => openSettings());
+els.settingsBtn.addEventListener('click', () => {
+  openSettings();
+  els.settingsBtn.querySelectorAll('circle').forEach((knob, i) => nudge(knob, `translateX(${i ? 5 : -5}px)`, 640)); // its knobs slide
+});
 
 els.sClear.addEventListener('click', onClear);
 els.sCurrency.addEventListener('change', drawCurrency);

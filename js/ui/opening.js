@@ -15,6 +15,7 @@ export function entrance(card, { ms, paint = () => {}, reset = null, rootMargin 
   let timer = 0;
   const e = {
     get idle() { return phase === 'idle'; },
+    get playing() { return phase === 'playing'; },
     // Drawn again while waiting: back to the start.
     redrawn() { if (phase === 'cued') paint(0); },
     done() {

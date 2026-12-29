@@ -6,7 +6,7 @@ import { state } from './state.js';
 import { startLock } from './security/app-lock.js';
 import { els, mqNarrow } from './ui/dom.js';
 import { glide } from './ui/motion.js';
-import { arrive, entrance, opened, resumed } from './ui/opening.js';
+import { arrive, opened, resumed } from './ui/opening.js';
 import { drawFooter } from './ui/footer.js';
 import { syncSymbols } from './ui/forms.js';
 import { render, setPainters } from './ui/redraw.js';
@@ -96,7 +96,6 @@ window.addEventListener('resize', () => {
   });
 });
 
-entrance(document.querySelector('.topbar'), { ms: 900 }); // the mark writes itself (CSS)
 startLock();
 
 loadState();

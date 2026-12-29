@@ -3,7 +3,7 @@ import { state } from '../state.js';
 import { cover } from './cover.js';
 import { els, mqReduce, mqSheetCard } from './dom.js';
 import { coin } from './icons.js';
-import { draw, pop, slide } from './motion.js';
+import { draw, play, pop, slide, stop } from './motion.js';
 import { render } from './redraw.js';
 
 // An open sheet adds one step to the browser history, so Back (or an edge swipe) closes the sheet
@@ -13,15 +13,47 @@ let sheetCloseTimer = 0;
 let sheetPushed = false;
 export const sheetIsOpen = () => !els.sheet.hidden && !els.sheet.classList.contains('is-closing');
 const onSheetEntry = () => Boolean(history.state && history.state.plSheet);
-// The tile next to the title: what the sheet is about. It draws itself, also when it changes while the sheet is open.
-export function sheetIcon(name, delay = 0) {
+// The tile next to the title, what the sheet is about, changing while it is open: the new one draws itself.
+export function sheetIcon(name) {
   const was = els.sheetIcon.firstElementChild;
-  if (was && was.dataset.of === name && !delay) return;
+  if (was && was.dataset.of === name) return;
+  land();
   els.sheetIcon.replaceChildren(coin(name));
-  if (!delay) pop(els.sheetIcon, 0.8);
-  draw(els.sheetIcon, { ms: 420, delay });
+  pop(els.sheetIcon, 0.8);
+  draw(els.sheetIcon, { ms: 420 });
 }
-export function openSheet(form, title, focusEl, icon) {
+// The tile of the row that was tapped goes along: a copy of it flies up to the title on the sheet's own curve, so both
+// get there together. Not onto a card in the middle of a wide screen, which doesn't come from anywhere.
+const RISE = 420; // as in styles/sheet.css
+let flying = null;
+function fly(from) {
+  if (!from || mqReduce.matches || mqSheetCard.matches) return false;
+  const a = from.getBoundingClientRect();
+  const b = els.sheetIcon.getBoundingClientRect();
+  const up = new DOMMatrixReadOnly(getComputedStyle(els.sheetPanel).transform).m42; // how far it still has to rise
+  const copy = from.cloneNode(true);
+  copy.classList.add('is-flying');
+  copy.style.left = `${a.left}px`;
+  copy.style.top = `${a.top}px`;
+  document.body.append(copy);
+  const there = `translate(${(b.left - a.left).toFixed(1)}px, ${(b.top - up - a.top).toFixed(1)}px)`;
+  if (!play(copy, [{ transform: 'none' }, { transform: there }], { ms: RISE, ease: 'ease-sheet', kind: 'fly', fill: 'both', after: () => copy.remove() })) {
+    copy.remove();
+    return false;
+  }
+  flying = [copy, from, els.sheetIcon];
+  // One tile, not three: the row's own and the one next to the title wait until it is there.
+  for (const el of flying.slice(1)) play(el, [{ opacity: 0 }, { opacity: 0 }], { ms: RISE, kind: 'fly' });
+  return true;
+}
+function land() {
+  if (!flying) return;
+  flying[0].remove();
+  for (const el of flying) stop(el, 'fly');
+  flying = null;
+}
+// from: the tile of the row that was tapped, when it shows what the sheet's does.
+export function openSheet(form, title, focusEl, icon, from = null) {
   if (!sheetIsOpen()) {
     clearTimeout(sheetCloseTimer);
     els.sheet.classList.remove('is-closing');
@@ -35,15 +67,20 @@ export function openSheet(form, title, focusEl, icon) {
     }
   }
   const already = sheetIsOpen() && form.hidden;
+  const fresh = els.sheet.hidden;
   for (const f of els.sheet.querySelectorAll('.sheet-form')) f.hidden = f !== form;
   els.sheetTitle.textContent = title;
   els.sheet.hidden = false;
-  sheetIcon(icon, 140);
+  els.sheetIcon.replaceChildren(coin(icon));
   // It rises by a transition, from wherever it is: one that was on its way out turns round.
   if (!els.sheet.classList.contains('is-open')) void els.sheetPanel.offsetWidth;
+  land();
+  if (!fresh || !fly(from)) draw(els.sheetIcon, { ms: 420, delay: 140 });
   letGo();
   els.sheet.classList.add('is-open');
   if (already) slide(form, 1); // the next step of the same thing
+  // What is in it follows, one part a little later than the other. It can all be used from the first moment.
+  else if (fresh) [...form.children].filter((el) => !el.hidden && !el.matches('.is-pinned')).slice(0, 9).forEach((el, i) => play(el, [{ opacity: 0, transform: 'translateY(20px)' }, { opacity: 1, transform: 'none' }], { ms: 420, delay: 60 + i * 32, kind: 'rise' }));
   els.sheetPanel.scrollTop = 0;
   document.body.classList.add('sheet-open');
   fitKeyboard();
@@ -84,6 +121,7 @@ export function closeSheet(opts = {}) {
   const ms = mqReduce.matches ? 120 : opts.ms || 240;
   els.sheet.style.setProperty('--out', `${ms}ms`);
   drag = null;
+  land();
   letGo();
   els.sheet.classList.add('is-closing');
   els.sheet.classList.remove('is-open');
@@ -127,6 +165,7 @@ els.sheetTop.addEventListener('pointerdown', (ev) => {
   const at = new DOMMatrixReadOnly(getComputedStyle(els.sheetPanel).transform).m42;
   drag = { id: ev.pointerId, y0: ev.clientY - at, from: at, dy: at, tall: els.sheetPanel.offsetHeight, lastY: ev.clientY, lastT: performance.now(), v: 0 };
   try { els.sheetTop.setPointerCapture(ev.pointerId); } catch (err) {}
+  land();
   els.sheet.classList.add('is-held');
   hold();
 });

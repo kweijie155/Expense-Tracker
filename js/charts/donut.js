@@ -6,7 +6,7 @@ import { plural } from '../domain/text.js';
 import { state, sym, whole } from '../state.js';
 import { els, h, sv } from '../ui/dom.js';
 import { monthLong, monthShort, scopeName, shareText } from '../ui/format.js';
-import { soften, tween } from '../ui/motion.js';
+import { play, soften, tween } from '../ui/motion.js';
 import { eased, entrance } from '../ui/opening.js';
 
 const R0 = 66;
@@ -58,6 +58,7 @@ const donutIn = entrance(els.catCard, {
   paint: (t) => {
     const part = eased(t, 0, 1000);
     for (const s of slices.values()) paintSlice(s, 360 * part);
+    for (const label of labels.children) label.style.opacity = Number(label.dataset.at) <= 360 * part ? '' : '0';
     if (donutSum) setCenter(state.filter, part);
   },
 });
@@ -100,15 +101,15 @@ export function renderDonut(sum) {
   donutKey = key;
   // Shares on the slices big enough to hold them, so the chart reads without matching colours.
   labels.replaceChildren();
-  labels.classList.toggle('is-late', !same);
   for (const a of arcs) {
     const row = sum.rows.find((r) => r.cat === a.cat);
     if (a.full || row.share < 0.1) continue;
     const rm = (R0 + (a.cat === focus ? R1 + LIFT : R1)) / 2;
     const [x, y] = polar(rm, a.mid).split(' ');
-    const t = sv('text', { x, y, 'text-anchor': 'middle', 'dominant-baseline': 'central', class: `slice-label${a.cat === focus ? ' is-on' : ''}`, fill: inkOn(CAT_COLOR[a.cat]) });
+    const t = sv('text', { x, y, 'text-anchor': 'middle', 'dominant-baseline': 'central', class: `slice-label${a.cat === focus ? ' is-on' : ''}`, fill: inkOn(CAT_COLOR[a.cat]), 'data-at': a.mid.toFixed(1) });
     t.textContent = shareText(row.share);
     labels.append(t);
+    if (!same && donutIn.idle) play(t, [{ opacity: 0 }, { opacity: 1 }], { ms: 220, delay: 300, ease: 'linear', kind: 'fade' }); // once its slice is there
   }
   const of = scopeName(state.catScope);
   els.donutWrap.setAttribute('aria-label', sum.rows.length ? `${of} in ${monthLong(state.view)} by category: ${sum.rows.map((r) => `${catName(r.cat)} ${shareText(r.share)}`).join(', ')}.` : `${of} in ${monthLong(state.view)}: nothing yet.`);

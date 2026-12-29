@@ -2,6 +2,7 @@
 // with reduced motion. Phone-sized Chromium via Playwright. Run: node --test tests/*.test.mjs
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { pbkdf2Sync } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT, serve, launch, openApp, ledger, still, plainSeed, emptySeed } from './helpers.mjs';
@@ -46,7 +47,7 @@ const pause = (page, ms) => page.waitForTimeout(ms);
 const opening = (page) => page.waitForFunction(() => document.body.classList.contains('ready') && !document.querySelector('#gauges.is-cued, #gauges.is-playing, #sofarCard.is-cued, #sofarCard.is-playing'), null, { timeout: 5000 });
 // Copies, held heights and hand-set places that should be gone once nothing moves.
 const leftovers = (page) => page.evaluate(() => [
-  ...document.querySelectorAll('.is-ghost, .drop, .is-held, .is-closing'),
+  ...document.querySelectorAll('.is-ghost, .is-flying, .is-waving, .drop, .is-held, .is-closing, .is-leaving'),
   ...[...document.querySelectorAll('.card, .bill, .cat-row, .entry')].filter((el) => el.style.transform || el.style.minHeight || el.style.marginBottom),
 ].map((el) => el.className));
 const clean = async (page) => {
@@ -88,6 +89,30 @@ describe('nothing waits for it', () => {
       }
       assert.equal((await ledger(page)).expenses.length, before + 5);
       await clean(page);
+    });
+  });
+
+  test('the + turns into a tick for a moment, but only when the entry was saved', async () => {
+    const tick = (page) => page.evaluate(() => {
+      const [plus, tick] = document.querySelectorAll('#quickAdd path');
+      return [plus, tick].map((p) => p.getAnimations().length);
+    });
+    await withApp({}, async (page) => {
+      await opening(page);
+      await page.fill('#quickInput', 'kopi 1.80');
+      await page.press('#quickInput', 'Enter');
+      assert.deepEqual(await tick(page), [1, 1]);
+      await page.fill('#quickInput', 'l');
+      assert.deepEqual(await tick(page), [0, 0], 'a + again for the next one');
+      assert.equal(await page.locator('.qa-tick').evaluate((el) => getComputedStyle(el).opacity), '0');
+      await clean(page);
+    });
+    await withApp({ blockStorage: true }, async (page) => {
+      await still(page);
+      await page.fill('#quickInput', 'kopi 1.80');
+      await page.press('#quickInput', 'Enter');
+      assert.ok(await page.locator('#quickDone.is-warn').isVisible());
+      assert.deepEqual(await tick(page), [0, 0]);
     });
   });
 
@@ -208,6 +233,79 @@ describe('it can be interrupted', () => {
     });
   });
 
+  test('the tile of a tapped row goes up to the title with the sheet, and is gone the moment that is closed', async () => {
+    await withApp({}, async (page) => {
+      await page.locator('#tabMonth').tap();
+      await page.locator('#ledger .entry').nth(1).scrollIntoViewIfNeeded();
+      await still(page);
+      const tap = () => page.evaluate(() => {
+        document.querySelectorAll('#ledger .entry')[1].click();
+        const copy = document.querySelector('.is-flying');
+        const seen = [copy, document.querySelector('#ledger .entry:nth-of-type(1) .coin'), document.querySelector('#sheetIcon')];
+        return { n: document.querySelectorAll('.is-flying').length, hidden: copy.getAttribute('aria-hidden'), taps: getComputedStyle(copy).pointerEvents, title: getComputedStyle(seen[2]).opacity };
+      });
+      assert.deepEqual(await tap(), { n: 1, hidden: 'true', taps: 'none', title: '0' });
+      // Where it ends is where the real one is, once the sheet is up.
+      await page.evaluate(() => {
+        const [fly] = document.querySelector('.is-flying').getAnimations();
+        fly.pause();
+        fly.currentTime = 419.9;
+      });
+      await still(page);
+      const off = await page.evaluate(() => {
+        const [a, b] = ['.is-flying', '#sheetIcon'].map((s) => document.querySelector(s).getBoundingClientRect());
+        return [a.left - b.left, a.top - b.top, a.width - b.width].map(Math.abs);
+      });
+      assert.ok(Math.max(...off) < 1, `${off}`);
+      await page.evaluate(() => document.querySelector('.is-flying').getAnimations()[0].play());
+      await clean(page);
+      assert.equal(await page.locator('#sheetIcon').evaluate((el) => getComputedStyle(el).opacity), '1');
+      await page.keyboard.press('Escape');
+      await page.waitForFunction(() => document.getElementById('sheet').hidden);
+      await tap();
+      await pause(page, 90);
+      const left = await page.evaluate(() => {
+        document.querySelector('#sheet button[data-close]').click();
+        return document.querySelectorAll('.is-flying').length;
+      });
+      assert.equal(left, 0);
+      await page.waitForFunction(() => document.getElementById('sheet').hidden);
+      await clean(page);
+      assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#ledger .entry .coin')].filter((c) => getComputedStyle(c).opacity !== '1').length), 0);
+    });
+  });
+
+  test('unlocked, the page opens up from the ring and can be used at once; locked again halfway, it is all covered', async () => {
+    const salt = Buffer.alloc(16, 7);
+    const lock = JSON.stringify({ v: 1, salt: salt.toString('base64'), hash: pbkdf2Sync('1234', salt, 1000, 32, 'sha256').toString('base64'), iter: 1000, after: 0, fails: 0, until: 0 });
+    await withApp({ seed: { ...seed(), 'pocket-ledger:lock': lock } }, async (page) => {
+      const unlock = async () => {
+        for (const d of '1234') await page.evaluate((d) => document.querySelector(`#lockPad [data-digit="${d}"]`).click(), d);
+        await page.waitForFunction(() => !document.documentElement.classList.contains('is-locked'));
+        return page.evaluate(() => {
+          const r = document.getElementById('ringToday').getBoundingClientRect();
+          const hit = document.elementFromPoint(r.left + r.width / 2, r.top + 20);
+          return { hole: getComputedStyle(document.getElementById('lock')).clipPath.slice(0, 13), page: Boolean(hit && hit.closest('#ringToday')), shut: Boolean(document.querySelector('.shell[inert]')) };
+        });
+      };
+      assert.deepEqual(await unlock(), { hole: 'path(evenodd,', page: true, shut: false });
+      await pause(page, 80);
+      const again = () => page.evaluate(() => {
+        const el = document.getElementById('lock');
+        const look = getComputedStyle(el);
+        return [el.hidden, look.clipPath, look.opacity, el.className, getComputedStyle(document.getElementById('lockPad')).opacity];
+      });
+      await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+      assert.deepEqual((await again()).slice(0, 4), [false, 'none', '1', 'lock']);
+      await pause(page, 700);
+      assert.deepEqual(await again(), [false, 'none', '1', 'lock', '1'], 'and it stays that way');
+      await unlock();
+      await page.waitForFunction(() => document.getElementById('lock').hidden);
+      await opening(page);
+      await clean(page);
+    });
+  });
+
   test('months turned faster than they come in end on the right one', async () => {
     await withApp({}, async (page) => {
       await page.locator('#tabMonth').tap();
@@ -267,6 +365,30 @@ describe('goodbyes', () => {
       assert.equal(await copy.count(), 1);
       assert.deepEqual(await copy.evaluate((el) => [el.inert, el.getAttribute('aria-hidden'), el.querySelectorAll('[id]').length, /Paid/.test(el.innerText)]), [true, 'true', 0, true]);
       await clean(page);
+    });
+  });
+
+  test('the last bill paid: that all are paid is said once its row has gone', async () => {
+    const s = seed();
+    s['pocket-ledger:bills'] = JSON.stringify(JSON.parse(s['pocket-ledger:bills']).slice(0, 2));
+    await withApp({ seed: s }, async (page) => {
+      await opening(page);
+      await page.locator('.bill-pay').first().scrollIntoViewIfNeeded();
+      await pause(page, 900);
+      const both = await page.evaluate(async () => {
+        document.querySelector('#billsList .bill-pay').click();
+        const out = [];
+        const seen = (sel) => { const el = document.querySelector(sel); return el ? Number(getComputedStyle(el).opacity) : 0; };
+        for (const t0 = performance.now(); performance.now() - t0 < 1500;) {
+          await new Promise(requestAnimationFrame);
+          out.push(Math.min(seen('.is-ghost'), seen('.bills-clear')));
+        }
+        return Math.max(...out);
+      });
+      assert.ok(both < 0.2, `never both at once: ${both}`);
+      assert.match(await page.locator('.bills-clear').innerText(), /Every bill due this month is paid/);
+      await clean(page);
+      assert.equal(await page.locator('.bills-clear').evaluate((el) => getComputedStyle(el).opacity), '1');
     });
   });
 
@@ -347,6 +469,10 @@ describe('opening', () => {
       const seen = await page.evaluate(() => window.first);
       assert.deepEqual(seen, [...seen].sort((a, b) => a - b), 'only ever more to see');
       assert.equal(seen[0], 0);
+      // The date came in word by word, and is plain text again.
+      await opening(page);
+      await page.waitForFunction(() => !document.querySelector('.topbar.is-cued, .topbar.is-playing'));
+      assert.equal(await page.locator('#todayTitle').innerHTML(), 'Tue 22 December');
     });
   });
   for (const [width, height] of [[390, 844], [568, 320], [320, 568]]) {
@@ -422,6 +548,10 @@ describe('calm where it should be', () => {
     await pause(page, 200);
     await page.locator('#eDelete').tap();
     await pause(page, 400);
+    await page.locator('#settingsBtn').tap();
+    await pause(page, 250);
+    await page.locator('#sheetTop button[data-close]').tap();
+    await pause(page, 300);
   };
   test('with reduced motion nothing moves, and what appears still fades', async () => {
     await withApp({ reduced: true, setup: (p) => p.addInitScript(WATCH) }, async (page) => {
@@ -476,7 +606,7 @@ describe('calm where it should be', () => {
           await card.evaluate((el) => el.scrollIntoView({ block: 'end' }));
           await pause(page, 60);
         }
-        await page.waitForFunction(() => ![...document.querySelectorAll('.col > .card')].some((c) => c.offsetParent && c.querySelector('.is-cued, .is-playing')) && !document.querySelector('.col > .card.is-playing'), null, { timeout: 4000 });
+        await page.waitForFunction(() => ![...document.querySelectorAll('.col > .card')].some((c) => c.offsetParent && [...c.querySelectorAll('.is-cued, .is-playing')].some((x) => x.offsetParent)) && !document.querySelector('.col > .card.is-playing'), null, { timeout: 4000 });
       }
       await clean(page);
       const cued = await page.evaluate(() => [...document.querySelectorAll('.is-cued')].filter((c) => c.offsetParent).map((c) => c.id));

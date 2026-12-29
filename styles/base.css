@@ -32,13 +32,14 @@ h1, h2, h3 { text-wrap: balance; }
 .glow { position: absolute; inset: 0 0 auto; height: 600px; overflow: hidden; pointer-events: none; }
 .glow i {
   --tint: var(--glow);
+  --dawn: -25%; /* where the 1st of the month is: a quarter of its own width is half the page */
   position: absolute;
   inset: 0 -50%; /* twice as wide as the page, so half its width takes the light from one edge to the other */
   background: radial-gradient(46% 66% at 50% -10%, var(--tint), transparent 72%), radial-gradient(12% 20% at 50% -4%, var(--tint), transparent 80%);
-  transform: translateX(calc((var(--sun, 0.5) - 0.5) * 50%));
+  transform: translateX(calc(var(--dawn) + 50% * var(--sun, 0.5)));
   transition: --tint 0.9s ease;
 }
-@media (min-width: 900px) { .glow i { transform: translateX(calc(max(-532px, 28px - 50vw) + 400px * var(--sun, 0.5))); } }
+@media (min-width: 900px) { .glow i { --dawn: max(-532px, 28px - 50vw); transform: translateX(calc(var(--dawn) + 400px * var(--sun, 0.5))); } }
 
 .shell {
   position: relative;
@@ -159,8 +160,8 @@ button, summary, .chip, .check, .file-btn { touch-action: manipulation; -webkit-
 .btn:disabled:active { transform: none; }
 /* What is on its way out, over the place it had (js/ui/motion.js). */
 .is-ghost { position: absolute !important; z-index: 1; margin: 0 !important; pointer-events: none; }
-.drop { position: fixed; z-index: 55; width: 0; height: 0; pointer-events: none; }
-.drop b { position: absolute; left: -6px; top: -6px; width: 12px; height: 12px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 14px 2px var(--gold-line); }
+.drop { position: fixed; z-index: 55; pointer-events: none; }
+.drop svg { display: block; overflow: visible; fill: none; stroke: var(--gold); stroke-linecap: round; }
 /* A slider that nobody sees lies over a chart, so the arrow keys and VoiceOver can go through its days. The chart itself
    shows the focus, and the finger still lands on the chart. */
 .chart-box { position: relative; margin-top: auto; }
@@ -187,9 +188,22 @@ button, summary, .chip, .check, .file-btn { touch-action: manipulation; -webkit-
    gets that far, they show after two seconds. */
 body:not(.ready) :is(.col > .card, .mark) { animation: not-yet 2s linear; }
 @keyframes not-yet { 0%, 99% { opacity: 0; } }
-/* The mark writes itself when the app is opened (js/ui/opening.js adds is-playing). */
-.topbar.is-cued .mark path { stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0; }
-.topbar.is-playing .mark path { stroke-dasharray: 1; animation: sf-draw 0.7s var(--ease-in-out) both; }
+/* When the app is opened (js/ui/opening.js adds is-playing), the mark writes itself, the date comes word by word, and the
+   days light up one after the other as far as today. The light over the page goes along with them. */
+.topbar.is-cued .mark path { opacity: 0; }
+.topbar.is-playing .mark path { stroke-dasharray: 1 2; animation: sf-draw 0.7s var(--ease-in-out) both; }
 .topbar.is-playing .mark path + path { animation-duration: 0.45s; animation-delay: 0.4s; }
+.today-title span { display: inline-block; }
+.topbar.is-cued :is(.today-title span, .is-today) { opacity: 0; }
+.topbar.is-playing .today-title span { animation: word-in 0.55s var(--ease-out) calc(0.12s + var(--i) * 90ms) both; }
+.topbar.is-cued .is-past { opacity: 0.35; }
+.topbar.is-playing .is-past { animation: day-lit 0.35s ease-out calc(0.2s + var(--d)) both; }
+.topbar.is-playing .is-today { animation: fade-in 0.15s ease-out 0.62s both, day-now 0.5s var(--spring) 0.62s both; }
+.glow i.is-cued { opacity: 0; }
+.glow i.is-playing { animation: sunrise 1.2s var(--ease-out) both; }
+@keyframes word-in { from { opacity: 0; filter: blur(6px); } }
+@keyframes day-lit { from { opacity: 0.35; transform: scaleY(0.6); } }
+@keyframes day-now { from { transform: scaleY(0.35); } }
+@keyframes sunrise { from { opacity: 0; transform: translateX(var(--dawn)); } }
 .today-title { margin-top: 6px; font-size: var(--type-day); font-weight: 300; line-height: 1.3; letter-spacing: -0.02em; color: var(--ink); }
 @media (min-width: 768px) { .today-title { font-size: 32px; } }

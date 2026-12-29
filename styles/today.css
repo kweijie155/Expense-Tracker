@@ -28,6 +28,8 @@
   transition: background-color var(--quick) ease, transform var(--press) var(--ease-out);
 }
 @media (hover: hover) { .quick-add:hover { background: var(--gold-hover); } }
+.quick-add path { transform-origin: 9px 9px; }
+.qa-tick { stroke-dasharray: 1 2; opacity: 0; } /* drawn over the + when something was logged */
 .quick-preview { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: var(--space-3); padding-inline: 4px; }
 .qp-amount { font-size: var(--type-title); font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
 .qp-amount.is-missing { font-size: var(--type-body); font-weight: 500; color: var(--watch); }
@@ -96,6 +98,9 @@
 }
 .repeats::after { content: ""; flex: 0 0 16px; } /* so the last one can be scrolled clear of the fade */
 .repeats::-webkit-scrollbar { display: none; }
+.repeats.is-cued .repeat { opacity: 0; }
+.repeats.is-playing .repeat { animation: chip-in 0.45s var(--ease-out) calc(0.18s + var(--i) * 45ms) both; }
+@keyframes chip-in { from { opacity: 0; transform: translateX(16px); } }
 .repeat {
   flex: none;
   display: inline-flex;
@@ -247,9 +252,9 @@
 .sofar-bar.is-now i { background: linear-gradient(var(--lit) -60%, var(--sw) 70%); }
 .sofar-bar em { align-self: end; font-style: normal; font-size: var(--type-tiny); font-weight: 500; line-height: 1.3; color: var(--muted); }
 .sofar-bar.is-now :is(b, em) { color: var(--ink); font-weight: 700; }
-.sofar.is-cued :is(.sf-line, .sf-prev), .sofar.is-playing :is(.sf-line, .sf-prev) { stroke-dasharray: 1; }
-.sofar.is-cued :is(.sf-line, .sf-prev) { stroke-dashoffset: 1; }
-.sofar.is-cued :is(.sf-gap, .sf-dot, .sf-halo, .sf-name.is-end, .sf-num, .sofar-bar b) { opacity: 0; }
+/* The gap after the dash is longer than the line, or its round end would show as a dot before it has begun. */
+.sofar.is-playing :is(.sf-line, .sf-prev) { stroke-dasharray: 1 2; }
+.sofar.is-cued :is(.sf-line, .sf-prev, .sf-gap, .sf-dot, .sf-halo, .sf-name.is-end, .sf-num, .sofar-bar b) { opacity: 0; }
 .sofar.is-cued .sofar-bar i { transform: scaleY(0); }
 .sofar.is-playing .sf-prev { animation: sf-draw 0.8s var(--ease-in-out) both; }
 .sofar.is-playing .sf-line { animation: sf-draw 1.1s var(--ease-in-out) 0.15s both; }
@@ -281,6 +286,7 @@
 /* The day it is due, on a leaf torn off a calendar: its edge has the colour of its status. Paid: a tick. */
 .leaf { grid-area: leaf; position: relative; display: grid; place-items: center; width: 40px; height: 42px; padding-top: 5px; overflow: hidden; border-radius: var(--r-tile); background: var(--card-2); box-shadow: inset 0 0 0 1px var(--rule); color: var(--ink); font-size: var(--type-title); font-weight: 500; font-variant-numeric: tabular-nums; }
 .leaf::before { content: ""; position: absolute; inset: 0 0 auto; height: 5px; background: var(--lv); }
+.leaf { transform-origin: 50% 0; }
 .leaf.is-paid { color: var(--good); }
 .leaf svg { width: 18px; height: 18px; }
 /* On the narrowest phones the name needs the room. */
@@ -300,11 +306,14 @@
 .bill-pay::after { content: ""; position: absolute; inset: -5px -4px; }
 @media (hover: hover) { .bill-pay:hover { background: var(--card-2); } }
 .bill-pay:active { background: var(--glow-good); border-color: var(--good-line); }
-/* On opening, the first rows come in one after the other. */
+/* On opening, the first rows come in one after the other, and each leaf falls open. */
 .bills.is-cued > li { opacity: 0; }
-.bills.is-playing > li { animation: rise-in 0.32s var(--ease-out) both; }
+.bills.is-playing > li { animation: rise-in 0.32s var(--ease-out) var(--late, 0s) both; }
+.bills.is-playing .leaf { animation: leaf-in 0.55s var(--ease-out) calc(var(--late, 0s) + 90ms) both; }
+@keyframes leaf-in { from { transform: perspective(200px) rotateX(-85deg); } }
 .bills-toggle { padding-top: 12px; border-top: 1px solid var(--line); }
-.bills-clear { padding: 4px 0 10px; font-size: var(--type-body); color: var(--muted); }
+.bills-clear { display: flex; align-items: center; gap: var(--space-3); padding: 6px 0 14px; font-size: var(--type-body); color: var(--ink-2); }
+.bills-clear .leaf { flex: none; }
 .bill-done { justify-self: end; display: inline-flex; min-height: 20px; align-items: center; gap: var(--space-1); font-size: var(--type-label); color: var(--muted); }
 .bill-done svg { color: var(--good); }
 .bill .sr-only { grid-area: side; }

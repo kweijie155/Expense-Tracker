@@ -95,5 +95,5 @@ els.ledger.addEventListener('click', (ev) => {
     return;
   }
   const row = ev.target.closest('.entry');
-  if (row) openEntrySheet(row.dataset.id);
+  if (row) openEntrySheet(row.dataset.id, row.querySelector('.coin'));
 });

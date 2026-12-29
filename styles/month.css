@@ -12,7 +12,7 @@
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .legend b { display: inline-block; width: 16px; border-top: 2px solid var(--mood); }
 .legend b.pace { border-top: 1px solid var(--muted); }
-.legend b.fc { border-top: 2px dashed var(--mood); }
+.legend b.fc { height: 2px; border: 0; background: linear-gradient(90deg, var(--mood) 38%, transparent 38% 62%, var(--mood) 62%); }
 @media (max-width: 379px) { .legend { column-gap: 11px; } .legend b { width: 12px; } }
 .chart { position: relative; height: 204px; margin-top: 4px; }
 .chart svg { display: block; width: 100%; height: 100%; overflow: visible; touch-action: pan-y; }
@@ -53,9 +53,8 @@
 }
 .ch-tip span { color: var(--muted); }
 /* The first time it is seen after opening: the line draws, then what hangs on its end comes in, and the total counts up. */
-.is-cued .ch-line, .is-playing .ch-line { stroke-dasharray: 1; }
-.is-cued .ch-line { stroke-dashoffset: 1; }
-.is-cued :is(.ch-area, .ch-forecast, .ch-pace, .is-end) { opacity: 0; }
+.is-playing .ch-line { stroke-dasharray: 1 2; }
+.is-cued :is(.ch-line, .ch-area, .ch-forecast, .ch-pace, .is-end) { opacity: 0; }
 .is-playing .ch-line { animation: sf-draw 0.95s var(--ease-in-out) both; }
 .is-playing .ch-area { animation: fade-in 0.6s ease 0.55s both; }
 .is-playing .ch-pace { animation: ch-in 0.4s ease 0.1s both; --o: 0.7; }
@@ -85,6 +84,16 @@
 }
 @media (hover: hover) { .cat-row:hover { background: var(--card-2); } }
 .cat-row > .coin { grid-area: coin; align-self: center; }
+@media (max-width: 429.98px) {
+  /* What is left of a limit needs the whole line, so the change goes next to the bar. */
+  .cat-row.has-limit { grid-template-areas: "coin name amt" "coin sub sub" "coin meter delta"; }
+  .cat-row.has-limit .meter { align-self: center; margin-top: 0; }
+}
+@media (max-width: 379.98px) {
+  .cat-row { column-gap: 10px; }
+  .cat-row > .coin { width: 34px; height: 34px; }
+  .cat-row.has-limit .cat-sub { font-size: 12px; }
+}
 .cat-name { grid-area: name; min-width: 0; overflow-wrap: anywhere; font-size: var(--type-lead); color: var(--ink); }
 .cat-amt { grid-area: amt; justify-self: end; font-size: var(--type-lead); color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .cat-delta { grid-area: delta; font-size: var(--type-label); color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -95,14 +104,18 @@
 .cat-row .meter.is-limit span, .cat-row[aria-pressed="true"] .meter.is-limit span { background: var(--lv); opacity: 0.9; }
 .cat-sub .lv-watch, .cat-sub .lv-alert { color: var(--lv); font-weight: 600; }
 .meter span { display: block; width: max(4px, var(--w)); height: 100%; border-radius: var(--r-pill); background: var(--ink-2); opacity: 0.55; transform-origin: left; transition: opacity 0.2s ease, background-color 0.2s ease; }
+/* In a list that comes in on opening, how long each row waits: only the first few, and each a little sooner after the last. */
+:is(.breakdown, .bills, .oneoffs) > :nth-child(2) { --late: 50ms; }
+:is(.breakdown, .bills, .oneoffs) > :nth-child(3) { --late: 95ms; }
+:is(.breakdown, .bills, .oneoffs) > :nth-child(4) { --late: 135ms; }
+:is(.breakdown, .bills, .oneoffs) > :nth-child(5) { --late: 170ms; }
+:is(.breakdown, .bills, .oneoffs) > :nth-child(n + 6) { --late: 200ms; }
+/* By category: each tile pops in, and its bar runs out from there. */
+.breakdown.is-cued .coin { opacity: 0; }
 .breakdown.is-cued .meter span { transform: scaleX(0); }
-.breakdown.is-playing .meter span { animation: bar-in 0.6s var(--ease-out) both; }
-.breakdown.is-playing > :nth-child(2) .meter span { animation-delay: 45ms; }
-.breakdown.is-playing > :nth-child(3) .meter span { animation-delay: 85ms; }
-.breakdown.is-playing > :nth-child(4) .meter span { animation-delay: 120ms; }
-.breakdown.is-playing > :nth-child(5) .meter span { animation-delay: 150ms; }
-.breakdown.is-playing > :nth-child(6) .meter span { animation-delay: 175ms; }
-.breakdown.is-playing > :nth-child(n + 7) .meter span { animation-delay: 200ms; }
+.breakdown.is-playing .coin { animation: coin-in 0.45s var(--spring) var(--late, 0s) both; }
+.breakdown.is-playing .meter span { animation: bar-in 0.6s var(--ease-out) calc(var(--late, 0s) + 80ms) both; }
+@keyframes coin-in { from { opacity: 0; transform: scale(0.6); } }
 @keyframes bar-in { from { transform: scaleX(0); } to { transform: none; } }
 .cat-row[aria-pressed="true"] { background: var(--gold-soft); }
 .cat-row[aria-pressed="true"] .meter span { background: var(--gold); opacity: 1; }
@@ -128,14 +141,12 @@
 .donut-wrap { position: relative; width: min(232px, 78%); aspect-ratio: 1; margin: 16px auto 8px; }
 .donut { display: block; width: 100%; height: 100%; overflow: visible; }
 .donut .slice { cursor: pointer; transition: opacity 0.2s ease; }
-.slice-labels.is-late .slice-label, .is-playing .slice-label { animation: fade-in 0.25s ease 0.32s backwards; }
-.is-playing .slice-label { animation-delay: 0.85s; }
-.is-cued .slice-label { opacity: 0; }
+.is-playing .slice-label { transition: opacity 0.2s ease-out; } /* each as the sweep passes it (js/charts/donut.js) */
 .donut.is-dimmed .slice:not(.is-on) { opacity: 0.28; }
 .donut.is-dimmed .slice-label:not(.is-on) { opacity: 0.35; }
 .donut .slice-label { font-family: var(--font-ui); font-size: 10.5px; font-weight: 700; pointer-events: none; }
 .donut .ring-track { fill: var(--track); opacity: 0; transition: opacity 0.3s ease; }
-.donut.is-empty .ring-track { opacity: 1; }
+:is(.donut.is-empty, .is-cued .donut, .is-playing .donut) .ring-track { opacity: 1; } /* the way the sweep will go */
 .donut-center { position: absolute; inset: 24%; display: grid; place-content: center; gap: 2px; text-align: center; pointer-events: none; }
 .donut-kicker { font-size: 12px; font-weight: 600; color: var(--muted); }
 .donut-value { font-size: 27px; font-weight: 300; line-height: 1.3; letter-spacing: -0.02em; color: var(--ink); white-space: nowrap; }
@@ -198,13 +209,7 @@
 .oneoffs { margin-top: 6px; }
 .oneoffs li + li { border-top: 1px solid var(--line); }
 .oneoffs.is-cued > li { opacity: 0; }
-.oneoffs.is-playing > li { animation: rise-in 0.32s var(--ease-out) both; }
-/* Rows that come in one after the other: only the first few, and each a little sooner after the last. */
-:is(.bills, .oneoffs).is-playing > :nth-child(2) { animation-delay: 50ms; }
-:is(.bills, .oneoffs).is-playing > :nth-child(3) { animation-delay: 95ms; }
-:is(.bills, .oneoffs).is-playing > :nth-child(4) { animation-delay: 135ms; }
-:is(.bills, .oneoffs).is-playing > :nth-child(5) { animation-delay: 170ms; }
-:is(.bills, .oneoffs).is-playing > :nth-child(n + 6) { animation-delay: 200ms; }
+.oneoffs.is-playing > li { animation: rise-in 0.32s var(--ease-out) var(--late, 0s) both; }
 @keyframes rise-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 .entry.flash, .day-head.flash { animation: flash 1.6s ease-out; }
 @keyframes flash {
@@ -271,9 +276,8 @@
 .empty-line { stroke-width: 2.5; }
 .empty-halo { fill: var(--gold); opacity: 0.2; }
 .empty-dot { fill: var(--gold); stroke: var(--card); stroke-width: 2; }
-.month-empty:is(.is-cued, .is-playing) .empty-line { stroke-dasharray: 1; }
-.month-empty.is-cued .empty-line { stroke-dashoffset: 1; }
-.month-empty.is-cued :is(.empty-halo, .empty-dot) { opacity: 0; }
+.month-empty.is-playing .empty-line { stroke-dasharray: 1 2; }
+.month-empty.is-cued :is(.empty-line, .empty-halo, .empty-dot) { opacity: 0; }
 .month-empty.is-playing .empty-line { animation: sf-draw 0.9s var(--ease-in-out) 0.1s both; }
 .month-empty.is-playing :is(.empty-dot, .empty-halo) { --o: 1; animation: ch-in 0.25s ease-out 0.95s both; }
 .month-empty.is-playing .empty-halo { --o: 0.2; }
@@ -299,6 +303,8 @@
 .cal-day.is-today::after { content: ""; position: absolute; bottom: 5px; left: 50%; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: currentColor; }
 .cal-day[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--gold); }
 button.cal-day:active { transform: scale(0.92); }
+/* Showing something else, the new colours run over the month the same way, only faster. */
+.cal.is-waving .cal-day { --wait: calc(var(--d, 0ms) * 0.55); transition-delay: var(--wait), var(--wait), var(--wait), 0s, 0s; }
 /* On opening the month lights up along the diagonal: only the colour and the number, so each day's place is there. */
 .cal.is-cued .cal-day { opacity: 0; }
 .cal.is-playing .cal-day { animation: day-in 0.38s var(--ease-out) var(--d, 0ms) both; }

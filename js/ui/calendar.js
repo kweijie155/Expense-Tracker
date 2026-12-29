@@ -17,6 +17,7 @@ let calPick = null;
 // On opening, the colour runs over the month from its first corner to its last (CSS, by each day's --d).
 entrance(els.calendar, { ms: 950, threshold: 0.4 });
 let calKey = '';
+let calShows = '';
 export function renderCalendar() {
   const rv = state.review;
   if (calPick && calPick.slice(0, 7) !== rv.key) calPick = null;
@@ -52,12 +53,18 @@ export function renderCalendar() {
   // The same month in another view: the days stay and change colour, instead of being put in again.
   const key = `${monthKey(state.view)} ${state.today}`;
   const same = calKey === key && els.calendar.childElementCount === cells.length;
+  const wave = same && calShows !== (cat || scope);
   calKey = key;
+  calShows = cat || scope;
   if (same) {
+    if (wave) els.calendar.classList.add('is-waving');
     cells.forEach((cell, i) => {
       const old = els.calendar.children[i];
       for (const a of ['data-lv', 'aria-pressed', 'aria-label']) if (cell.hasAttribute(a)) old.setAttribute(a, cell.getAttribute(a));
     });
+    // Each day sets off now, with a wait of its own; what comes after this has none.
+    if (wave) void els.calendar.offsetWidth;
+    els.calendar.classList.remove('is-waving');
   } else {
     // Along the diagonal, each step a little shorter than the one before.
     cells.forEach((cell, i) => cell.style.setProperty('--d', `${Math.round(420 * (1 - (1 - (Math.floor(i / 7) + (i % 7)) / 12) ** 1.5))}ms`));

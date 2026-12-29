@@ -6,6 +6,7 @@ import { joinAnd, plural } from '../domain/text.js';
 import { state } from '../state.js';
 import { $, els, h } from './dom.js';
 import { clearErrors } from './forms.js';
+import { nudge } from './motion.js';
 import { openSheet } from './sheet.js';
 import { toast } from './toast.js';
 
@@ -174,7 +175,10 @@ async function backupAll() {
   });
 }
 
-els.exportBtn.addEventListener('click', exportCSV);
+els.exportBtn.addEventListener('click', () => {
+  nudge(els.exportBtn.querySelector('path'), 'translateY(3px)');
+  exportCSV();
+});
 els.sExport.addEventListener('click', exportCSV);
 els.sBackup.addEventListener('click', backupAll);
 

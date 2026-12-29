@@ -7,10 +7,11 @@ import { frequentItems, parseQuick, quickPickApplies } from '../domain/quick-ent
 import { normalize, plural } from '../domain/text.js';
 import { applySortOther, backToExamples, leaveExamples, persist, restoreCats } from '../storage/ledger.js';
 import { decimals, forgetLearned, learnedNow, money, plain, state } from '../state.js';
-import { els, h, ICON, mqFine, svgNode } from './dom.js';
+import { els, h, ICON, mqFine, mqReduce, svgNode } from './dom.js';
 import { notSaved, weekdayDate } from './format.js';
 import { coin } from './icons.js';
-import { draw, drop, glide, leave, play, pop, rise, shake, soften } from './motion.js';
+import { draw, drop, glide, leave, play, pop, rise, shake, soften, stop } from './motion.js';
+import { entrance } from './opening.js';
 import { render } from './redraw.js';
 import { landOn } from './rings.js';
 import { toast } from './toast.js';
@@ -21,16 +22,18 @@ let repeatShown = [];
 let repeatFrozen = null;
 let repeatDone = null;
 const repeatKey = (it) => `${normalize(it.note)}|${it.cents}|${it.cat}`;
+const chipsIn = entrance(els.repeats, { ms: 850 }); // on opening they come in from the side they scroll in from (CSS)
 export function renderRepeats() {
+  if (chipsIn.playing) chipsIn.done(); // new ones would start all over
   const items = repeatFrozen || frequentItems(state.expenses, new Date());
   repeatShown = items;
   // The same chips in another order slide to their places.
   glide(() => els.repeats.replaceChildren(
-    ...items.map((it) => {
+    ...items.map((it, i) => {
       const done = repeatDone === repeatKey(it);
       return h(
         'button',
-        { type: 'button', class: `repeat${done ? ' is-done' : ''}`, data: { note: it.note, cents: String(it.cents), cat: it.cat }, 'aria-label': `Log ${it.note}, ${money(it.cents)}, again today${done ? '. Just logged' : ''}` },
+        { type: 'button', class: `repeat${done ? ' is-done' : ''}`, style: `--i: ${Math.min(i, 6)}`, data: { note: it.note, cents: String(it.cents), cat: it.cat }, 'aria-label': `Log ${it.note}, ${money(it.cents)}, again today${done ? '. Just logged' : ''}` },
         done ? h('span', { class: 'coin is-done', 'aria-hidden': 'true' }, svgNode(ICON.check)) : coin(it.cat),
         h('span', null, it.note),
         h('span', { class: 'repeat-amt' }, plain(it.cents))
@@ -61,6 +64,7 @@ function whenLabel(when) {
 function updateQuick() {
   const has = els.quickInput.value.trim() !== '';
   if (has === !els.quickPreview.hidden) return paintQuick(has);
+  if (has) for (const path of plusAndTick) stop(path, 'took'); // on to the next one: it is a + again
   glide(() => paintQuick(has));
   if (has) rise(els.quickPreview);
   return undefined;
@@ -132,8 +136,8 @@ function onQuickSubmit(ev) {
     updateQuick();
     falls(item, els.quickAdd);
   });
-  play(els.quickAdd.querySelector('svg'), [{ transform: 'rotate(-90deg)' }, { transform: 'none' }], { ms: 420, ease: 'spring', kind: 'turn' });
   logged();
+  took();
   if (mqFine.matches) els.quickInput.focus();
   else els.quickInput.blur();
 }
@@ -145,9 +149,27 @@ function falls(item, from) {
   const ms = ring && drop(from, ring.querySelector('.gauge-viz'));
   if (ms) landOn(ring, ms - 40);
 }
+const warned = () => els.quickDone.classList.contains('is-warn');
 function logged() {
   rise(els.quickDone);
-  draw(els.quickDone.querySelector(els.quickDone.classList.contains('is-warn') ? '.qd-warn' : '.qd-ok'), { delay: 90, ms: 280 });
+  draw(els.quickDone.querySelector(warned() ? '.qd-warn' : '.qd-ok'), { delay: 90, ms: 280 });
+}
+// It took it: the + turns into a tick for a moment. Never when it couldn't be saved.
+const plusAndTick = [...els.quickAdd.querySelectorAll('path')];
+function took() {
+  if (warned() || mqReduce.matches) return;
+  const [plus, tick] = plusAndTick;
+  const gone = { opacity: 0, transform: 'rotate(90deg) scale(0.6)' };
+  play(plus, [{ opacity: 1, transform: 'none', easing: 'ease-out' }, { ...gone, offset: 0.12 }, { ...gone, offset: 0.82, easing: 'ease-out' }, { opacity: 1, transform: 'rotate(180deg)' }], { ms: 1300, ease: 'linear', kind: 'took' });
+  play(tick, [
+    { opacity: 0, strokeDashoffset: '1' },
+    { opacity: 0, strokeDashoffset: '1', offset: 0.07 },
+    { opacity: 1, strokeDashoffset: '1', offset: 0.07, easing: 'ease-out' },
+    { opacity: 1, strokeDashoffset: '0', offset: 0.26 },
+    { opacity: 1, strokeDashoffset: '0', offset: 0.78 },
+    { opacity: 0, strokeDashoffset: '0', offset: 0.86 },
+    { opacity: 0, strokeDashoffset: '0' },
+  ], { ms: 1300, ease: 'linear', kind: 'took' });
 }
 
 function logEntries(items, fromChip = null) {
@@ -293,7 +315,7 @@ els.repeats.addEventListener('click', (ev) => {
   const it = { note: b.dataset.note, cat: b.dataset.cat, cents: Number(b.dataset.cents), date: isoDate(new Date()) };
   glide(() => {
     logEntries([{ ...it }], repeatKey(it));
-    falls(it, els.repeats.querySelector('.is-done') || els.repeats);
+    falls(it, els.repeats.querySelector('.coin.is-done') || els.repeats);
   });
   logged();
   const done = els.repeats.querySelector('.is-done');

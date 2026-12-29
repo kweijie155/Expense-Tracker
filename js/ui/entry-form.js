@@ -83,7 +83,7 @@ function applyBillPart(e) {
   return Boolean(was) && !bill;
 }
 
-export function openEntrySheet(id) {
+export function openEntrySheet(id, tile = null) {
   const e = state.expenses.find((x) => x.id === id);
   if (!e) return;
   state.editingId = id;
@@ -100,7 +100,7 @@ export function openEntrySheet(id) {
   forTouched = false;
   drawPeriods(e.billId ? paymentPeriod(billById(e.billId), e) : null);
   drawBillPart();
-  openSheet(els.entryForm, 'Edit expense', mqFine.matches ? els.eAmount : null, e.cat);
+  openSheet(els.entryForm, 'Edit expense', mqFine.matches ? els.eAmount : null, e.cat, tile);
 }
 function onEntrySubmit(ev) {
   ev.preventDefault();

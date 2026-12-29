@@ -2,7 +2,7 @@
 import { parseISO } from '../domain/dates.js';
 import { state } from '../state.js';
 import { els, mqWide, smooth } from './dom.js';
-import { play, pop, slide } from './motion.js';
+import { draw, play, slide } from './motion.js';
 import { render } from './redraw.js';
 import { sheetIsOpen } from './sheet.js';
 import { renderChart } from '../charts/month-chart.js';
@@ -72,7 +72,7 @@ for (const b of [els.tabToday, els.tabMonth]) {
     if (state.tab === b.dataset.tab) window.scrollTo({ top: 0, behavior: smooth() });
     else {
       setTab(b.dataset.tab);
-      pop(b.querySelector('svg'), 0.82);
+      draw(b.querySelector('svg'), { ms: 460, gap: 45 }); // Today's arc sweeps, Month's bars grow
     }
   });
 }

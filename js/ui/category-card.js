@@ -9,7 +9,7 @@ import { renderCalendar } from './calendar.js';
 import { els, h } from './dom.js';
 import { arrowPct, monthLong, range, scopeName, shareText } from './format.js';
 import { coin, shades } from './icons.js';
-import { glide, play } from './motion.js';
+import { glide, play, pop } from './motion.js';
 import { entrance } from './opening.js';
 import { renderReview } from './redraw.js';
 import { paintScope } from './rows.js';
@@ -18,7 +18,7 @@ import { renderDonut, setCenter } from '../charts/donut.js';
 
 // The bars grow one after the other on opening (CSS). After that a bar goes from its last length to the new one, and
 // rows that change places slide there.
-const barsIn = entrance(els.breakdown, { ms: 900, threshold: 0.12 });
+const barsIn = entrance(els.breakdown, { ms: 950, threshold: 0.12 });
 const rowKey = (li) => {
   const row = li.querySelector('.cat-row');
   return row ? row.dataset.cat : `after ${li.className} ${state.filter}`;
@@ -50,7 +50,8 @@ function catRow(c, outside, lim) {
   const entries = c.auto ? 'monthly amount' : plural(count, 'entry', 'entries');
   let sub = outside ? `${entries}, not in the chart` : `${shareText(share)} · ${entries}`;
   let limText = '';
-  if (lim && !outside) {
+  const capped = Boolean(lim && !outside);
+  if (capped) {
     limText = lim.left < 0 ? `${whole(-lim.left)} over ${whole(lim.limit)} limit` : `${whole(lim.left)} left of ${whole(lim.limit)}`;
     sub = [count ? `${shareText(share)} · ` : '', h('span', { class: `lv-${lim.level}` }, limText)];
   }
@@ -59,7 +60,7 @@ function catRow(c, outside, lim) {
     'button',
     {
       type: 'button',
-      class: 'cat-row',
+      class: `cat-row${capped ? ' has-limit' : ''}`,
       'aria-pressed': String(active),
       data: { cat },
       'aria-label': `${label}, ${money(cents)}${outside ? '' : `, ${shareText(share)} of ${of}`}, ${entries}${limText ? `, ${limText}` : ''}. ${active ? 'Show all entries' : 'Show only these entries'}`,
@@ -71,7 +72,7 @@ function catRow(c, outside, lim) {
     h('span', { class: 'cat-sub' }, sub),
     outside
       ? null
-      : lim
+      : capped
         ? h('span', { class: `meter is-limit lv-${lim.level}`, 'aria-hidden': 'true' }, h('span', { style: `--w: ${(Math.min(1, lim.used) * 100).toFixed(2)}%` }))
         : h('span', { class: 'meter', 'aria-hidden': 'true' }, h('span', { class: 'is-cat', style: `--w: ${(share * 100).toFixed(2)}%; ${shades(cat)}` }))
   );
@@ -130,6 +131,7 @@ function setScope(scope) {
 function pickCategory(cat) {
   state.filter = state.filter === cat ? null : cat;
   glide(renderReview);
+  if (state.filter) pop(els.breakdown.querySelector(`[data-cat="${state.filter}"] .coin`), 0.75);
 }
 els.breakdown.addEventListener('click', (ev) => {
   if (ev.target.closest('#catShow')) return showEntries();

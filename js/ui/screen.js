@@ -10,6 +10,7 @@ import { els, mqNarrow } from './dom.js';
 import { renderLedger } from './entries.js';
 import { drawFooter } from './footer.js';
 import { monthLong, monthYear } from './format.js';
+import { nudge } from './motion.js';
 import { renderOneOffs } from './one-offs.js';
 import { entrance } from './opening.js';
 import { renderRepeats } from './quick-add.js';
@@ -31,7 +32,8 @@ export function drawScreen() {
   state.review = monthReview(state.expenses, state.view, today, jointPlan());
   const mood = paceStatus(state.dash);
   document.body.dataset.mood = mood ? mood.level : 'steady';
-  els.todayTitle.textContent = today.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: mqNarrow.matches ? 'short' : 'long' });
+  const date = today.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: mqNarrow.matches ? 'short' : 'long' });
+  if (els.todayTitle.textContent !== date) els.todayTitle.textContent = date;
   renderDayScale(today);
   renderRepeats();
   renderRings();
@@ -71,8 +73,12 @@ export function drawReview() {
   renderLedger();
 }
 
-els.prevMonth.addEventListener('click', () => turnTo(shiftMonth(state.view, -1)));
-els.nextMonth.addEventListener('click', () => turnTo(shiftMonth(state.view, 1)));
+for (const [btn, by] of [[els.prevMonth, -1], [els.nextMonth, 1]]) {
+  btn.addEventListener('click', () => {
+    turnTo(shiftMonth(state.view, by));
+    nudge(btn.querySelector('svg'), `translateX(${by * 5}px)`);
+  });
+}
 els.thisMonth.addEventListener('click', () => {
   const t = new Date();
   turnTo({ y: t.getFullYear(), m: t.getMonth() + 1 });

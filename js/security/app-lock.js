@@ -5,7 +5,7 @@ import { b64u, bioName, BioName, clientOk, fromB64u } from './passkey.js';
 import { canHash, fromB64, LOCK_ITER, pinHash, toB64 } from './pin.js';
 import { cover } from '../ui/cover.js';
 import { els, mqReduce } from '../ui/dom.js';
-import { soften } from '../ui/motion.js';
+import { play, soften } from '../ui/motion.js';
 import { toast } from '../ui/toast.js';
 import { opened } from '../ui/opening.js';
 
@@ -166,8 +166,38 @@ async function bioUnlock(auto = false) {
   }
 }
 
+// Unlocked: the page opens up from the ring outwards, and the ring goes along on the edge of it. A browser that can't cut
+// the hole lets the lock fade (CSS).
+const OPENS = 520;
+const canCut = Boolean(window.CSS && CSS.supports && CSS.supports('clip-path', 'path(evenodd, "M0 0H1V1z")'));
+function openUp() {
+  if (!canCut) return [];
+  const ring = els.lockHero.getBoundingClientRect();
+  const { width: w, height: h } = els.lock.getBoundingClientRect();
+  const [x, y] = [ring.left + ring.width / 2, ring.top + ring.height / 2];
+  const near = ring.width * 0.43; // its inner edge
+  const far = Math.hypot(Math.max(x, w - x), Math.max(y, h - y));
+  const hole = (r) => `path(evenodd, "M0 0H${w}V${h}H0ZM${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0Z")`;
+  const opts = { ms: OPENS, ease: 'ease-in-out', kind: 'open', fill: 'both' };
+  return [
+    play(els.lock, [{ clipPath: hole(near) }, { clipPath: hole(far) }], opts),
+    play(els.lockHero, [{ transform: 'none', opacity: 1 }, { opacity: 0, offset: 0.6 }, { transform: `scale(${(far / near).toFixed(2)})`, opacity: 0 }], opts),
+  ].filter(Boolean);
+}
+// What is on its way out, and what takes it away once it has gone.
+let leaving = null;
+function gone() {
+  if (!leaving) return;
+  clearTimeout(leaving.timer);
+  els.lock.hidden = true;
+  els.lock.classList.remove('is-leaving', 'is-opening');
+  for (const a of leaving.moves) a.cancel();
+  leaving = null;
+}
+
 // mode: 'unlock' (app start or return), 'verify' (before change or turn off), 'set' (new PIN).
 function showLock(mode, done) {
+  gone(); // locked again before the last one had gone
   clearInterval(lk.resetTimer);
   lk.mode = mode;
   lk.done = done || null;
@@ -185,7 +215,6 @@ function showLock(mode, done) {
   paintCooldown();
   if (els.lock.hidden) {
     lk.back = document.activeElement;
-    els.lock.classList.remove('is-leaving');
     els.lock.hidden = false;
     cover('lock', true);
   }
@@ -203,14 +232,13 @@ function hideLock(animate = true) {
   lk.digits = '';
   document.documentElement.classList.remove('is-locked');
   cover('lock', false);
-  const finish = () => {
-    els.lock.hidden = true;
-    els.lock.classList.remove('is-leaving');
-  };
+  gone();
   if (animate && !mqReduce.matches) {
+    const moves = mode === 'unlock' ? openUp() : [];
     els.lock.classList.add('is-leaving');
-    setTimeout(finish, 260);
-  } else finish();
+    els.lock.classList.toggle('is-opening', moves.length > 0);
+    leaving = { moves, timer: setTimeout(gone, moves.length ? OPENS : 260) };
+  } else els.lock.hidden = true;
   if (mode === 'unlock') opened();
   const back = lk.back;
   lk.back = null;

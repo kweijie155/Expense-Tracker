@@ -24,5 +24,5 @@ export function renderOneOffs() {
 
 els.oneOffs.addEventListener('click', (ev) => {
   const row = ev.target.closest('.entry');
-  if (row) openEntrySheet(row.dataset.id);
+  if (row) openEntrySheet(row.dataset.id, row.querySelector('.coin'));
 });

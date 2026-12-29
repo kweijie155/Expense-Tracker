@@ -85,11 +85,16 @@ function setRingText(btn, opt, arcs) {
   if (last.to !== opt.cents || last.kind !== now.kind) ripple(btn);
   if (last.word !== now.word) soften(st);
 }
-const ripple = (btn, delay = 0) => play(btn.querySelector('.gauge-ping'), [{ opacity: 0.55, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(1.16)' }], { ms: 700, delay, kind: 'ripple' });
+const ripple = (btn, delay = 0) => play(btn.querySelector('.gauge-ping'), [{ opacity: 0.55, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(1.16)' }], { ms: 700, delay, kind: 'ripple', fill: 'none' });
 
-// Something fell into a ring: it gives a little, and the ripple starts there and then.
+// Something fell into a ring: it gives a little, and the ripple starts there and then. From there it passes on to the
+// others that count it, too, instead of all of them answering before anything has landed.
 export function landOn(btn, delay) {
-  ripple(btn, delay);
+  const rings = [...draws.keys()];
+  for (const ring of rings) {
+    const away = Math.abs(rings.indexOf(ring) - rings.indexOf(btn));
+    if (!away || ring.querySelector('.gauge-ping').getAnimations().length) ripple(ring, delay + away * 110);
+  }
   play(btn.querySelector('.gauge-viz'), [{ transform: 'none' }, { transform: 'scale(0.95)', offset: 0.3 }, { transform: 'none' }], { ms: 320, delay, kind: 'land' });
 }
 
