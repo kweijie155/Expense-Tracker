@@ -34,10 +34,10 @@ function setPiece(bar, from, to) {
 // From the end of one arc to the beginning of the next, as a share of the ring: a round end each, and a gap.
 const APART = 0.035;
 // The bead at the head of the arc: it rides along on the end of it.
-function setHead(btn, share) {
+function setHead(btn, share, all = share) {
   const head = btn.querySelector('.gauge-head');
   head.style.setProperty('--p', String(Math.max(0, Math.min(1, share || 0))));
-  head.style.opacity = share > 0.02 && share < 0.995 ? '1' : '0'; // a full ring has no end
+  head.style.opacity = share > 0.02 && all < 0.995 ? '1' : '0'; // a full ring has no end
 }
 // The share of the whole in the middle of a ring. Only a full ring says 100%, and only an empty one 0%.
 const pctText = (share) => (share > 0.99 && share < 1 ? '99%' : shareText(share));
@@ -188,7 +188,7 @@ export function renderRings() {
     setArc(dayArc, Math.min(at, daily));
     setPiece(billsArc, billsFrom, inBills ? end : billsFrom);
     billsArc.style.opacity = inBills ? '1' : '0';
-    setHead(els.ringBills, end);
+    setHead(els.ringBills, end, at);
   });
   ringsIn.redrawn();
   renderRingDetail();

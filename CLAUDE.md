@@ -107,9 +107,9 @@ Keep these unless the owner says otherwise.
 - **Large figures and the date are light (300).** Small text never is.
 - **The top of the page:** the date, under it the month as a scale (one mark a day, Mondays longer, today in gold), and behind it a light that stands where today does and has the colour of how the month is going.
 - **Cards** have 24 px corners, a hairline and a little light at the top edge. No shadows.
-- **Rings** run from a lighter to a darker shade and carry a bead at the end of the arc. In With bills the two arcs are separate pieces with a gap (`setPiece`). Painting a gap over one long arc left slivers of colour at its edges.
+- **Rings** run from a lighter to a darker shade and carry a bead at the end of the arc. A full ring has no bead. In With bills the two arcs are separate pieces with a gap (`setPiece`). Painting a gap over one long arc left slivers of colour at its edges.
 - **Lines are smooth** (`curve` in `js/domain/chart-math.js`), go through every amount, and never pass one or fall on the way up. A test checks that. Don't swap it for an ordinary spline.
-- **The donut's slices** have rounded corners and a gap, with the share on the slice from 10%.
+- **The donut's slices** have rounded corners and a gap, with the share on the slice from 10%. The ring is just wide enough for "44%" to keep about 3 px on each side, so don't make it thinner.
 - **A bill's due day** is a leaf of a calendar with a tick once paid (no leaf under 380 px). When all of this month's bills are paid, one line says so.
 - **Settings** is grouped in boxes, with the data actions as tiles.
 - **Under 430 px a category with a limit** gives the limit a line of its own, because the tile takes the room.

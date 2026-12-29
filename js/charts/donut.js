@@ -9,7 +9,7 @@ import { monthLong, monthShort, scopeName, shareText } from '../ui/format.js';
 import { play, soften, tween } from '../ui/motion.js';
 import { eased, entrance } from '../ui/opening.js';
 
-const R0 = 66;
+const R0 = 64;
 const R1 = 92;
 const LIFT = 4; // how far the picked slice stands out
 const ROUND = 4; // the corners of a slice: its path is this much smaller all round, and stroked back to size

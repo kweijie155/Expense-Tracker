@@ -37,7 +37,7 @@ const arcs = (page) => page.evaluate(() => {
   const [day, bills] = ['is-everyday', 'is-bills'].map((c) => getComputedStyle(document.querySelector(`#ringBills .${c}`)));
   const long = parseFloat(bills.strokeDasharray);
   const from = long + 200 - parseFloat(bills.strokeDashoffset);
-  return { everyday: 100 - parseFloat(day.strokeDashoffset), bills: { from, to: from + long }, shows: [day.opacity, bills.opacity] };
+  return { everyday: 100 - parseFloat(day.strokeDashoffset), bills: { from, to: from + long }, shows: [day.opacity, bills.opacity], bead: getComputedStyle(document.querySelector('#ringBills .gauge-head')).opacity };
 });
 // A S$2,500 budget with S$299 of it left on the 22nd: S$29.90 a day.
 function budgetSeed(...today) {
@@ -85,8 +85,9 @@ test('each part of the third ring shows, however small, and the two never touch'
   await Promise.all([[100000, 100, 0], [100, 100000, 0], [50000, 50000, 0], [50000, 100, 50000], [100000, 100, 100]].map((sums) => withApp({ seed: seedOf(...sums) }, async (page) => {
     await ringsStill(page);
     await pause(page, 700);
-    const { everyday, bills, shows } = await arcs(page);
+    const { everyday, bills, shows, bead } = await arcs(page);
     assert.deepEqual(shows, ['1', '1'], `${sums}`);
+    assert.equal(bead, sums[2] > 1000 ? '1' : '0', `${sums}: a bead only while something is still to come`);
     assert.ok(bills.from - cap - (everyday + cap) > 0.5, `${sums}: ${everyday} then ${bills.from}`);
     assert.ok(bills.to >= bills.from && 100 - cap - (bills.to + cap) > 0.5, `${sums}: ends at ${bills.to}`);
   })));
