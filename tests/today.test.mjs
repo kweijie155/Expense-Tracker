@@ -32,6 +32,13 @@ const pause = (page, ms = 400) => page.waitForTimeout(ms);
 const text = async (page, sel) => (await page.locator(sel).innerText()).replace(/\s+/g, ' ').trim();
 const settled = (page) => page.waitForFunction(() => !document.querySelector('#sofarCard.is-cued, #sofarCard.is-playing'), null, { timeout: 4000 });
 const ringsStill = (page) => page.waitForFunction(() => document.querySelector('.gauge-unit').textContent && !document.querySelector('#gauges.is-cued, #gauges.is-playing'), null, { timeout: 4000 });
+// Where the third ring's arcs begin and end, in hundredths of the ring.
+const arcs = (page) => page.evaluate(() => {
+  const [day, bills] = ['is-everyday', 'is-bills'].map((c) => getComputedStyle(document.querySelector(`#ringBills .${c}`)));
+  const long = parseFloat(bills.strokeDasharray);
+  const from = long + 200 - parseFloat(bills.strokeDashoffset);
+  return { everyday: 100 - parseFloat(day.strokeDashoffset), bills: { from, to: from + long }, shows: [day.opacity, bills.opacity] };
+});
 // A S$2,500 budget with S$299 of it left on the 22nd: S$29.90 a day.
 function budgetSeed(...today) {
   const list = [['a', '2026-12-05', 'Groceries', 'groceries', 220100], ...today.map((cents, i) => [`t${i}`, '2026-12-22', 'Lunch', 'food', cents])];
@@ -54,9 +61,10 @@ test('the third ring is this month with bills, split into everyday and bills', a
     assert.match(await text(page, '#ringBills .gauge-status'), /1,687 bills/);
     assert.match(await page.locator('#ringBills').getAttribute('aria-label'), /With bills: S\$3,641 this month.*S\$1,954 everyday.*S\$1,687 in bills.*S\$138 in bills still to come/);
     // The open end of the ring is the bill still to come: 3,641 of 3,780.
-    const off = (sel) => page.locator(sel).evaluate((el) => 100 - parseFloat(getComputedStyle(el).strokeDashoffset));
-    assert.ok(Math.abs((await off('#ringBills .is-bills')) - 96.3) < 1, 'spent so far');
-    assert.ok(Math.abs((await off('#ringBills .is-everyday')) - 51.7) < 1, 'the everyday part');
+    const { everyday, bills } = await arcs(page);
+    assert.ok(Math.abs(bills.to - 96.3) < 1, 'spent so far');
+    assert.ok(Math.abs(everyday - 51.7) < 1, 'the everyday part');
+    assert.ok(bills.from - everyday > 2.5 && bills.from - everyday < 4.5, 'and the bills a little after it');
     await page.locator('#ringBills').tap();
     assert.match(await text(page, '#ringDetail'), /S\$1,953\.55 everyday and S\$1,687\.00 in bills/);
     assert.match(await text(page, '#ringDetail'), /S\$138\.40 in bills still to come/);
@@ -64,6 +72,30 @@ test('the third ring is this month with bills, split into everyday and bills', a
     await page.locator('#ringDetail .link-btn').tap();
     await pause(page);
     assert.ok(await page.locator('#sIncome').isVisible());
+  });
+});
+
+test('each part of the third ring shows, however small, and the two never touch', async () => {
+  const cap = 1.23; // a round end, in hundredths of the ring
+  const seedOf = (everyday, paid, due) => ({
+    ...emptySeed(),
+    'pocket-ledger:expenses': JSON.stringify([['a', 'Lunch', 'food', everyday], ['b', 'Rent', 'bills', paid]].filter(([, , , cents]) => cents).map(([id, note, cat, cents]) => ({ id, created: 1, date: '2026-12-05', note, cat, cents }))),
+    'pocket-ledger:bills': JSON.stringify(due ? [{ id: 'd', created: 1, name: 'Water', cents: due, day: 28, freq: 'monthly', month: null }] : []),
+  });
+  await Promise.all([[100000, 100, 0], [100, 100000, 0], [50000, 50000, 0], [50000, 100, 50000], [100000, 100, 100]].map((sums) => withApp({ seed: seedOf(...sums) }, async (page) => {
+    await ringsStill(page);
+    await pause(page, 700);
+    const { everyday, bills, shows } = await arcs(page);
+    assert.deepEqual(shows, ['1', '1'], `${sums}`);
+    assert.ok(bills.from - cap - (everyday + cap) > 0.5, `${sums}: ${everyday} then ${bills.from}`);
+    assert.ok(bills.to >= bills.from && 100 - cap - (bills.to + cap) > 0.5, `${sums}: ends at ${bills.to}`);
+  })));
+  // Bills alone fill it from the top.
+  await withApp({ seed: seedOf(0, 100000, 0) }, async (page) => {
+    await ringsStill(page);
+    await pause(page, 700);
+    const { bills } = await arcs(page);
+    assert.deepEqual([Math.round(bills.from), Math.round(bills.to)], [0, 100]);
   });
 });
 

@@ -7,9 +7,9 @@
 // Written by scripts/stamp.mjs.
 // stamp:start
 const VERSION = 'pocket-ledger-new-look-2026-12-29';
-const BUILD = 'a4e98733';
+const BUILD = '834f3b6c';
 const FILES = {
-  './': 'sha256-o5YnRXFfFqQJIp8Ohfp7xgJjRv27lHKLMvHpSwVbMto=',
+  './': 'sha256-dg3x7XEFvnOO6DyFB5XhyWBO5J1Zaf/t6WesSIZckmw=',
   'fonts/OFL.txt': 'sha256-2CarZYOxLCaAfYcWpUW9u7Zy3wT0hgijZLqe/b5QHDA=',
   'fonts/manrope-latin-ext-wght-normal.woff2': 'sha256-ORG2bZ8uAFpLmJIjQF0OUDJhnGaFl7pGfMdqI8j//Ps=',
   'fonts/manrope-latin-wght-normal.woff2': 'sha256-ow3c00lwOv90ZMNL7z//3/QF7lDBE0QNfIaTwC0hCXI=',
@@ -76,7 +76,7 @@ const FILES = {
   'js/ui/recovery.js': 'sha256-RUXxA1sXAAoGOyA9CK0RbrHQEdBGH13/C3puwiHBhG4=',
   'js/ui/redraw.js': 'sha256-ZmxXzeni7ySgyjpTXBVIRdRpmS1UuNUu7/iNXbCR6Sk=',
   'js/ui/review-sheet.js': 'sha256-OoZQtbdkNioN5CbcZ4MYMX7Uhy9nKtr5A4a44UuPg3o=',
-  'js/ui/rings.js': 'sha256-Ahi0m2mNWS5EmQl4Msnl+Gj1sL+Yx3eXUYzfR1tcBo8=',
+  'js/ui/rings.js': 'sha256-LRWHir93l6gSNICGk1tXbFb0pw4JmwYTP9gjtsyxlwg=',
   'js/ui/rows.js': 'sha256-mQU8sHF5j3+UkIFshfYU1PONpVsZKFg08VmhzQUtDJo=',
   'js/ui/screen.js': 'sha256-5lXt/+bJcrWulR95QdbzgrN4TDKXF01H7h87hkuAYHU=',
   'js/ui/settings-form.js': 'sha256-FVC7aTJfD3O1lMhwKDmVMAYUcD3/BDi1aNNbbADYpzc=',
@@ -95,7 +95,7 @@ const FILES = {
   'styles/phone.css': 'sha256-riBrNwTfcSp0p+9L6VPST2OJf9mJhvAtlMWbXoejF7c=',
   'styles/sheet.css': 'sha256-WPtb4dMKMS0vVY7uJw305XS8X3juiJ7f0lwdpFpTJsk=',
   'styles/tailwind.css': 'sha256-dLKKmki12zlbEF5AVAp7Zl5jhSPsKhK3yHWjhfCuBdA=',
-  'styles/today.css': 'sha256-fbl4d/wKxbX9j9KQ9xxGQ2UuKthhGfrQlMkM6JmY0Oo=',
+  'styles/today.css': 'sha256-JNUuKiUTPPcVgMngHYQzUReGkcRiVgINjZTteLyPtPI=',
   'styles/tokens.css': 'sha256-iC9ZjLDQLZTtP0JBMmq4DJPL12XmUztYTWGVfrtu+t4=',
 };
 // stamp:end

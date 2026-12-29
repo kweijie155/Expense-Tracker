@@ -25,6 +25,14 @@ function setArc(bar, share) {
   bar.style.strokeDashoffset = String(100 - frac * 100);
   bar.style.opacity = frac > 0.001 ? '1' : '0'; // a round cap would leave a dot on an empty ring
 }
+// The same for an arc that begins further on: one dash with a gap longer than the ring, moved to where it begins.
+function setPiece(bar, from, to) {
+  const long = Math.max(0, to - from) * 100;
+  bar.style.strokeDasharray = `${long.toFixed(2)} 200`;
+  bar.style.strokeDashoffset = (long + 200 - from * 100).toFixed(2);
+}
+// From the end of one arc to the beginning of the next, as a share of the ring: a round end each, and a gap.
+const APART = 0.035;
 // The bead at the head of the arc: it rides along on the end of it.
 function setHead(btn, share) {
   const head = btn.querySelector('.gauge-head');
@@ -159,9 +167,12 @@ export function renderRings() {
   const { paid, due } = billsSoFar(ds);
   const spent = ds.flexToDate + paid;
   const full = spent + due;
-  const [billsArc, gapArc, dayArc] = ['is-bills', 'is-gap', 'is-everyday'].map((c) => els.ringBills.querySelector(`.${c}`));
-  const daily = full ? ds.flexToDate / full : 0;
+  const [billsArc, dayArc] = ['is-bills', 'is-everyday'].map((c) => els.ringBills.querySelector(`.${c}`));
   const both = ds.flexToDate > 0 && paid > 0;
+  // Each part shows, however small the other makes it, and the two never touch.
+  const isDaily = full ? ds.flexToDate / full : 0;
+  const daily = both ? Math.max(0.002, Math.min(isDaily, 1 - 2 * APART)) : isDaily;
+  const billsFrom = both ? daily + APART : 0;
   setRingText(els.ringBills, {
     cents: spent,
     // Beside two rings that lead with an amount (no budget), so does this one.
@@ -172,11 +183,12 @@ export function renderRings() {
   }, (part) => {
     // One sweep: everyday first, then on into the bills.
     const at = full ? (part * spent) / full : 0;
-    const inBills = paid > 0 && at > daily;
-    setArc(billsArc, inBills ? at : 0);
-    setArc(gapArc, both && inBills ? daily + 0.014 : 0);
+    const inBills = paid > 0 && (at > billsFrom || part === 1);
+    const end = inBills ? Math.max(billsFrom, both ? Math.min(at, 1 - APART) : at) : Math.min(at, daily);
     setArc(dayArc, Math.min(at, daily));
-    setHead(els.ringBills, at);
+    setPiece(billsArc, billsFrom, inBills ? end : billsFrom);
+    billsArc.style.opacity = inBills ? '1' : '0';
+    setHead(els.ringBills, end);
   });
   ringsIn.redrawn();
   renderRingDetail();
