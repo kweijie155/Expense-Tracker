@@ -71,16 +71,21 @@ function billRow(x) {
       else if (x.status === 'soon') { when = `Due in ${plural(x.daysUntil, 'day', 'days')}`; level = x.daysUntil <= 3 ? 'watch' : 'steady'; }
       else if (x.status === 'later') when = `Due ${shortDate(x.dueISO)}`;
       else when = `Yearly, next ${monthShort({ y: +x.dueISO.slice(0, 4), m: +x.dueISO.slice(5, 7) })} ${x.dueISO.slice(0, 4)}`;
-      const side = x.status === 'paid'
-        ? h('span', { class: 'bill-done' }, svgNode(ICON.check), 'Paid')
-        : x.status === 'upcoming' || x.status === 'scheduled'
-          ? h('span', { class: 'bill-done' }, x.status === 'scheduled' ? 'Scheduled' : '')
+      const quiet = x.status === 'paid' || x.status === 'upcoming';
+      const side = quiet
+        ? h('span', { class: 'sr-only' }, x.status === 'paid' ? 'Paid' : '')
+        : x.status === 'scheduled'
+          ? h('span', { class: 'bill-done' }, 'Scheduled')
           : h('button', { type: 'button', class: 'bill-pay', data: { pay: x.id }, 'aria-label': x.part ? `Pay the rest of ${x.name}, ${money(x.left)}` : `Mark ${x.name} paid` }, x.part ? 'Pay rest' : 'Mark paid');
       const part = x.part && x.dueThisMonth ? h('span', { class: 'bill-part' }, `${plain(x.paidCents + x.laterCents)} of ${plain(x.cents)} paid`) : null;
+      // The day it is due, as a leaf of a calendar. Paid: a tick.
+      const paid = x.status === 'paid';
+      const leaf = h('span', { class: `leaf lv-${level}${paid ? ' is-paid' : ''}`, 'aria-hidden': 'true' }, paid ? svgNode(ICON.check) : String(Number(x.dueISO.slice(8))));
       return h(
         'li',
-        { class: 'bill' },
-        h('button', { type: 'button', class: 'bill-main', data: { bill: x.id }, 'aria-label': `Edit ${x.name}` }, h('span', { class: 'bill-name' }, x.name), h('span', { class: `bill-when lv-${level}` }, h('i'), when), part),
+        { class: `bill${quiet ? ' is-quiet' : ''}` },
+        leaf,
+        h('button', { type: 'button', class: 'bill-main', data: { bill: x.id }, 'aria-label': `Edit ${x.name}` }, h('span', { class: 'bill-name' }, x.name), h('span', { class: `bill-when lv-${level}` }, when), part),
         h('span', { class: 'bill-amt' }, plain(part ? x.left : x.cents)),
         side
       );
@@ -113,6 +118,9 @@ function markPaid(billId) {
         const pay = copy.querySelector('.bill-pay');
         const tick = h('span', { class: 'bill-done' }, svgNode(ICON.check), 'Paid');
         if (pay) pay.replaceWith(tick);
+        const leaf = h('span', { class: 'leaf lv-good is-paid' }, svgNode(ICON.check));
+        copy.querySelector('.leaf').replaceWith(leaf);
+        draw(leaf, { ms: 300 });
         copy.querySelector('.bill-when').className = 'bill-when lv-good';
         draw(tick, { ms: 300 });
       },
@@ -121,7 +129,7 @@ function markPaid(billId) {
   }
   glide(render, { delay: hold });
   hold = 0;
-  if (state.billsOpen) draw(rowOf(b.id) && rowOf(b.id).querySelector('.bill-done svg'), { ms: 300, delay: 160 });
+  if (state.billsOpen) draw(rowOf(b.id) && rowOf(b.id).querySelector('.leaf svg'), { ms: 300, delay: 160 });
   toast(`${b.name} marked paid, ${money(entry.cents)}${plan.paidCents ? ' more' : ''}.${saved ? '' : ` ${notSaved()}`}`, {
     label: 'Undo',
     run: () => {

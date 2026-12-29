@@ -1,12 +1,12 @@
 // A finished month at a glance, on Month and (for the first week) on Today.
-import { CAT_COLOR, catName } from '../domain/categories.js';
+import { catName } from '../domain/categories.js';
 import { monthKey, parseISO, shiftMonth } from '../domain/dates.js';
 import { LADDER, monthRecap, savingsStatus } from '../domain/insights.js';
 import { formatPct } from '../domain/money.js';
 import { joinAnd, plural } from '../domain/text.js';
 import { prefs, savePrefs } from '../storage/prefs.js';
 import { effBudget, effIncome, jointPlan, money, state, whole } from '../state.js';
-import { els, h, smooth } from './dom.js';
+import { els, smooth } from './dom.js';
 import { arrowPct, monthLong, monthYear, shareText, weekdayDate } from './format.js';
 import { glide, leaveCard } from './motion.js';
 import { render } from './redraw.js';
@@ -26,22 +26,22 @@ function recapRows(r) {
   const rows = [];
   if (r.budget) {
     const ratio = r.flex / r.budget;
-    rows.push({ label: 'Everyday', detail: `against your ${whole(r.budget)} budget`, value: money(r.flex), status: ratio <= 1 ? LADDER.good : ratio <= 1.05 ? LADDER.watch : LADDER.alert });
-  } else rows.push({ label: 'Everyday', detail: `about ${whole(r.perDay)} a day`, value: money(r.flex), status: null });
-  if (r.change != null) rows.push({ label: `Vs ${monthLong(r.prev)}`, detail: `${money(r.prevFlex)} that month`, value: arrowPct(r.change), status: null });
+    rows.push({ icon: 'everyday', label: 'Everyday', detail: `against your ${whole(r.budget)} budget`, value: money(r.flex), status: ratio <= 1 ? LADDER.good : ratio <= 1.05 ? LADDER.watch : LADDER.alert });
+  } else rows.push({ icon: 'everyday', label: 'Everyday', detail: `about ${whole(r.perDay)} a day`, value: money(r.flex), status: null });
+  if (r.change != null) rows.push({ icon: 'versus', label: `Vs ${monthLong(r.prev)}`, detail: `${money(r.prevFlex)} that month`, value: arrowPct(r.change), status: null });
   for (const c of r.top) {
     const move = c.change == null ? '' : Math.abs(c.change) < 0.005 ? ', same as before' : `, ${c.change > 0 ? 'up' : 'down'} ${formatPct(Math.abs(c.change))}`;
-    rows.push({ label: [h('span', { class: 'cat-swatch', style: `--sw: ${CAT_COLOR[c.cat]}`, 'aria-hidden': 'true' }), catName(c.cat)], detail: `${shareText(c.share)} of everyday${move}`, value: money(c.cents), status: null });
+    rows.push({ icon: c.cat, label: catName(c.cat), detail: `${shareText(c.share)} of everyday${move}`, value: money(c.cents), status: null });
   }
   const rise = r.rise;
   if (rise && !r.top.some((c) => c.cat === rise.cat) && rise.delta >= 3000) {
-    rows.push({ label: 'Biggest rise', detail: `${catName(rise.cat)}: ${money(rise.cents)} vs ${money(rise.before)}`, value: rise.before ? `+${formatPct(rise.delta / rise.before)}` : 'New', status: null });
+    rows.push({ icon: 'rise', label: 'Biggest rise', detail: `${catName(rise.cat)}: ${money(rise.cents)} vs ${money(rise.before)}`, value: rise.before ? `+${formatPct(rise.delta / rise.before)}` : 'New', status: null });
   }
-  if (r.bills) rows.push({ label: 'Bills', detail: plural(r.billCount, 'payment', 'payments'), value: money(r.bills), status: null });
-  if (r.joint) rows.push({ label: 'Joint account', detail: 'set aside', value: money(r.joint), status: null });
-  if (r.savings != null) rows.push({ label: 'Saved', detail: 'of take-home pay, after everything', value: `${Math.round(r.savings * 100)}%`, status: savingsStatus(r.savings) });
-  rows.push({ label: 'No-spend days', detail: `of ${r.trackedDays}`, value: String(r.noSpendDays), status: null });
-  if (r.busiest) rows.push({ label: 'Busiest day', detail: weekdayDate(r.busiest.date), value: money(r.busiest.cents), status: null });
+  if (r.bills) rows.push({ icon: 'bills', label: 'Bills', detail: plural(r.billCount, 'payment', 'payments'), value: money(r.bills), status: null });
+  if (r.joint) rows.push({ icon: 'joint', label: 'Joint account', detail: 'set aside', value: money(r.joint), status: null });
+  if (r.savings != null) rows.push({ icon: 'saved', label: 'Saved', detail: 'of take-home pay, after everything', value: `${Math.round(r.savings * 100)}%`, status: savingsStatus(r.savings) });
+  rows.push({ icon: 'quiet', label: 'No-spend days', detail: `of ${r.trackedDays}`, value: String(r.noSpendDays), status: null });
+  if (r.busiest) rows.push({ icon: 'busiest', label: 'Busiest day', detail: weekdayDate(r.busiest.date), value: money(r.busiest.cents), status: null });
   return rows;
 }
 export function renderRecap(blank) {

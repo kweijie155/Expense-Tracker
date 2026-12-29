@@ -53,7 +53,7 @@ export function openReview(opts) {
   els.iConfirm.checked = false;
   els.iMap.hidden = !opts.map;
   drawReview(opts);
-  openSheet(els.importForm, opts.title, null);
+  openSheet(els.importForm, opts.title, null, 'csv');
 }
 
 els.importForm.addEventListener('submit', (ev) => {

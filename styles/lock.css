@@ -14,7 +14,7 @@ html.is-locked .shell, html.is-locked #sheet, html.is-locked #toast, html.is-loc
   -webkit-user-select: none;
   user-select: none;
 }
-.lock::before { content: ""; position: absolute; inset: 0 0 auto; height: 460px; pointer-events: none; background: radial-gradient(60% 55% at 50% 42%, rgba(216, 196, 135, 0.07), transparent 100%); }
+.lock::before { content: ""; position: absolute; inset: 0 0 auto; height: 460px; pointer-events: none; background: radial-gradient(60% 55% at 50% 42%, var(--gold-soft), transparent 100%); opacity: 0.6; }
 /* Unlocked: the ring opens out, the keys drop away, and the page is already there behind it. */
 .lock.is-leaving { pointer-events: none; animation: lock-out 0.26s ease-out forwards; }
 .lock.is-leaving .lock-hero { transform: scale(1.35); transition: transform 0.3s var(--ease-out); }
@@ -24,7 +24,7 @@ html.is-locked .shell, html.is-locked #sheet, html.is-locked #toast, html.is-loc
 .lock-top { position: absolute; top: 4px; left: 0; right: 0; display: flex; align-items: center; justify-content: space-between; min-height: 44px; }
 .lock-head { display: grid; justify-items: center; gap: 10px; text-align: center; margin-top: 36px; animation: lock-hero 0.5s var(--ease-out); }
 /* The ring at the top, with two fainter ones around it. */
-.lock-hero { --hero: 132px; position: relative; display: grid; place-items: center; width: var(--hero); height: var(--hero); margin-bottom: 18px; border-radius: 50%; transition: transform 0.4s var(--spring); background: radial-gradient(circle at 50% 30%, var(--card-2), var(--card) 75%); }
+.lock-hero { --hero: 132px; position: relative; display: grid; place-items: center; width: var(--hero); height: var(--hero); margin-bottom: 18px; border-radius: 50%; transition: transform 0.4s var(--spring); background: radial-gradient(circle at 50% 20%, var(--card-2), var(--card) 75%); box-shadow: inset 0 1px 0 var(--edge); }
 .lock-hero::before, .lock-hero::after { content: ""; position: absolute; border-radius: 50%; border: 1px solid var(--rule); pointer-events: none; -webkit-mask-image: linear-gradient(#000 35%, transparent 78%); mask-image: linear-gradient(#000 35%, transparent 78%); }
 .lock-hero::before { inset: -26px; opacity: 0.9; }
 .lock-hero::after { inset: -62px; opacity: 0.5; }
@@ -63,10 +63,11 @@ html.is-locked .shell, html.is-locked #sheet, html.is-locked #toast, html.is-loc
   height: var(--key);
   border-radius: 50%;
   border: 1px solid transparent;
-  background: var(--card-2);
+  background: radial-gradient(circle at 50% 0, var(--sheen), transparent 72%) var(--card-2);
+  box-shadow: inset 0 1px 0 var(--edge);
   color: var(--ink);
-  font-size: 29px;
-  font-weight: 400;
+  font-size: 31px;
+  font-weight: 300;
   font-variant-numeric: tabular-nums;
   touch-action: manipulation;
   transition: background-color 0.12s ease, border-color 0.12s ease, transform 0.12s var(--ease-out), opacity var(--quick) ease;
@@ -78,7 +79,7 @@ html.is-locked .shell, html.is-locked #sheet, html.is-locked #toast, html.is-loc
 .lock-key:nth-child(n + 10) { animation-delay: 90ms; }
 @keyframes key-in { from { opacity: 0; transform: translateY(14px); } }
 .lock-key:active, .lock-key.is-press { background: var(--gold-soft); border-color: var(--gold-line); transform: scale(0.95); }
-.lock-key.is-text { border-color: transparent; background: transparent; color: var(--ink-2); font-size: var(--type-body); font-weight: 600; }
+.lock-key.is-text { border-color: transparent; background: transparent; box-shadow: none; color: var(--ink-2); font-size: var(--type-body); font-weight: 600; }
 .lock-key.is-text:active { background: var(--card-2); }
 .lock-key:disabled { opacity: 0.32; transform: none; }
 .lock-key.is-blank { visibility: hidden; }
@@ -105,4 +106,5 @@ html.is-locked .shell, html.is-locked #sheet, html.is-locked #toast, html.is-loc
   30%, 50%, 70% { transform: translateX(-9px); }
   40%, 60% { transform: translateX(9px); }
 }
-.lock-state { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: 10px; }
+.lock-state { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: 14px; }
+.lock-state .set-title { margin: 0; }

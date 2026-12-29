@@ -158,7 +158,7 @@ function openSync() {
   els.gScriptUrl.textContent = at;
   if (!scriptText) fetch(at).then((r) => (r.ok ? r.text() : '')).then((t) => { if (/function doPost/.test(t)) scriptText = t; }, () => {});
   renderSheet();
-  openSheet(els.syncForm, 'Google Sheets', null);
+  openSheet(els.syncForm, 'Google Sheets', null, 'sheet');
 }
 function copyScript() {
   if (!scriptText) {

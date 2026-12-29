@@ -5,11 +5,13 @@ import { effBudget, effIncome, jointPlan, state, whole } from '../state.js';
 import { renderBills } from './bills-card.js';
 import { renderCalendar } from './calendar.js';
 import { renderBreakdown } from './category-card.js';
+import { renderDayScale } from './day-scale.js';
 import { els, mqNarrow } from './dom.js';
 import { renderLedger } from './entries.js';
 import { drawFooter } from './footer.js';
 import { monthLong, monthYear } from './format.js';
 import { renderOneOffs } from './one-offs.js';
+import { entrance } from './opening.js';
 import { renderRepeats } from './quick-add.js';
 import { renderRecap, renderRecapToday } from './recap.js';
 import { drawRecovery } from './recovery.js';
@@ -20,6 +22,9 @@ import { turnTo } from './turn.js';
 import { drawTotal, renderChart } from '../charts/month-chart.js';
 import { renderSofar } from '../charts/so-far.js';
 
+// With nothing logged yet, the picture of what is to come draws itself.
+entrance(els.monthEmpty, { ms: 1250 });
+
 export function drawScreen() {
   const today = new Date();
   state.dash = dashboard({ entries: state.expenses, bills: state.bills, budget: effBudget(), income: effIncome(), joint: state.settings.joint, today });
@@ -27,6 +32,7 @@ export function drawScreen() {
   const mood = paceStatus(state.dash);
   document.body.dataset.mood = mood ? mood.level : 'steady';
   els.todayTitle.textContent = today.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: mqNarrow.matches ? 'short' : 'long' });
+  renderDayScale(today);
   renderRepeats();
   renderRings();
   renderSofar();

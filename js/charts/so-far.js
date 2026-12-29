@@ -1,10 +1,13 @@
 // This month so far: the line against last month, and the biggest move beside it.
-import { CAT_COLOR, catName } from '../domain/categories.js';
+import { catName } from '../domain/categories.js';
+import { backwards, curve, pathOf } from '../domain/chart-math.js';
 import { compactWhole } from '../domain/money.js';
 import { state, sym, whole } from '../state.js';
-import { els, h, sv } from '../ui/dom.js';
+import { els, h, sv, svgNode } from '../ui/dom.js';
 import { monthLong, monthShort, range, shareText } from '../ui/format.js';
+import { coin, shades } from '../ui/icons.js';
 import { eased, entrance } from '../ui/opening.js';
+import { forget, morph } from './morph.js';
 
 // This month so far (Today): everyday spending day by day against the same days last month, and the category
 // that moved most.
@@ -55,7 +58,7 @@ export function renderSofar() {
   const mark = { rise: '+', fall: '-', top: '' }[mv.kind];
   els.sofarRiseLabel.textContent = label;
   sofarNum(els.sofarRiseValue, amount, (c) => [`${mark}${sym()}${compactWhole(c)}`]);
-  els.sofarRiseCat.replaceChildren(h('span', { class: 'cat-swatch', style: `--sw: ${CAT_COLOR[mv.cat]}` }), name);
+  els.sofarRiseCat.replaceChildren(coin(mv.cat), name);
   // Two bars: last month then this one, or the category against everything when there is no last month.
   const share = top ? mv.cents / ds.flexToDate : null;
   const bars = top
@@ -64,7 +67,7 @@ export function renderSofar() {
   const max = Math.max(...bars.map((x) => x.cents));
   els.sofarBars.replaceChildren(
     ...bars.map((x) => h('span', { class: `sofar-bar${x.now ? ' is-now' : ''}` },
-      h('span', null, h('b', null, compactWhole(x.cents)), h('i', { style: `--h: ${((x.cents / max) * 76).toFixed(1)}px${x.now ? `; --sw: ${CAT_COLOR[mv.cat]}` : ''}` })),
+      h('span', null, h('b', null, compactWhole(x.cents)), h('i', { style: `--h: ${((x.cents / max) * 76).toFixed(1)}px${x.now ? `; ${shades(mv.cat)}` : ''}` })),
       h('em', null, x.text)))
   );
   els.sofarRise.setAttribute('aria-label', top
@@ -93,6 +96,7 @@ function sofarHead(day = null) {
 // Looking at one day, by touch or with the slider that lies over the line (arrow keys, VoiceOver).
 let look = null;
 let byKeys = false;
+let drawnWide = 0;
 const lookNow = () => {
   if (!look) return;
   byKeys = true;
@@ -113,8 +117,8 @@ function renderSofarChart(compare) {
   const Y = (v) => P.t + (1 - v / top) * (H - P.t - P.b);
   const f = (n) => n.toFixed(1);
   const pts = (list) => [[X(0), Y(0)], ...list.map((v, i) => [X(i + 1), Y(v)])];
-  const d = (list) => pts(list).map(([x, y], i) => `${i ? 'L' : 'M'}${f(x)},${f(y)}`).join('');
   const svg = sv('svg', { viewBox: `0 0 ${W} ${H}`, 'aria-hidden': 'true' });
+  svg.append(svgNode(`<svg><defs>${['sfLine', 'sfGap'].map((id) => `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${f(X(0))}" y1="0" x2="${f(X(ds.d))}" y2="0"><stop class="${id}-far" offset="0"/><stop class="${id}-near" offset="1"/></linearGradient>`).join('')}</defs></svg>`).firstChild);
   const add = (tag, attrs, text) => {
     const el = sv(tag, attrs);
     if (text != null) el.textContent = text;
@@ -122,22 +126,15 @@ function renderSofarChart(compare) {
     return el;
   };
   add('line', { class: 'sf-axis', x1: f(X(0)), x2: f(X(days)), y1: f(Y(0)), y2: f(Y(0)) });
-  const end = { x: X(ds.d), y: Y(ds.path[ds.d - 1]) };
-  const names = [{ y: end.y, x: end.x, text: monthShort(ds), now: true }];
-  if (compare) {
-    // The shaded part is the gap between the two months.
-    const n = Math.min(ds.d, ds.cutoff);
-    const back = pts(ds.prevPath.slice(0, n)).reverse();
-    add('path', { class: 'sf-gap', d: `${d(ds.path.slice(0, n))}${back.map(([x, y]) => `L${f(x)},${f(y)}`).join('')}Z` });
-    add('path', { class: 'sf-prev', d: d(ds.prevPath), pathLength: '1' });
-    const y = Y(ds.prevPath[ds.cutoff - 1]);
-    add('circle', { class: 'sf-dot is-prev', cx: f(X(ds.cutoff)), cy: f(y), r: 3.5 });
-    names.push({ y, x: X(ds.cutoff), text: monthShort(ds.prev), now: false });
-  }
-  add('path', { class: 'sf-line', d: d(ds.path), pathLength: '1' });
-  add('circle', { class: 'sf-ping', cx: f(end.x), cy: f(end.y), r: 4 });
-  add('circle', { class: 'sf-dot', cx: f(end.x), cy: f(end.y), r: 4.5 });
+  // The shaded part is the gap between the two months.
+  const gap = compare ? add('path', { class: 'sf-gap' }) : null;
+  const prevLine = compare ? add('path', { class: 'sf-prev', pathLength: '1' }) : null;
+  const prevDot = compare ? add('circle', { class: 'sf-dot is-prev', r: 3.5 }) : null;
+  const line = add('path', { class: 'sf-line', pathLength: '1' });
+  const ends = [add('circle', { class: 'sf-halo', r: 8.5 }), add('circle', { class: 'sf-ping', r: 4 }), add('circle', { class: 'sf-dot', r: 4.5 })];
   // Names at the ends of the lines, kept apart and above the axis.
+  const names = [{ y: Y(ds.path[ds.d - 1]), text: monthShort(ds), now: true }];
+  if (compare) names.push({ y: Y(ds.prevPath[ds.cutoff - 1]), text: monthShort(ds.prev), now: false });
   names.sort((a, b) => a.y - b.y);
   const low = Y(0) - 1;
   for (const x of names) x.at = Math.max(P.t + 2, Math.min(low, x.y));
@@ -145,14 +142,32 @@ function renderSofarChart(compare) {
     names[1].at = Math.min(low, names[0].at + 13);
     names[0].at = names[1].at - 13;
   }
-  for (const x of names) add('text', { class: `sf-name is-end${x.now ? ' is-now' : ''}`, x: f(X(days) + 9), y: f(x.at + 4) }, x.text);
+  for (const x of names) x.el = add('text', { class: `sf-name is-end${x.now ? ' is-now' : ''}`, x: f(X(days) + 9) }, x.text);
   add('text', { class: 'sf-name', x: f(X(0)), y: H - 4 }, '1');
   if (days > 1) add('text', { class: 'sf-name', x: f(X(days)), y: H - 4, 'text-anchor': 'middle' }, String(days));
   const cross = add('line', { class: 'ch-cross', x1: 0, x2: 0, y1: P.t, y2: f(Y(0)), visibility: 'hidden' });
-  const onPrev = compare ? add('circle', { class: 'sf-dot is-prev', r: 3.5, visibility: 'hidden' }) : null;
-  const onLine = add('circle', { class: 'sf-dot', r: 4, visibility: 'hidden' });
+  const onPrev = compare ? add('circle', { class: 'sf-dot is-prev ch-hover', r: 3.5, visibility: 'hidden' }) : null;
+  const onLine = add('circle', { class: 'sf-dot ch-hover', r: 4, visibility: 'hidden' });
   add('rect', { class: 'ch-hit', x: 0, y: 0, width: W, height: H });
   host.replaceChildren(svg);
+  if (W !== drawnWide) forget(host);
+  drawnWide = W;
+  const nameAt = (now) => (names.find((x) => x.now === now) || { at: null }).at;
+  morph(host, { now: pts(ds.path), prev: compare ? pts(ds.prevPath) : null, nowName: nameAt(true), prevName: nameAt(false) }, (at) => {
+    const now = curve(at.now);
+    line.setAttribute('d', pathOf(now));
+    const [x, y] = at.now[at.now.length - 1];
+    for (const c of ends) { c.setAttribute('cx', f(x)); c.setAttribute('cy', f(y)); }
+    for (const n of names) n.el.setAttribute('y', f((n.now ? at.nowName : at.prevName) + 4));
+    if (!compare) return;
+    const then = curve(at.prev);
+    prevLine.setAttribute('d', pathOf(then));
+    const [px, py] = at.prev[at.prev.length - 1];
+    prevDot.setAttribute('cx', f(px));
+    prevDot.setAttribute('cy', f(py));
+    const n = Math.min(now.length, then.length);
+    gap.setAttribute('d', `${pathOf(now.slice(0, n))}${pathOf(backwards(then.slice(0, n)), 'L')}Z`);
+  }, sofarIn.idle ? 620 : 0);
   const upTo = `${ds.d} ${monthLong(ds)}`;
   host.setAttribute('aria-label', `Everyday spending day by day: ${whole(ds.flexToDate)} by ${upTo}${compare ? `, against ${whole(ds.prevToDate)} on the same days in ${monthLong(ds.prev)}` : ''}.`);
 
@@ -170,12 +185,11 @@ function renderSofarChart(compare) {
     sofarIn.done();
     els.sofarDay.value = String(day);
     els.sofarDay.setAttribute('aria-valuetext', describe(day));
-    cross.setAttribute('x1', f(X(day)));
-    cross.setAttribute('x2', f(X(day)));
+    if (!sofar.hide) requestAnimationFrame(() => { if (sofar.hide) host.classList.add('is-looking'); }); // from then on it glides from day to day
+    cross.style.transform = `translateX(${f(X(day))}px)`;
     const place = (el, list) => {
       const i = Math.min(day, list.length);
-      el.setAttribute('cx', f(X(i)));
-      el.setAttribute('cy', f(Y(list[i - 1])));
+      el.style.transform = `translate(${f(X(i))}px, ${f(Y(list[i - 1]))}px)`;
     };
     place(onLine, ds.path);
     if (onPrev) place(onPrev, ds.prevPath);
@@ -191,6 +205,7 @@ function renderSofarChart(compare) {
   };
   const hide = () => {
     for (const m of marks) m.setAttribute('visibility', 'hidden');
+    host.classList.remove('is-looking');
     sofar.hide = null;
     sofarHead();
   };

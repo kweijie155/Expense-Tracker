@@ -1,7 +1,6 @@
 // Elements of the page, icons, media queries, and helpers that build elements.
 
 export const ICON = {
-  plus: '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M6 2.5v7M2.5 6h7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
   check: '<svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M3 7.5l2.5 2.5L11 4.5" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   x: '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
 };
@@ -41,9 +40,6 @@ export function h(tag, props, ...kids) {
   return el;
 }
 
-export const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-
-/* The donut: drawn in a 208-unit box centred on (100, 100). */
 const SVG_NS = 'http://www.w3.org/2000/svg';
 export function sv(tag, attrs) {
   const el = document.createElementNS(SVG_NS, tag);

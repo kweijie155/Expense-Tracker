@@ -1,18 +1,22 @@
 /* Design tokens: colour, type and the sizes more than one component shares. */
 :root {
   color-scheme: dark;
-  /* Palette: Oura-style night mode. Near-black canvas, soft white ink, one champagne accent,
-     and desaturated status hues that carry meaning: good, steady, watch, alert. */
-  --bg: #060708;
-  --card: #0e1012;
-  --card-2: #15181b;
-  --line: #1c2023;
-  --rule: #2a3034;
-  --track: #20262a;
-  --ink: #f3f1ec;
-  --ink-2: #babebe;
-  --muted: #878d8f;
-  --faint: #62696c;
+  /* Palette: Oura's night, warm. Cream ink on near-black with a little earth in it, one champagne accent, and
+     desaturated status hues that carry meaning: good, steady, watch, alert. */
+  --bg: #090807;
+  --card: #131210;
+  --card-2: #1c1b1a;
+  --line: #25231f;
+  --rule: #37342f;
+  --track: #2a2825;
+  --ink: #f7f1e8;
+  --ink-2: #cccac7;
+  --muted: #96938e;
+  --faint: #706c65;
+  /* Light on a surface, and what lies half over the page: the tab bar and the strip behind the clock. */
+  --sheen: rgba(247, 241, 232, 0.045);
+  --edge: rgba(247, 241, 232, 0.06);
+  --veil: rgba(9, 8, 7, 0.82);
   --gold: #d8c487;
   --gold-hover: #e7d7a4;
   --gold-soft: rgba(216, 196, 135, 0.12);
@@ -22,18 +26,28 @@
   --steady: #86b9d9;
   --watch: #e2ae72;
   --alert: #e68c91;
+  /* The same with light on it: the top of a ring or a column. */
+  --good-lit: #b8deae;
+  --steady-lit: #b2cedf;
+  --watch-lit: #ebc8a0;
+  --alert-lit: #efb3b1;
   --glow-good: rgba(143, 209, 138, 0.14);
   --glow-steady: rgba(134, 185, 217, 0.13);
   --glow-watch: rgba(226, 174, 114, 0.14);
   --glow-alert: rgba(230, 140, 145, 0.14);
-  --scrim: rgba(0, 0, 0, 0.64);
+  /* The outline of a box in a status colour. */
+  --good-line: rgba(143, 209, 138, 0.5);
+  --watch-line: rgba(226, 174, 114, 0.45);
+  --alert-line: rgba(230, 140, 145, 0.45);
+  --scrim: rgba(4, 3, 2, 0.68);
   /* Field outlines: 3:1 against the card, so a text box is visible without relying on its fill. */
-  --field-line: #5a6165;
+  --field-line: #6b6760;
   /* Phone tab bar height, before the home-indicator inset. */
   --tab-h: 58px;
   --shadow: rgba(0, 0, 0, 0.55);
   /* Type: Manrope throughout. Light weights for headline figures, tabular figures for columns. */
   --font-ui: "Manrope", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --type-day: 26px;
   --type-title: 17px;
   --type-lead: 15px;
   --type-body: 14px;
@@ -45,6 +59,7 @@
   --space-3: 12px;
   --space-4: 16px;
   --r-pill: 999px;
+  --r-card: 24px; /* js/ui/motion.js clips a card with it, too */
   --r-box: 16px;
   --r-field: 14px;
   --r-tile: 12px;
@@ -60,16 +75,19 @@
   --press: 0.16s;
   --settle: 0.45s; /* how long a marker slides */
   /* Everyday, bills and shared costs, where a chart splits them. */
-  --everyday-c: #8a8f90;
+  --everyday-c: #a09b92;
+  --everyday-lit: #c0bbb2;
   --bills-c: #c98500;
+  --bills-lit: #dcaf73;
   --joint-c: #4a63b8;
+  --joint-lit: #8799cd;
   /* Day by day: one blue ramp, dark for a little and light for a lot. Each step clears 3:1 against the
      card, and the day number on it clears 4.5:1. */
-  --heat-1: #1b64be;
-  --heat-2: #338ced;
-  --heat-3: #84b9f3;
-  --heat-4: #b6d5f8;
-  --on-heat: #060708;
+  --heat-1: #2f6aa8;
+  --heat-2: #5b94cf;
+  --heat-3: #97bfe4;
+  --heat-4: #d3e4f4;
+  --on-heat: #090807;
 }
 /* The same spring with its real settling (0.42 s, bounce 0.3), where the browser can draw one: iOS 17.2 and later. */
 @supports (transition-timing-function: linear(0, 1)) {

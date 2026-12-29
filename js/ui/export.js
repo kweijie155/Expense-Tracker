@@ -66,7 +66,7 @@ function showText(title, text) {
   els.pImport.hidden = true;
   els.pSelect.hidden = false;
   clearErrors(els.pasteForm);
-  openSheet(els.pasteForm, title, null);
+  openSheet(els.pasteForm, title, null, 'csv');
 }
 function selectShown() {
   const ta = els.pText;

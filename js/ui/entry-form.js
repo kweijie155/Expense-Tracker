@@ -11,10 +11,11 @@ import { amountForInput, decimals, forgetLearned, learnedNow, money, state } fro
 import { els, h, mqFine } from './dom.js';
 import { notSaved } from './format.js';
 import { clearErrors, radio, setRadio, validate } from './forms.js';
+import { coin } from './icons.js';
 import { leave } from './motion.js';
 import { render } from './redraw.js';
 import { flash } from './rows.js';
-import { closeSheet, openSheet } from './sheet.js';
+import { closeSheet, openSheet, sheetIcon } from './sheet.js';
 import { toast } from './toast.js';
 
 function moveFollowers(ids, cat) {
@@ -99,7 +100,7 @@ export function openEntrySheet(id) {
   forTouched = false;
   drawPeriods(e.billId ? paymentPeriod(billById(e.billId), e) : null);
   drawBillPart();
-  openSheet(els.entryForm, 'Edit expense', mqFine.matches ? els.eAmount : null);
+  openSheet(els.entryForm, 'Edit expense', mqFine.matches ? els.eAmount : null, e.cat);
 }
 function onEntrySubmit(ev) {
   ev.preventDefault();
@@ -184,7 +185,7 @@ function onEntryDelete() {
   });
 }
 
-els.eCats.replaceChildren(...CATEGORIES.map(([id, label]) => h('label', { class: 'chip' }, h('input', { type: 'radio', name: 'eCat', id: `eCat-${id}`, value: id }), h('span', null, label))));
+els.eCats.replaceChildren(...CATEGORIES.map(([id, label]) => h('label', { class: 'chip' }, h('input', { type: 'radio', name: 'eCat', id: `eCat-${id}`, value: id }), h('span', null, coin(id), label))));
 
 els.entryForm.addEventListener('submit', onEntrySubmit);
 els.eDelete.addEventListener('click', onEntryDelete);
@@ -192,11 +193,15 @@ els.eDelete.addEventListener('click', onEntryDelete);
 els.eNote.addEventListener('input', () => {
   if (state.editCatTouched || !state.editOrig || state.editOrig.user || els.eBill.value) return;
   const r = categorize(els.eNote.value, learnedNow());
-  if (r) setRadio('eCat', r.cat);
+  if (r) {
+    setRadio('eCat', r.cat);
+    sheetIcon(r.cat);
+  }
   drawBillPart();
 });
 els.eCats.addEventListener('change', () => {
   state.editCatTouched = true;
+  sheetIcon(radio('eCat'));
   drawBillPart();
 });
 els.eAmount.addEventListener('input', drawBillPart);

@@ -1,5 +1,5 @@
 // By category: the list under the donut, limits, and the Everyday / With bills / Everything switch.
-import { CAT_COLOR, catName } from '../domain/categories.js';
+import { catName } from '../domain/categories.js';
 import { parseISO } from '../domain/dates.js';
 import { categorySummary, limitRows, scopeHasBills, scopeHasJoint, SCOPES } from '../domain/insights.js';
 import { plural } from '../domain/text.js';
@@ -8,6 +8,7 @@ import { effLimits, money, state, whole } from '../state.js';
 import { renderCalendar } from './calendar.js';
 import { els, h } from './dom.js';
 import { arrowPct, monthLong, range, scopeName, shareText } from './format.js';
+import { coin, shades } from './icons.js';
 import { glide, play } from './motion.js';
 import { entrance } from './opening.js';
 import { renderReview } from './redraw.js';
@@ -63,7 +64,8 @@ function catRow(c, outside, lim) {
       data: { cat },
       'aria-label': `${label}, ${money(cents)}${outside ? '' : `, ${shareText(share)} of ${of}`}, ${entries}${limText ? `, ${limText}` : ''}. ${active ? 'Show all entries' : 'Show only these entries'}`,
     },
-    h('span', { class: 'cat-name' }, outside ? null : h('span', { class: 'cat-swatch', style: `--sw: ${CAT_COLOR[cat]}`, 'aria-hidden': 'true' }), label),
+    coin(cat),
+    h('span', { class: 'cat-name' }, label),
     h('span', { class: 'cat-amt' }, money(cents)),
     h('span', { class: cls }, delta),
     h('span', { class: 'cat-sub' }, sub),
@@ -71,7 +73,7 @@ function catRow(c, outside, lim) {
       ? null
       : lim
         ? h('span', { class: `meter is-limit lv-${lim.level}`, 'aria-hidden': 'true' }, h('span', { style: `--w: ${(Math.min(1, lim.used) * 100).toFixed(2)}%` }))
-        : h('span', { class: 'meter', 'aria-hidden': 'true' }, h('span', { class: 'is-cat', style: `--w: ${(share * 100).toFixed(2)}%; --sw: ${CAT_COLOR[cat]}` }))
+        : h('span', { class: 'meter', 'aria-hidden': 'true' }, h('span', { class: 'is-cat', style: `--w: ${(share * 100).toFixed(2)}%; ${shades(cat)}` }))
   );
 }
 

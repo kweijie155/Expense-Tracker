@@ -56,7 +56,7 @@ function openPaste() {
   els.pImport.hidden = false;
   els.pSelect.hidden = true;
   clearErrors(els.pasteForm);
-  openSheet(els.pasteForm, 'Paste data', mqFine.matches ? els.pText : null);
+  openSheet(els.pasteForm, 'Paste data', mqFine.matches ? els.pText : null, 'paste');
 }
 function onPasteSubmit(ev) {
   ev.preventDefault();

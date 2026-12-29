@@ -2,7 +2,8 @@
 import { state } from '../state.js';
 import { cover } from './cover.js';
 import { els, mqReduce, mqSheetCard } from './dom.js';
-import { slide } from './motion.js';
+import { coin } from './icons.js';
+import { draw, pop, slide } from './motion.js';
 import { render } from './redraw.js';
 
 // An open sheet adds one step to the browser history, so Back (or an edge swipe) closes the sheet
@@ -12,7 +13,15 @@ let sheetCloseTimer = 0;
 let sheetPushed = false;
 export const sheetIsOpen = () => !els.sheet.hidden && !els.sheet.classList.contains('is-closing');
 const onSheetEntry = () => Boolean(history.state && history.state.plSheet);
-export function openSheet(form, title, focusEl) {
+// The tile next to the title: what the sheet is about. It draws itself, also when it changes while the sheet is open.
+export function sheetIcon(name, delay = 0) {
+  const was = els.sheetIcon.firstElementChild;
+  if (was && was.dataset.of === name && !delay) return;
+  els.sheetIcon.replaceChildren(coin(name));
+  if (!delay) pop(els.sheetIcon, 0.8);
+  draw(els.sheetIcon, { ms: 420, delay });
+}
+export function openSheet(form, title, focusEl, icon) {
   if (!sheetIsOpen()) {
     clearTimeout(sheetCloseTimer);
     els.sheet.classList.remove('is-closing');
@@ -29,6 +38,7 @@ export function openSheet(form, title, focusEl) {
   for (const f of els.sheet.querySelectorAll('.sheet-form')) f.hidden = f !== form;
   els.sheetTitle.textContent = title;
   els.sheet.hidden = false;
+  sheetIcon(icon, 140);
   // It rises by a transition, from wherever it is: one that was on its way out turns round.
   if (!els.sheet.classList.contains('is-open')) void els.sheetPanel.offsetWidth;
   letGo();

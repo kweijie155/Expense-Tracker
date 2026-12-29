@@ -50,7 +50,11 @@
 }
 @media (hover: hover) { .chip-btn:hover { border-color: var(--muted); } }
 .chip-btn[aria-expanded="true"], .chip-btn[aria-pressed="true"] { border-color: var(--gold); background: var(--gold-soft); }
-.chip-btn svg { color: var(--muted); }
+.chip-btn > svg { color: var(--muted); }
+.chip-btn:has(.coin), .repeat { padding-left: 8px; }
+.qp-coin { display: contents; }
+:is(.chip-btn, .repeat, .chip) .coin { width: 28px; height: 28px; }
+.chip-btn .coin { margin-right: 3px; }
 .chip-btn.is-guess { border-style: dashed; color: var(--ink-2); }
 .qp-options { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: 10px; padding-inline: 2px; }
 .qp-other-label { margin-left: 4px; font-size: var(--type-body); color: var(--muted); }
@@ -73,7 +77,7 @@
 }
 .quick-done svg { flex: none; color: var(--good); }
 .quick-done .qd-warn { display: none; color: var(--watch); }
-.quick-done.is-warn { border-color: rgba(226, 174, 114, 0.45); }
+.quick-done.is-warn { border-color: var(--watch-line); }
 .quick-done.is-warn .qd-ok { display: none; }
 .quick-done.is-warn .qd-warn { display: block; }
 .repeats-wrap { margin-top: 14px; }
@@ -86,7 +90,11 @@
   overflow-x: auto;
   scrollbar-width: none;
   scroll-padding-inline: var(--pad);
+  /* What runs on past the card fades out, instead of being cut off. */
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--pad), #000 calc(100% - 40px), transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 var(--pad), #000 calc(100% - 40px), transparent);
 }
+.repeats::after { content: ""; flex: 0 0 16px; } /* so the last one can be scrolled clear of the fade */
 .repeats::-webkit-scrollbar { display: none; }
 .repeat {
   flex: none;
@@ -94,7 +102,7 @@
   align-items: center;
   gap: var(--space-2);
   height: 44px;
-  padding: 0 16px 0 14px;
+  padding: 0 16px 0 8px;
   border-radius: var(--r-pill);
   border: 1px solid var(--line);
   background: var(--card-2);
@@ -103,9 +111,8 @@
   transition: border-color var(--quick) ease, background-color var(--quick) ease, transform var(--press) var(--ease-out);
 }
 @media (hover: hover) { .repeat:hover { border-color: var(--gold-line); } }
-.repeat svg { color: var(--gold); }
-.repeat.is-done { border-color: rgba(143, 209, 138, 0.5); background: var(--glow-good); }
-.repeat.is-done svg { color: var(--good); }
+.repeat.is-done { border-color: var(--good-line); background: var(--glow-good); }
+.coin.is-done { --sw: var(--good); --lit: var(--good); }
 .repeat-amt { color: var(--muted); font-variant-numeric: tabular-nums; }
 
 /* Rings */
@@ -120,8 +127,19 @@
 .gauge.lv-none .gauge-viz::before { opacity: 0.05; }
 .gauge-ping { fill: none; stroke: var(--lv, var(--faint)); stroke-width: 6; opacity: 0; transform-box: fill-box; transform-origin: center; }
 .gauge-track { fill: none; stroke: var(--track); stroke-width: 8; }
-.gauge-bar { fill: none; stroke: var(--lv, var(--faint)); stroke-width: 8; stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: 100; }
-.ready .gauge-bar { transition: stroke-dashoffset 0.6s var(--ease-out), stroke 0.3s ease, opacity 0.2s ease; }
+/* An arc is lit from above: lighter at the top of the ring, its own colour at the foot. */
+.gauge-bar { fill: none; stroke: url(#inkToday); stroke-width: 8; stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: 100; }
+#ringMonth .gauge-bar { stroke: url(#inkMonth); }
+.ink-deep { stop-color: var(--lv, var(--faint)); }
+.ink-lit { stop-color: var(--lv-lit, var(--muted)); }
+:is(.ink-lit, .ink-deep) { transition: stop-color 0.3s ease; }
+.of-bills { --lv: var(--bills-c); --lv-lit: var(--bills-lit); }
+.of-day { --lv: var(--everyday-c); --lv-lit: var(--everyday-lit); }
+/* The bead at its head: turned by as much as the arc is long. */
+.gauge-head { transform-origin: 60px 60px; transform: rotate(calc(var(--p, 0) * 360deg)); opacity: 0; }
+.gauge-head circle { fill: var(--on-gold); opacity: 0.75; }
+.ready .gauge-bar { transition: stroke-dashoffset 0.6s var(--ease-out), opacity 0.2s ease; }
+.ready .gauge-head { transition: transform 0.6s var(--ease-out), opacity 0.2s ease; }
 /* At 320px, "Pay attention" under two rings in a row needs the room, and the S$ must stay off the ring. */
 @media (max-width: 379px) {
   .gauges { gap: var(--space-1); margin-inline: -6px; }
@@ -134,14 +152,14 @@
   .gauge-value.is-long .gauge-sym { font-size: 0.55em; margin-right: 0.04em; }
 }
 /* With bills: the bills arc runs under the everyday one, with a hairline of card between them. */
-.gauge-bar.is-bills { stroke: var(--bills-c); }
-.gauge-bar.is-everyday { stroke: var(--everyday-c); }
+.gauge-bar.is-bills { stroke: url(#inkBills); }
+.gauge-bar.is-everyday { stroke: url(#inkDay); }
 .gauge-bar.is-gap { stroke: var(--card); }
 .gauge[aria-expanded="true"] .is-gap { stroke: var(--card-2); }
 @media (hover: hover) { .gauge:hover .is-gap { stroke: var(--card-2); } }
 .gauge-tick { fill: var(--ink-2); stroke: var(--card); stroke-width: 1.5; }
 /* On opening, js/ui/rings.js draws each step of the sweep; the even-pace dot comes in once its ring has settled. */
-.gauges:is(.is-cued, .is-playing) .gauge-bar { transition: none; }
+.gauges:is(.is-cued, .is-playing) :is(.gauge-bar, .gauge-head) { transition: none; }
 .gauges.is-cued .gauge-tick { opacity: 0; }
 .gauges.is-playing .gauge-tick { animation: fade-in 0.25s ease-out 0.95s both; }
 .gauges.is-playing .gauge-value { font-variant-numeric: tabular-nums; }
@@ -200,41 +218,50 @@
 .sofar-value small { font-size: 13px; font-weight: 500; letter-spacing: 0; color: var(--ink-2); }
 .sofar-sub { display: block; margin-bottom: var(--space-3); font-size: var(--type-label); line-height: 1.4; color: var(--muted); overflow-wrap: anywhere; }
 .sofar-rise .sofar-sub { color: var(--ink-2); }
-.sofar-sub .cat-swatch { display: inline-block; margin-right: 6px; vertical-align: -1px; }
+.sofar-rise .sofar-sub { display: flex; align-items: center; gap: 6px; margin-block: -1.5px 10.5px; }
+.sofar-sub .coin { width: 20px; height: 20px; }
+.sofar-sub .coin svg { width: 62%; height: 62%; stroke-width: 2; }
 .sofar-plot { position: relative; height: 116px; margin-top: auto; }
 .sofar-plot svg { display: block; width: 100%; height: 100%; overflow: visible; touch-action: pan-y; }
 .sf-axis { stroke: var(--rule); stroke-width: 1; }
-.sf-gap { fill: var(--mood); opacity: 0.13; }
+/* The gap between the months, deeper towards today. */
+.sf-gap { fill: url(#sfGap); }
+.sfGap-far { stop-color: var(--mood); stop-opacity: 0.04; }
+.sfGap-near { stop-color: var(--mood); stop-opacity: 0.26; }
 .sf-line, .sf-prev { fill: none; stroke-linejoin: round; stroke-linecap: round; }
-.sf-line { stroke: var(--mood); stroke-width: 2.5; }
+.sf-line { stroke: url(#sfLine); stroke-width: 2.5; }
+.sfLine-far { stop-color: var(--mood); stop-opacity: 0.45; }
+.sfLine-near { stop-color: var(--mood); }
+.sf-halo { fill: var(--mood); opacity: 0.2; }
 .sf-prev { stroke: var(--muted); stroke-width: 1.75; }
 .sf-dot { fill: var(--mood); stroke: var(--card); stroke-width: 2; }
 .sf-dot.is-prev { fill: var(--muted); }
 .sf-ping { fill: none; stroke: var(--mood); stroke-width: 1.5; opacity: 0; transform-box: fill-box; transform-origin: center; }
 .sf-name { fill: var(--muted); font-family: var(--font-ui); font-size: var(--type-tiny); font-weight: 500; }
 .sf-name.is-now { fill: var(--ink); font-weight: 700; }
-.sofar-bars { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); max-width: 132px; }
+.sofar-bars { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 124px; }
 .sofar-bar { display: grid; grid-template-rows: minmax(0, 1fr) 20px; justify-items: stretch; text-align: center; min-width: 0; }
-.sofar-bar > span { display: flex; flex-direction: column; justify-content: flex-end; min-height: 0; border-bottom: 1px solid var(--rule); }
+.sofar-bar > span { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; min-height: 0; border-bottom: 1px solid var(--rule); }
 .sofar-bar b { padding-bottom: 4px; font-size: 11.5px; font-weight: 500; line-height: 1.2; color: var(--ink-2); font-variant-numeric: tabular-nums; }
-.sofar-bar i { display: block; flex: none; height: var(--h); min-height: 2px; border-radius: 5px 5px 0 0; background: var(--sw, var(--faint)); transform-origin: bottom; }
+.sofar-bar i { display: block; flex: none; width: 30px; height: var(--h); min-height: 2px; border-radius: 8px 8px 0 0; background: var(--faint); transform-origin: bottom; }
+.sofar-bar.is-now i { background: linear-gradient(var(--lit) -60%, var(--sw) 70%); }
 .sofar-bar em { align-self: end; font-style: normal; font-size: var(--type-tiny); font-weight: 500; line-height: 1.3; color: var(--muted); }
 .sofar-bar.is-now :is(b, em) { color: var(--ink); font-weight: 700; }
 .sofar.is-cued :is(.sf-line, .sf-prev), .sofar.is-playing :is(.sf-line, .sf-prev) { stroke-dasharray: 1; }
 .sofar.is-cued :is(.sf-line, .sf-prev) { stroke-dashoffset: 1; }
-.sofar.is-cued :is(.sf-gap, .sf-dot, .sf-name.is-end, .sf-num, .sofar-bar b) { opacity: 0; }
+.sofar.is-cued :is(.sf-gap, .sf-dot, .sf-halo, .sf-name.is-end, .sf-num, .sofar-bar b) { opacity: 0; }
 .sofar.is-cued .sofar-bar i { transform: scaleY(0); }
 .sofar.is-playing .sf-prev { animation: sf-draw 0.8s var(--ease-in-out) both; }
 .sofar.is-playing .sf-line { animation: sf-draw 1.1s var(--ease-in-out) 0.15s both; }
 .sofar.is-playing :is(.sf-dot.is-prev, .sf-name.is-end:not(.is-now)) { animation: fade-in 0.2s ease-out 0.7s both; }
 .sofar.is-playing :is(.sf-dot:not(.is-prev), .sf-name.is-now) { animation: fade-in 0.2s ease-out 1.15s both; }
-.sofar.is-playing .sf-gap { animation: sf-shade 0.5s ease-out 1.05s both; }
+.sofar.is-playing .sf-gap { animation: fade-in 0.5s ease-out 1.05s both; }
+.sofar.is-playing .sf-halo { animation: ch-in 0.3s ease-out 1.15s both; --o: 0.2; }
 .sofar.is-playing .sf-ping { animation: sf-ping 0.7s var(--ease-out) 1.2s forwards; }
 .sofar.is-playing .sofar-bar i { animation: sf-grow 0.7s var(--ease-out) 0.15s both; }
 .sofar.is-playing .sofar-bar.is-now i { animation-duration: 0.9s; animation-delay: 0.35s; }
 .sofar.is-playing .sofar-bar b { animation: fade-in 0.2s ease-out 0.7s both; }
 @keyframes sf-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
-@keyframes sf-shade { from { opacity: 0; } to { opacity: 0.13; } }
 @keyframes sf-ping { from { opacity: 0.9; transform: scale(1); } to { opacity: 0; transform: scale(3.2); } }
 @keyframes sf-grow { from { transform: scaleY(0); } to { transform: none; } }
 
@@ -242,7 +269,7 @@
 .contribs { margin-top: 6px; }
 .contrib { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 0; border-top: 1px solid var(--line); }
 .contrib:first-child { border-top: 0; }
-.contrib-main { min-width: 0; }
+.contrib-main { flex: 1; min-width: 0; }
 .contrib-label { display: block; font-size: var(--type-body); color: var(--ink); }
 .contrib-detail { display: block; margin-top: 2px; font-size: var(--type-label); color: var(--muted); overflow-wrap: anywhere; }
 .contrib-side { display: flex; flex: none; flex-direction: column; align-items: flex-end; gap: var(--space-1); text-align: right; }
@@ -250,21 +277,29 @@
 
 /* Bills */
 .bills { margin-top: var(--space-2); }
-.bill { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "main amt" "main side"; align-items: center; gap: 4px 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.bill { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "leaf main amt" "leaf main side"; align-items: center; gap: 4px 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+/* The day it is due, on a leaf torn off a calendar: its edge has the colour of its status. Paid: a tick. */
+.leaf { grid-area: leaf; position: relative; display: grid; place-items: center; width: 40px; height: 42px; padding-top: 5px; overflow: hidden; border-radius: var(--r-tile); background: var(--card-2); box-shadow: inset 0 0 0 1px var(--rule); color: var(--ink); font-size: var(--type-title); font-weight: 500; font-variant-numeric: tabular-nums; }
+.leaf::before { content: ""; position: absolute; inset: 0 0 auto; height: 5px; background: var(--lv); }
+.leaf.is-paid { color: var(--good); }
+.leaf svg { width: 18px; height: 18px; }
+/* On the narrowest phones the name needs the room. */
+@media (max-width: 379px) { .bill { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "main amt" "main side"; } .leaf { display: none; } }
 .bill > .bill-main { grid-area: main; }
 .bill > .bill-amt { grid-area: amt; justify-self: end; align-self: end; }
-.bill > :last-child:not(.bill-main):not(.bill-amt) { grid-area: side; align-self: start; }
+.bill.is-quiet > .bill-amt { grid-row-end: span 2; align-self: center; }
+.bill > :last-child:not(.bill-main):not(.bill-amt):not(.leaf) { grid-area: side; align-self: start; }
 .bill:first-child { border-top: 0; }
 .bill-main { display: block; min-width: 0; text-align: left; border-radius: var(--r-small); transform-origin: left; transition: transform var(--press) var(--ease-out); }
 .bill-name { display: block; font-size: var(--type-lead); color: var(--ink); overflow-wrap: anywhere; }
 .bill-when { display: flex; align-items: center; gap: 6px; margin-top: 2px; font-size: var(--type-label); color: var(--muted); }
-.bill-when i { width: 6px; height: 6px; border-radius: 50%; background: var(--lv, var(--faint)); flex: none; }
+.bill-when:is(.lv-watch, .lv-alert) { color: var(--lv); }
 .bill-part { display: block; margin-top: 2px; font-size: var(--type-label); color: var(--muted); font-variant-numeric: tabular-nums; }
 .bill-amt { font-size: var(--type-body); color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .bill-pay { position: relative; justify-self: end; height: 34px; padding: 0 12px; border-radius: var(--r-pill); border: 1px solid var(--rule); color: var(--ink); font-size: var(--type-label); font-weight: 600; white-space: nowrap; transition: background-color var(--quick) ease, transform var(--press) var(--ease-out); }
 .bill-pay::after { content: ""; position: absolute; inset: -5px -4px; }
 @media (hover: hover) { .bill-pay:hover { background: var(--card-2); } }
-.bill-pay:active { background: var(--glow-good); border-color: rgba(143, 209, 138, 0.5); }
+.bill-pay:active { background: var(--glow-good); border-color: var(--good-line); }
 /* On opening, the first rows come in one after the other. */
 .bills.is-cued > li { opacity: 0; }
 .bills.is-playing > li { animation: rise-in 0.32s var(--ease-out) both; }
@@ -272,13 +307,13 @@
 .bills-clear { padding: 4px 0 10px; font-size: var(--type-body); color: var(--muted); }
 .bill-done { justify-self: end; display: inline-flex; min-height: 20px; align-items: center; gap: var(--space-1); font-size: var(--type-label); color: var(--muted); }
 .bill-done svg { color: var(--good); }
+.bill .sr-only { grid-area: side; }
 
 /* A finished month, at a glance. */
 .recap-lead { margin-top: 10px; font-size: 16px; line-height: 1.5; color: var(--ink); }
 .recap-today-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin: -10px -10px 0 0; }
 .recap-today .focus-text { margin-top: var(--space-1); }
 .recap-today .link-btn { display: inline-block; margin-top: var(--space-3); }
-.contrib-label .cat-swatch { margin-right: 7px; }
 
 /* An entry that looks like a bill nobody has set up yet. */
 .bill-suggest { margin-top: 14px; padding: 14px; border-radius: var(--r-box); border: 1px solid var(--rule); background: var(--card-2); }

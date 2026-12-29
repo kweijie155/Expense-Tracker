@@ -1,5 +1,5 @@
 // Settings: budget, pay, limits, currency, and deleting everything.
-import { CAT_COLOR, CAT_LABEL, LIMIT_CATS } from '../domain/categories.js';
+import { CAT_LABEL, LIMIT_CATS } from '../domain/categories.js';
 import { isoDate } from '../domain/dates.js';
 import { EX } from '../domain/examples.js';
 import { CURRENCIES, currencyName, parseAmount } from '../domain/money.js';
@@ -12,10 +12,13 @@ import { $, buildVersion, els, h, mqFine, smooth } from './dom.js';
 import { storageText } from './footer.js';
 import { clearErrors, syncSymbols, validate } from './forms.js';
 import { notSaved } from './format.js';
+import { coin, lineIcon } from './icons.js';
 import { render } from './redraw.js';
 import { closeSheet, openSheet } from './sheet.js';
 import { sync } from './sync-panel.js';
 import { toast } from './toast.js';
+
+for (const el of els.settingsForm.querySelectorAll('[data-icon]')) el.append(lineIcon(el.dataset.icon));
 
 const BUDGET_HINT = 'Food, transport, shopping and other day-to-day costs. Bills are tracked separately.';
 const INCOME_HINT = "Only used to work out your savings rate, shown when you tap the With bills ring and in each month's recap.";
@@ -36,7 +39,7 @@ export function openSettings(focusId) {
   renderLimitFields();
   disarmClear();
   els.sStorage.textContent = storageText();
-  openSheet(els.settingsForm, 'Budget and settings', focusId ? $(focusId) : null);
+  openSheet(els.settingsForm, 'Budget and settings', focusId ? $(focusId) : null, 'settings');
 }
 function renderLimitFields() {
   const lim = state.settings.limits || {};
@@ -46,7 +49,7 @@ function renderLimitFields() {
       h(
         'label',
         { class: 'limit-field' },
-        h('span', { class: 'limit-name' }, h('span', { class: 'cat-swatch', style: `--sw: ${CAT_COLOR[cat]}`, 'aria-hidden': 'true' }), CAT_LABEL[cat]),
+        h('span', { class: 'limit-name' }, coin(cat), CAT_LABEL[cat]),
         h(
           'span',
           { class: 'amount amount-sm' },

@@ -9,6 +9,7 @@ import { applySortOther, backToExamples, leaveExamples, persist, restoreCats } f
 import { decimals, forgetLearned, learnedNow, money, plain, state } from '../state.js';
 import { els, h, ICON, mqFine, svgNode } from './dom.js';
 import { notSaved, weekdayDate } from './format.js';
+import { coin } from './icons.js';
 import { draw, drop, glide, leave, play, pop, rise, shake, soften } from './motion.js';
 import { render } from './redraw.js';
 import { landOn } from './rings.js';
@@ -30,7 +31,7 @@ export function renderRepeats() {
       return h(
         'button',
         { type: 'button', class: `repeat${done ? ' is-done' : ''}`, data: { note: it.note, cents: String(it.cents), cat: it.cat }, 'aria-label': `Log ${it.note}, ${money(it.cents)}, again today${done ? '. Just logged' : ''}` },
-        svgNode(done ? ICON.check : ICON.plus),
+        done ? h('span', { class: 'coin is-done', 'aria-hidden': 'true' }, svgNode(ICON.check)) : coin(it.cat),
         h('span', null, it.note),
         h('span', { class: 'repeat-amt' }, plain(it.cents))
       );
@@ -90,7 +91,11 @@ function paintQuick(has) {
   const unmatched = !state.quick.cat && p.source === 'default' && Boolean(p.note);
   const newCat = els.qpCatLabel.textContent !== CAT_LABEL[cat];
   els.qpCatLabel.textContent = CAT_LABEL[cat];
-  if (newCat) pop(els.qpCat, 0.94);
+  if (newCat) {
+    els.qpCatCoin.replaceChildren(coin(cat));
+    draw(els.qpCatCoin, { ms: 380 });
+    pop(els.qpCat, 0.94);
+  }
   els.qpCat.classList.toggle('is-guess', unmatched);
   els.qpGuess.hidden = !unmatched;
   els.qpCat.setAttribute('aria-label', `Category: ${CAT_LABEL[cat]}${unmatched ? ', no match yet' : ''}. Change`);
@@ -223,7 +228,7 @@ function undoLast() {
   toast('Removed.');
 }
 
-els.qpCats.replaceChildren(...CATEGORIES.map(([id, label]) => h('button', { type: 'button', class: 'chip-btn', data: { cat: id }, 'aria-pressed': 'false' }, label)));
+els.qpCats.replaceChildren(...CATEGORIES.map(([id, label]) => h('button', { type: 'button', class: 'chip-btn', data: { cat: id }, 'aria-pressed': 'false' }, coin(id), label)));
 
 els.quickForm.addEventListener('submit', onQuickSubmit);
 els.quickInput.addEventListener('input', () => {

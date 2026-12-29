@@ -40,7 +40,7 @@ export function openBillSheet(id, from = null) {
   const row = b ? state.dash.billRows.find((x) => x.id === b.id) : null;
   els.bPartWrap.hidden = !(row && row.part && row.dueThisMonth);
   if (!els.bPartWrap.hidden) els.bPartText.textContent = `${money(row.paidCents + row.laterCents)} paid so far, ${money(row.left)} left. If the bill came to less this time, that's all of it.`;
-  openSheet(els.billForm, b ? 'Edit bill' : 'Add a bill', mqFine.matches ? els.bName : null);
+  openSheet(els.billForm, b ? 'Edit bill' : 'Add a bill', mqFine.matches ? els.bName : null, 'bills');
 }
 function onBillSubmit(ev) {
   ev.preventDefault();

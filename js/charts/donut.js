@@ -9,16 +9,25 @@ import { monthLong, monthShort, scopeName, shareText } from '../ui/format.js';
 import { soften, tween } from '../ui/motion.js';
 import { eased, entrance } from '../ui/opening.js';
 
-const R0 = 62;
+const R0 = 66;
 const R1 = 92;
 const LIFT = 4; // how far the picked slice stands out
+const ROUND = 4; // the corners of a slice: its path is this much smaller all round, and stroked back to size
 const polar = (r, deg) => {
   const a = ((deg - 90) * Math.PI) / 180;
   return `${(100 + r * Math.cos(a)).toFixed(2)} ${(100 + r * Math.sin(a)).toFixed(2)}`;
 };
-const slicePath = (r0, r1, a0, a1) => {
-  const large = a1 - a0 > 180 ? 1 : 0;
-  return `M${polar(r1, a0)} A${r1} ${r1} 0 ${large} 1 ${polar(r1, a1)} L${polar(r0, a1)} A${r0} ${r0} 0 ${large} 0 ${polar(r0, a0)} Z`;
+// A thin slice has room for less.
+const roundOf = (a0, a1) => {
+  const half = Math.sin((Math.min(90, (a1 - a0) / 2) * Math.PI) / 180);
+  return half >= 1 ? ROUND : Math.min(ROUND, (0.98 * R0 * half) / (1 - half));
+};
+const slicePath = (r1, a0, a1, round) => {
+  const [out, inn] = [r1 - round, R0 + round];
+  const off = (r) => (Math.asin(round / r) * 180) / Math.PI;
+  const arc = (r, from, to, way) => `A${r.toFixed(2)} ${r.toFixed(2)} 0 ${Math.abs(to - from) > 180 ? 1 : 0} ${way} ${polar(r, to)}`;
+  const [o0, o1, i0, i1] = [a0 + off(out), a1 - off(out), a0 + off(inn), a1 - off(inn)];
+  return `M${polar(out, o0)}${arc(out, o0, o1, 1)}L${polar(inn, i1)}${arc(inn, i1, i0, 0)}Z`;
 };
 const ringPath = (r0, r1) => `M${100 - r1} 100 a${r1} ${r1} 0 1 0 ${2 * r1} 0 a${r1} ${r1} 0 1 0 ${-2 * r1} 0 Z M${100 - r0} 100 a${r0} ${r0} 0 1 1 ${2 * r0} 0 a${r0} ${r0} 0 1 1 ${-2 * r0} 0 Z`;
 
@@ -33,7 +42,10 @@ const slices = new Map();
 function paintSlice(s, upTo = 360) {
   const a0 = Math.min(s.a0, upTo);
   const a1 = Math.min(s.a1, upTo);
-  s.el.setAttribute('d', a1 - a0 < 0.05 ? '' : a1 - a0 > 359.9 ? ringPath(R0, s.r1) : slicePath(R0, s.r1, a0, a1));
+  const whole = a1 - a0 > 359.9;
+  const round = whole ? 0 : roundOf(a0, a1);
+  s.el.setAttribute('d', a1 - a0 < 0.05 ? '' : whole ? ringPath(R0, s.r1) : slicePath(s.r1, a0, a1, round));
+  s.el.setAttribute('stroke-width', (round * 2).toFixed(2));
 }
 
 let donutSum = null;
@@ -61,7 +73,7 @@ export function renderDonut(sum) {
     let s = slices.get(cat);
     if (!s) {
       const mid = (end.a0 + end.a1) / 2;
-      s = { a0: mid, a1: mid, r1: R1, el: sv('path', { fill: CAT_COLOR[cat], 'fill-rule': 'evenodd', class: 'slice', 'data-cat': cat }) };
+      s = { a0: mid, a1: mid, r1: R1, el: sv('path', { fill: CAT_COLOR[cat], stroke: CAT_COLOR[cat], 'stroke-linejoin': 'round', 'fill-rule': 'evenodd', class: 'slice', 'data-cat': cat }) };
       slices.set(cat, s);
       labels.before(s.el);
     }

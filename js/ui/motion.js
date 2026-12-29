@@ -47,7 +47,6 @@ export function play(el, frames, { ms = 220, ease = 'ease-out', delay = 0, kind 
 // the page would be too wide for a moment and a phone could push it sideways.
 export const slide = (el, dir, far = 16) => play(el, [{ opacity: 0, transform: `translateX(${dir * far}px)` }, { opacity: 1, transform: 'none' }], { ms: 240, kind: 'slide' });
 export const rise = (el, delay = 0) => play(el, [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { ms: 260, delay, kind: 'rise' });
-export const fade = (el, delay = 0) => play(el, [{ opacity: 0 }, {}], { ms: 240, ease: 'linear', delay, kind: 'fade' });
 // Words changing where they stand: a soft blur keeps the old and the new from reading as two things.
 export const soften = (el) => play(el, [{ opacity: 0.25, filter: 'blur(3px)' }, { opacity: 1, filter: 'blur(0)' }], { ms: 200, kind: 'soften' });
 export const pop = (el, from = 0.9) => play(el, [{ transform: `scale(${from})` }, { transform: 'none' }], { ms: 420, ease: 'spring', kind: 'pop' });
@@ -119,8 +118,8 @@ export function glide(change, { of = cards, key = (el) => el, base = null, ms = 
 const sizing = new WeakMap();
 function resize(el, from, to, opts) {
   const cut = Math.abs(to - from).toFixed(1);
-  const closed = { clipPath: `inset(0 0 ${cut}px round 22px)` };
-  const full = { clipPath: 'inset(0 0 0px round 22px)' };
+  const closed = { clipPath: `inset(0 0 ${cut}px round ${curve('r-card')})` };
+  const full = { clipPath: `inset(0 0 0px round ${curve('r-card')})` };
   if (to < from) el.style.cssText += `min-height: ${from}px; margin-bottom: ${to - from}px;`;
   const a = play(el, to > from ? [closed, full] : [full, closed], { ...opts, kind: 'size', after: () => { if ((sizing.get(el) || {}).a === a) unsize(el); } });
   if (a) sizing.set(el, { a, from, to });

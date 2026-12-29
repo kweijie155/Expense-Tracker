@@ -13,26 +13,34 @@
 .legend b { display: inline-block; width: 16px; border-top: 2px solid var(--mood); }
 .legend b.pace { border-top: 1px solid var(--muted); }
 .legend b.fc { border-top: 2px dashed var(--mood); }
-.chart { position: relative; height: 200px; margin-top: 10px; }
+@media (max-width: 379px) { .legend { column-gap: 11px; } .legend b { width: 12px; } }
+.chart { position: relative; height: 204px; margin-top: 4px; }
 .chart svg { display: block; width: 100%; height: 100%; overflow: visible; touch-action: pan-y; }
 .ch-axis { stroke: var(--rule); stroke-width: 1; }
 .ch-grid { stroke: var(--line); stroke-width: 1; }
 .ch-pace { stroke: var(--muted); stroke-width: 1; opacity: 0.7; }
-.ch-line { fill: none; stroke: var(--mood); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.ch-line { fill: none; stroke: url(#chLine); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.ch-line-far { stop-color: var(--mood); stop-opacity: 0.45; }
+.ch-line-near { stop-color: var(--mood); }
+.ch-halo { fill: var(--mood); opacity: 0.2; }
 .ch-area { fill: url(#chFill); stroke: none; }
 .ch-fill-top { stop-color: var(--mood); stop-opacity: 0.26; }
 .ch-fill-end { stop-color: var(--mood); stop-opacity: 0.02; }
 .ch-ping { fill: none; stroke: var(--mood); stroke-width: 1.5; opacity: 0; transform-box: fill-box; transform-origin: center; }
 .ch-forecast { fill: none; stroke: var(--mood); stroke-width: 1.5; stroke-dasharray: 4 4; opacity: 0.75; }
 .ch-dot { fill: var(--mood); stroke: var(--card); stroke-width: 2; }
-.ch-cross { stroke: var(--rule); stroke-width: 1; }
+.ch-dot.is-aim { fill: var(--card); stroke: var(--mood); stroke-width: 1.5; }
+.ch-cross { stroke: var(--muted); stroke-width: 1; opacity: 0.6; }
+/* From one day to the next they glide. The first time they are simply there. */
+.is-looking :is(.ch-cross, .ch-hover) { transition: transform 0.14s var(--ease-out); }
+.is-looking .ch-tip { transition: translate 0.14s var(--ease-out); }
 .ch-hit { fill: transparent; cursor: crosshair; }
-.ch-label { fill: var(--ink-2); font-family: var(--font-ui); font-size: var(--type-tiny); font-variant-numeric: tabular-nums; }
+.ch-label { fill: var(--ink-2); font-family: var(--font-ui); font-size: var(--type-tiny); font-weight: 500; font-variant-numeric: tabular-nums; paint-order: stroke; stroke: var(--card); stroke-width: 4px; stroke-linejoin: round; }
 .ch-label.muted { fill: var(--muted); }
 .ch-tip {
   position: absolute;
   top: -6px;
-  transform: translateX(-50%);
+  left: 0;
   padding: 6px 10px;
   border-radius: 10px;
   border: 1px solid var(--rule);
@@ -47,11 +55,13 @@
 /* The first time it is seen after opening: the line draws, then what hangs on its end comes in, and the total counts up. */
 .is-cued .ch-line, .is-playing .ch-line { stroke-dasharray: 1; }
 .is-cued .ch-line { stroke-dashoffset: 1; }
-.is-cued :is(.ch-area, .ch-forecast, .ch-pace, .ch-dot.is-end, .ch-label.is-end) { opacity: 0; }
+.is-cued :is(.ch-area, .ch-forecast, .ch-pace, .is-end) { opacity: 0; }
 .is-playing .ch-line { animation: sf-draw 0.95s var(--ease-in-out) both; }
 .is-playing .ch-area { animation: fade-in 0.6s ease 0.55s both; }
 .is-playing .ch-pace { animation: ch-in 0.4s ease 0.1s both; --o: 0.7; }
 .is-playing .ch-dot.is-end { animation: fade-in 0.2s ease-out 0.85s both; }
+.is-playing .ch-halo { animation: ch-in 0.3s ease-out 0.85s both; --o: 0.2; }
+.is-playing .ch-dot.is-aim { animation-delay: 1.15s; }
 .is-playing .ch-ping { animation: sf-ping 0.7s var(--ease-out) 0.9s forwards; }
 .is-playing .ch-forecast { animation: ch-in 0.4s ease 0.95s both; --o: 0.75; }
 .is-playing .ch-label.is-end { animation: fade-in 0.3s ease 1s both; }
@@ -63,23 +73,24 @@
 .cat-row {
   width: calc(100% + 20px);
   margin-inline: -10px;
-  padding: 9px 10px 10px;
+  padding: 10px;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(3.2rem, auto);
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: "coin name amt" "coin sub delta" "coin meter meter";
   column-gap: 12px;
-  row-gap: 8px;
   align-items: baseline;
   border-radius: var(--r-tile);
   text-align: left;
   transition: background-color var(--quick) ease, transform var(--press) var(--ease-out);
 }
 @media (hover: hover) { .cat-row:hover { background: var(--card-2); } }
-.cat-name { min-width: 0; overflow-wrap: anywhere; font-size: var(--type-lead); color: var(--ink); }
-.cat-amt { font-size: var(--type-body); color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.cat-delta { font-size: var(--type-label); color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cat-row > .coin { grid-area: coin; align-self: center; }
+.cat-name { grid-area: name; min-width: 0; overflow-wrap: anywhere; font-size: var(--type-lead); color: var(--ink); }
+.cat-amt { grid-area: amt; justify-self: end; font-size: var(--type-lead); color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cat-delta { grid-area: delta; font-size: var(--type-label); color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .cat-delta.up { color: var(--watch); }
 .cat-delta.down { color: var(--good); }
-.meter { grid-column: 1 / -1; height: 4px; border-radius: var(--r-pill); background: var(--track); }
+.meter { grid-area: meter; height: 4px; margin-top: 6px; border-radius: var(--r-pill); background: var(--track); }
 /* A category with a monthly limit: the bar fills toward the limit and takes the status colour. */
 .cat-row .meter.is-limit span, .cat-row[aria-pressed="true"] .meter.is-limit span { background: var(--lv); opacity: 0.9; }
 .cat-sub .lv-watch, .cat-sub .lv-alert { color: var(--lv); font-weight: 600; }
@@ -95,7 +106,7 @@
 @keyframes bar-in { from { transform: scaleX(0); } to { transform: none; } }
 .cat-row[aria-pressed="true"] { background: var(--gold-soft); }
 .cat-row[aria-pressed="true"] .meter span { background: var(--gold); opacity: 1; }
-.breakdown.is-filtered .cat-row:not([aria-pressed="true"]) :is(.cat-swatch, .meter) { opacity: 0.35; }
+.breakdown.is-filtered .cat-row:not([aria-pressed="true"]) :is(.coin, .meter) { opacity: 0.35; }
 .cat-show { display: flex; justify-content: flex-end; padding: 2px 0 8px; }
 .cat-show .link-btn { display: inline-flex; align-items: center; gap: var(--space-1); }
 .cat-empty { padding: 12px 0; font-size: var(--type-body); color: var(--muted); }
@@ -123,15 +134,14 @@
 .donut.is-dimmed .slice:not(.is-on) { opacity: 0.28; }
 .donut.is-dimmed .slice-label:not(.is-on) { opacity: 0.35; }
 .donut .slice-label { font-family: var(--font-ui); font-size: 10.5px; font-weight: 700; pointer-events: none; }
-.donut .ring-track { fill: var(--track); }
+.donut .ring-track { fill: var(--track); opacity: 0; transition: opacity 0.3s ease; }
+.donut.is-empty .ring-track { opacity: 1; }
 .donut-center { position: absolute; inset: 24%; display: grid; place-content: center; gap: 2px; text-align: center; pointer-events: none; }
 .donut-kicker { font-size: 12px; font-weight: 600; color: var(--muted); }
-.donut-value { font-size: 24px; font-weight: 600; letter-spacing: -0.01em; color: var(--ink); white-space: nowrap; }
+.donut-value { font-size: 27px; font-weight: 300; line-height: 1.3; letter-spacing: -0.02em; color: var(--ink); white-space: nowrap; }
 .donut-sub { font-size: 12px; color: var(--muted); }
-.cat-swatch { display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 3px; background: var(--sw); vertical-align: 0.04em; }
-.cat-sub { display: block; margin-top: 2px; font-size: var(--type-label); color: var(--muted); font-variant-numeric: tabular-nums; }
-.cat-row > .cat-sub { grid-column: 1 / -1; margin-top: -7px; }
-.cat-row .meter span.is-cat, .cat-row[aria-pressed="true"] .meter span.is-cat { background: var(--sw); opacity: 0.85; }
+.cat-sub { grid-area: sub; min-width: 0; font-size: var(--type-label); color: var(--muted); font-variant-numeric: tabular-nums; }
+.cat-row .meter span.is-cat, .cat-row[aria-pressed="true"] .meter span.is-cat { background: linear-gradient(90deg, var(--sw) 40%, var(--lit)); opacity: 1; }
 /* Google Sheets */
 .steps { margin: 6px 0 0; padding-left: 1.25em; display: grid; gap: 7px; font-size: 13.5px; line-height: 1.45; color: var(--ink-2); list-style: decimal; }
 .steps b { color: var(--ink); font-weight: 600; }
@@ -168,9 +178,9 @@
 .entry {
   width: calc(100% + 20px);
   margin-inline: -10px;
-  padding: 10px;
+  padding: 9px 10px;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-3);
   border-radius: var(--r-tile);
@@ -196,7 +206,6 @@
 :is(.bills, .oneoffs).is-playing > :nth-child(5) { animation-delay: 170ms; }
 :is(.bills, .oneoffs).is-playing > :nth-child(n + 6) { animation-delay: 200ms; }
 @keyframes rise-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
-.oneoffs .cat-swatch { margin-right: 0; }
 .entry.flash, .day-head.flash { animation: flash 1.6s ease-out; }
 @keyframes flash {
   0%, 30% { background-color: var(--gold-soft); }
@@ -222,8 +231,10 @@
 .trend::before { content: ""; position: absolute; inset: 0 auto 0 0; width: calc((100% - 15px) / 6); border-radius: 10px; background: var(--card-2); box-shadow: inset 0 0 0 1px var(--rule); opacity: 0; transform: translateX(calc(var(--at, 5) * (100% + 3px))); transition: transform var(--settle) var(--ease-out), opacity 0.2s ease; }
 .trend.has-view::before { opacity: 1; }
 .trend-col { position: relative; }
-.trend-plot { display: flex; align-items: flex-end; justify-content: center; padding-inline: 18%; }
-.trend-stack { display: flex; flex-direction: column-reverse; gap: 2px; width: 100%; max-width: 34px; height: var(--h); min-height: 2px; border-radius: 6px 6px 3px 3px; overflow: hidden; background: var(--track); transform-origin: bottom; }
+.trend-plot { display: flex; align-items: flex-end; justify-content: center; }
+.trend-stack { display: flex; flex-direction: column-reverse; gap: 2px; width: 22px; height: var(--h); min-height: 2px; border-radius: 8px 8px 3px 3px; overflow: hidden; background: var(--track); transform-origin: bottom; transition: opacity 0.3s ease; }
+/* The months beside the one in view step back. */
+.trend.has-view .trend-col:not([aria-current="true"]) .trend-stack { opacity: 0.55; }
 /* On opening the columns grow, the oldest month first, and the average line comes in over them. */
 .trend.is-cued .trend-stack { transform: scaleY(0); }
 .trend.is-cued .trend-avg { opacity: 0; }
@@ -237,9 +248,9 @@
 @keyframes avg-in { from { clip-path: inset(-2px 100% -2px 0); } to { clip-path: inset(-2px 0 -2px 0); } }
 .trend-stack.has-parts { background: none; }
 .trend-stack i { display: block; flex: var(--g) 1 0; min-height: 2px; }
-.trend-stack .f { background: var(--everyday-c); }
-.trend-stack .b { background: var(--bills-c); }
-.trend-stack .j { background: var(--joint-c); }
+.trend-stack .f { background: linear-gradient(var(--everyday-lit), var(--everyday-c) 60%); }
+.trend-stack .b { background: linear-gradient(var(--bills-lit), var(--bills-c) 60%); }
+.trend-stack .j { background: linear-gradient(var(--joint-lit), var(--joint-c) 60%); }
 .trend-col[aria-current="true"] .trend-mon { color: var(--ink); font-weight: 700; }
 .trend-lab { display: grid; align-content: start; padding-top: 6px; line-height: 1.25; }
 .trend-mon { font-size: 12px; color: var(--muted); }
@@ -254,6 +265,18 @@
 /* Month tab with nothing logged at all: one card that says what will appear, and the way to start. */
 .month-empty { display: grid; gap: 10px; justify-items: start; padding-block: 26px; }
 .month-empty .empty-title { font-size: var(--type-title); }
+.empty-art { width: 100%; max-width: 360px; height: auto; margin-bottom: 8px; overflow: visible; }
+.empty-axis { stroke: var(--rule); }
+.empty-pace { stroke: var(--rule); stroke-dasharray: 2 6; }
+.empty-line { stroke-width: 2.5; }
+.empty-halo { fill: var(--gold); opacity: 0.2; }
+.empty-dot { fill: var(--gold); stroke: var(--card); stroke-width: 2; }
+.month-empty:is(.is-cued, .is-playing) .empty-line { stroke-dasharray: 1; }
+.month-empty.is-cued .empty-line { stroke-dashoffset: 1; }
+.month-empty.is-cued :is(.empty-halo, .empty-dot) { opacity: 0; }
+.month-empty.is-playing .empty-line { animation: sf-draw 0.9s var(--ease-in-out) 0.1s both; }
+.month-empty.is-playing :is(.empty-dot, .empty-halo) { --o: 1; animation: ch-in 0.25s ease-out 0.95s both; }
+.month-empty.is-playing .empty-halo { --o: 0.2; }
 .month-empty .btn { margin-top: 6px; }
 
 /* Day by day: a calendar of everyday spending. One blue ramp, dark for a little and light for a lot, so
@@ -267,7 +290,7 @@
 @media (min-width: 600px) { .cal-show .scope { flex: none; } }
 .cal-week { margin-top: 14px; }
 .cal-week span { padding-bottom: 6px; text-align: center; font-size: var(--type-tiny); font-weight: 600; letter-spacing: 0.06em; color: var(--muted); }
-.cal-day { position: relative; display: grid; place-items: center; height: 44px; border-radius: 10px; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--ink-2); border: 1px solid var(--line); transition: background-color 0.28s ease, border-color 0.28s ease, color 0.28s ease, box-shadow 0.2s var(--ease-out), transform var(--press) var(--ease-out); }
+.cal-day { position: relative; display: grid; place-items: center; height: 44px; border-radius: var(--r-tile); font-size: 13px; font-variant-numeric: tabular-nums; color: var(--ink-2); border: 1px solid var(--line); transition: background-color 0.28s ease, border-color 0.28s ease, color 0.28s ease, box-shadow 0.2s var(--ease-out), transform var(--press) var(--ease-out); }
 .cal-day[data-lv="1"] { background: var(--heat-1); border-color: transparent; color: var(--ink); }
 .cal-day[data-lv="2"] { background: var(--heat-2); border-color: transparent; color: var(--on-heat); }
 .cal-day[data-lv="3"] { background: var(--heat-3); border-color: transparent; color: var(--on-heat); }

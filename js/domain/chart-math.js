@@ -1,4 +1,4 @@
-// Numbers behind the charts: donut arcs, heatmap steps, a rounded axis top and readable label ink.
+// Numbers behind the charts: donut arcs, heatmap steps, smooth lines and readable label ink.
 
 // Slices of a ring in degrees, clockwise from 12 o'clock, in the order given, with a small gap between neighbours.
 export function donutArcs(rows, gap = 1.5) {
@@ -45,11 +45,30 @@ function quarterCuts(daily) {
   return climbs(neat) ? neat : raw;
 }
 
-export function niceCeil(v) {
-  const p = 10 ** Math.floor(Math.log10(v));
-  const n = v / p;
-  const step = [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find((s) => n <= s) || 10;
-  return step * p;
+// A smooth line through every point, given as its pieces: from, two handles, to. It never swings past a point: level where
+// the points are level, and never down on the way up (monotone cubic, after Fritsch and Carlson).
+export function curve(pts) {
+  const n = pts.length - 1;
+  if (n < 1) return [];
+  const w = Array.from({ length: n }, (_, i) => pts[i + 1][0] - pts[i][0]);
+  const m = w.map((dx, i) => (pts[i + 1][1] - pts[i][1]) / dx);
+  const lean = pts.map((_, i) => {
+    if (i === 0) return m[0];
+    if (i === n) return m[n - 1];
+    if (m[i - 1] * m[i] <= 0) return 0;
+    return (3 * (w[i - 1] + w[i])) / ((2 * w[i] + w[i - 1]) / m[i - 1] + (w[i] + 2 * w[i - 1]) / m[i]);
+  });
+  return w.map((dx, i) => {
+    const [a, b] = [pts[i], pts[i + 1]];
+    return [a, [a[0] + dx / 3, a[1] + (lean[i] * dx) / 3], [b[0] - dx / 3, b[1] - (lean[i + 1] * dx) / 3], b];
+  });
+}
+// The same line, walked the other way.
+export const backwards = (pieces) => pieces.map(([a, b, c, d]) => [d, c, b, a]).reverse();
+// As the d of a path. start: 'L' goes on from the path before it.
+export function pathOf(pieces, start = 'M') {
+  const at = ([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`;
+  return pieces.length ? `${start}${at(pieces[0][0])}${pieces.map(([, b, c, d]) => `C${at(b)} ${at(c)} ${at(d)}`).join('')}` : '';
 }
 
 // White or near-black, whichever reads better on the fill.

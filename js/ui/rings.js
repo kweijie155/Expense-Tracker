@@ -15,12 +15,21 @@ function setRing(btn, opt) {
   // Over budget, the ring fills completely in the alert colour, so it reads as "past the limit"
   // rather than an empty, finished ring.
   bar.setAttribute('class', `gauge-bar lv-${opt.over ? 'alert' : opt.status.level}`);
-  setRingText(btn, opt, (part) => setArc(bar, part * (opt.over ? 1 : opt.frac)));
+  setRingText(btn, opt, (part) => {
+    setArc(bar, part * (opt.over ? 1 : opt.frac));
+    setHead(btn, opt.over ? 0 : part * opt.frac);
+  });
 }
 function setArc(bar, share) {
   const frac = Math.max(0, Math.min(1, share || 0));
   bar.style.strokeDashoffset = String(100 - frac * 100);
   bar.style.opacity = frac > 0.001 ? '1' : '0'; // a round cap would leave a dot on an empty ring
+}
+// The bead at the head of the arc: it rides along on the end of it.
+function setHead(btn, share) {
+  const head = btn.querySelector('.gauge-head');
+  head.style.setProperty('--p', String(Math.max(0, Math.min(1, share || 0))));
+  head.style.opacity = share > 0.02 && share < 0.995 ? '1' : '0'; // a full ring has no end
 }
 // The share of the whole in the middle of a ring. Only a full ring says 100%, and only an empty one 0%.
 const pctText = (share) => (share > 0.99 && share < 1 ? '99%' : shareText(share));
@@ -162,6 +171,7 @@ export function renderRings() {
     setArc(billsArc, inBills ? at : 0);
     setArc(gapArc, both && inBills ? daily + 0.014 : 0);
     setArc(dayArc, Math.min(at, daily));
+    setHead(els.ringBills, at);
   });
   ringsIn.redrawn();
   renderRingDetail();
