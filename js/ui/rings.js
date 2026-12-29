@@ -12,18 +12,19 @@ import { openSettings } from './settings-form.js';
 const symSpan = () => h('span', { class: 'gauge-sym' }, sym());
 function setRing(btn, opt) {
   const bar = btn.querySelector('.gauge-bar');
-  // Over budget, the ring fills completely in the alert colour, so it reads as "past the limit"
-  // rather than an empty, finished ring.
+  // The ring fills as money is spent. Over budget it is full, and in the alert colour.
+  const frac = opt.over ? 1 : opt.frac;
   bar.setAttribute('class', `gauge-bar lv-${opt.over ? 'alert' : opt.status.level}`);
   setRingText(btn, opt, (part) => {
-    setArc(bar, part * (opt.over ? 1 : opt.frac));
-    setHead(btn, opt.over ? 0 : part * opt.frac);
+    setArc(bar, part * frac, opt.frac != null);
+    setHead(btn, part * frac);
   });
 }
-function setArc(bar, share) {
-  const frac = Math.max(0, Math.min(1, share || 0));
+// starts: with nothing spent yet, a dot stands where the arc is going to begin.
+function setArc(bar, share, starts = false) {
+  const frac = Math.max(starts ? 0.0005 : 0, Math.min(1, share || 0));
   bar.style.strokeDashoffset = String(100 - frac * 100);
-  bar.style.opacity = frac > 0.001 ? '1' : '0'; // a round cap would leave a dot on an empty ring
+  bar.style.opacity = starts || frac > 0.001 ? '1' : '0'; // a round cap would leave a dot on an empty ring
 }
 // The same for an arc that begins further on: one dash with a gap longer than the ring, moved to where it begins.
 function setPiece(bar, from, to) {
@@ -39,34 +40,32 @@ function setHead(btn, share, all = share) {
   head.style.setProperty('--p', String(Math.max(0, Math.min(1, share || 0))));
   head.style.opacity = share > 0.02 && all < 0.995 ? '1' : '0'; // a full ring has no end
 }
-// The share of the whole in the middle of a ring. Only a full ring says 100%, and only an empty one 0%.
-const pctText = (share) => (share > 0.99 && share < 1 ? '99%' : shareText(share));
+// The share of the whole, for the details. Only a full ring says 100%, and only an empty one 0%. Past ten times over,
+// or with nothing to be a share of, it says nothing the amount doesn't.
+const pctText = (part, all) => {
+  if (all <= 0 || part >= 10 * all) return '';
+  return part < all && part > 0.99 * all ? '99%' : shareText(part / all);
+};
 // How a ring is drawn part of the way through its entrance (1 = at rest), and what it last said.
 const draws = new Map();
 const said = new Map();
 function setRingText(btn, opt, arcs) {
-  // The share leads, with the amount under it. Nothing to be a share of: the amount leads.
+  // What was spent leads. The small print is the open part of the ring: what is left, over or due.
   const value = btn.querySelector('.gauge-value');
   const unit = btn.querySelector('.gauge-unit');
   const lead = h('span', null);
-  const amount = opt.pct == null ? lead : h('b', null);
-  if (opt.pct == null) {
-    value.replaceChildren(symSpan(), lead);
-    unit.replaceChildren(opt.unit);
-  } else {
-    value.replaceChildren(lead, h('span', { class: 'gauge-pct' }, '%'));
-    const sum = h('span', { class: 'gauge-sum' }, h('span', { class: 'gauge-cur' }, sym()), amount);
-    unit.replaceChildren(...(opt.unit === 'of' ? ['of ', sum] : [sum, ` ${opt.unit}`]));
-  }
-  value.classList.toggle('is-long', opt.pct == null && compactWhole(opt.cents).length > 4);
-  unit.classList.toggle('has-sum', opt.pct != null);
-  const write = (cents, pct) => {
-    amount.textContent = compactWhole(cents);
-    if (opt.pct != null) lead.textContent = pctText(pct).slice(0, -1);
+  const rest = h('b', null);
+  const open = opt.rest != null;
+  value.replaceChildren(symSpan(), lead);
+  unit.replaceChildren(...(open ? [h('span', { class: 'gauge-sum' }, h('span', { class: 'gauge-cur' }, sym()), rest), ` ${opt.unit}`] : [opt.unit]));
+  const write = (cents, left) => {
+    lead.textContent = compactWhole(cents);
+    if (open) rest.textContent = compactWhole(left);
   };
   draws.set(btn, (part) => {
     arcs(part);
-    write(opt.cents * part, opt.pct * part);
+    // As the ring fills, the small print comes down from the whole of it to what is left, or due.
+    write(opt.cents * part, opt.over ? opt.rest * part : opt.rest + (opt.whole - opt.rest) * (1 - part));
   });
   unit.classList.toggle('is-over', Boolean(opt.over));
   const st = btn.querySelector('.gauge-status');
@@ -76,21 +75,21 @@ function setRingText(btn, opt, arcs) {
   btn.setAttribute('aria-label', opt.aria);
   btn.setAttribute('aria-expanded', String(state.ring === btn.dataset.ring));
 
-  // A changed figure runs on from what it shows while its arc moves (in CSS), and a ripple leaves the ring. Another
-  // kind of figure, such as left turned into over, has nothing to run on from.
+  // A changed figure runs on from what it shows while its arc moves (in CSS), and a ripple leaves the ring. Small
+  // print of another kind, such as left turned into over, has nothing to run on from.
   const last = said.get(btn);
-  const now = { kind: `${opt.unit}|${opt.pct == null}|${sym()}`, to: opt.cents, word: opt.status.word };
+  const now = { sym: sym(), unit: opt.unit, sums: `${opt.cents}|${opt.rest}`, word: opt.status.word };
   said.set(btn, now);
   arcs(1);
-  const follows = Boolean(last) && ringsIn.idle && last.kind === now.kind;
-  const from = follows ? { cents: last.cents, pct: last.pct } : { cents: opt.cents, pct: opt.pct };
+  const follows = Boolean(last) && ringsIn.idle && last.sym === now.sym;
+  const from = { cents: follows ? last.cents : opt.cents, rest: follows && last.unit === now.unit ? last.rest : opt.rest };
   tween(value, (p) => {
     now.cents = p === 1 ? opt.cents : from.cents + (opt.cents - from.cents) * p;
-    now.pct = p === 1 ? opt.pct : from.pct + (opt.pct - from.pct) * p;
-    write(now.cents, now.pct);
-  }, from.cents === opt.cents && from.pct === opt.pct ? 0 : 600);
+    now.rest = p === 1 ? opt.rest : from.rest + (opt.rest - from.rest) * p;
+    write(now.cents, now.rest);
+  }, from.cents === opt.cents && from.rest === opt.rest ? 0 : 600);
   if (!last || !ringsIn.idle) return;
-  if (last.to !== opt.cents || last.kind !== now.kind) ripple(btn);
+  if (last.sums !== now.sums || last.unit !== now.unit || last.sym !== now.sym) ripple(btn);
   if (last.word !== now.word) soften(st);
 }
 const ripple = (btn, delay = 0) => play(btn.querySelector('.gauge-ping'), [{ opacity: 0.55, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(1.16)' }], { ms: 700, delay, kind: 'ripple', fill: 'none' });
@@ -119,9 +118,12 @@ const ringsIn = entrance(els.gauges, {
   },
 });
 
-// What is left (or over) against its whole. Four figures of per cent don't fit, and say nothing the amount doesn't.
-const ratio = (left, all) => (all > 0 && left > -9.99 * all ? Math.abs(left) / all : null);
-const share = (left, all) => (ratio(left, all) == null ? '' : `, ${pctText(ratio(left, all))}`);
+// A ring that fills up to a budget: what was spent, and what that leaves.
+const against = (spent, left, budget) => {
+  const over = left < 0;
+  return { over, cents: spent, frac: budget > 0 ? spent / budget : 0, rest: Math.abs(left), whole: budget, unit: over ? 'over' : 'left' };
+};
+const outcome = (r) => `${whole(r.rest)} ${r.over ? 'over' : 'left of'} a ${whole(r.whole)}`;
 
 // This month's bills: gone out by today, and still to come (due, or logged with a later date).
 const billsSoFar = (ds) => ({ paid: ds.billsPaid - ds.billsLater, due: ds.billsDue + ds.billsLater });
@@ -129,37 +131,21 @@ export function renderRings() {
   const ds = state.dash;
   const t = todayStatus(ds) || { level: 'none', word: 'No budget' };
   if (ds.budget) {
-    const over = ds.leftToday < 0;
-    setRing(els.ringToday, {
-      frac: ds.allowance > 0 ? Math.max(0, ds.leftToday) / ds.allowance : 0,
-      over,
-      cents: Math.abs(ds.leftToday),
-      pct: ratio(ds.leftToday, ds.allowance),
-      unit: over ? 'over' : 'left',
-      status: t,
-      aria: `Today: ${whole(Math.abs(ds.leftToday))} ${over ? 'over' : 'left'}${share(ds.leftToday, ds.allowance)} of a ${whole(ds.allowance)} allowance. ${t.word}.`,
-    });
+    const r = against(ds.flexToday, ds.leftToday, ds.allowance);
+    setRing(els.ringToday, { ...r, status: t, aria: `Today: ${whole(r.cents)} spent, ${outcome(r)} allowance. ${t.word}.` });
   } else {
-    setRing(els.ringToday, { frac: 0, cents: ds.flexToday, unit: 'spent', status: t, aria: `Today: ${whole(ds.flexToday)} spent. No budget set.` });
+    setRing(els.ringToday, { cents: ds.flexToday, unit: 'spent', status: t, aria: `Today: ${whole(ds.flexToday)} spent. No budget set.` });
   }
 
   const p = paceStatus(ds) || { level: 'none', word: 'No budget' };
   if (ds.budget) {
-    const over = ds.leftMonth < 0;
-    setRing(els.ringMonth, {
-      frac: Math.max(0, ds.leftMonth) / ds.budget,
-      over,
-      cents: Math.abs(ds.leftMonth),
-      pct: ratio(ds.leftMonth, ds.budget),
-      unit: over ? 'over' : 'left',
-      status: p,
-      aria: `This month: ${whole(Math.abs(ds.leftMonth))} ${over ? 'over' : 'left'}${share(ds.leftMonth, ds.budget)} of a ${whole(ds.budget)} everyday budget. ${p.word}.`,
-    });
+    const r = against(ds.flexToDate, ds.leftMonth, ds.budget);
+    setRing(els.ringMonth, { ...r, status: p, aria: `Without bills: ${whole(r.cents)} spent this month, ${outcome(r)} everyday budget. ${p.word}.` });
   } else {
-    setRing(els.ringMonth, { frac: 0, cents: ds.flexToDate, unit: 'spent', status: p, aria: `This month: ${whole(ds.flexToDate)} spent. No budget set.` });
+    setRing(els.ringMonth, { cents: ds.flexToDate, unit: 'spent', status: p, aria: `Without bills: ${whole(ds.flexToDate)} spent this month. No budget set.` });
   }
-  // The dot marks an even pace: a ring that reaches past it means you are under.
-  els.ringTick.setAttribute('transform', `rotate(${((1 - ds.d / ds.dim) * 360).toFixed(1)} 60 60)`);
+  // The dot marks an even pace: a ring that has passed it means money goes faster than the month.
+  els.ringTick.setAttribute('transform', `rotate(${((ds.d / ds.dim) * 360).toFixed(1)} 60 60)`);
   els.ringTick.style.display = ds.budget ? '' : 'none';
 
   // This month with bills. The whole ring is what the month comes to so far plus the bills still due, so the open
@@ -175,21 +161,21 @@ export function renderRings() {
   const billsFrom = both ? daily + APART : 0;
   setRingText(els.ringBills, {
     cents: spent,
-    // Beside two rings that lead with an amount (no budget), so does this one.
-    pct: ds.budget && paid ? paid / spent : null,
-    unit: ds.budget && paid ? 'of' : 'spent',
+    ...(due ? { rest: due, whole: due + paid, unit: 'due' } : { unit: 'spent' }),
     status: paid ? { level: 'bills', word: `${compactWhole(paid)} bills` } : { level: 'none', word: due ? 'None paid yet' : 'No bills' },
-    aria: `With bills: ${whole(spent)} this month. ${whole(ds.flexToDate)} everyday, ${whole(paid)} in bills${paid ? ` (${pctText(paid / spent)})` : ''}.${due ? ` ${whole(due)} in bills still to come.` : ''}`,
+    aria: `With bills: ${whole(spent)} this month. ${whole(ds.flexToDate)} everyday, ${whole(paid)} in bills${paid ? ` (${pctText(paid, spent)})` : ''}.${due ? ` ${whole(due)} in bills still to come.` : ''}`,
   }, (part) => {
     // One sweep: everyday first, then on into the bills.
     const at = full ? (part * spent) / full : 0;
     const inBills = paid > 0 && (at > billsFrom || part === 1);
     const end = inBills ? Math.max(billsFrom, both ? Math.min(at, 1 - APART) : at) : Math.min(at, daily);
-    setArc(dayArc, Math.min(at, daily));
+    setArc(dayArc, Math.min(at, daily), daily > 0 || !paid);
     setPiece(billsArc, billsFrom, inBills ? end : billsFrom);
     billsArc.style.opacity = inBills ? '1' : '0';
     setHead(els.ringBills, end, at);
   });
+  // One size for all three, so their lines stand level.
+  els.gauges.classList.toggle('has-long', [ds.flexToday, ds.flexToDate, spent].some((c) => compactWhole(c).length > 4));
   ringsIn.redrawn();
   renderRingDetail();
 }
@@ -210,23 +196,25 @@ function renderRingDetail() {
   if ((which === 'today' || which === 'month') && !ds.budget) {
     kids.push(
       p(b(money(ds.flexToday)), ' spent today, ', b(money(ds.flexToDate)), ' so far this month on everyday costs.'),
-      p('With an everyday budget, this ring shows what is left of it.'),
+      p('With an everyday budget, this ring fills as you spend and shows what is left.'),
       action('Set a budget', () => openSettings('sBudget'))
     );
   } else if (which === 'today') {
+    const used = pctText(ds.flexToday, ds.allowance);
     kids.push(
-      p("Today's allowance is ", b(whole(ds.allowance)), `: your ${whole(ds.budget)} budget, less ${whole(ds.flexBefore + ds.flexLater)} already spent this month, spread over the ${plural(ds.daysLeft, 'day', 'days')} left. You've spent `, b(money(ds.flexToday)), ' today.'),
+      p("Today's allowance is ", b(whole(ds.allowance)), `: your ${whole(ds.budget)} budget, less ${whole(ds.flexBefore + ds.flexLater)} already spent this month, spread over the ${plural(ds.daysLeft, 'day', 'days')} left. You've spent `, b(money(ds.flexToday)), ` today${used && `, ${used} of it`}. Bills aren't counted.`),
       p('Spend less and tomorrow gets more. Spend more and tomorrow gets less, so the month still adds up.')
     );
   } else if (which === 'month') {
+    const used = pctText(ds.flexToDate, ds.budget);
     kids.push(
-      p(b(whole(ds.flexToDate)), ` of your ${whole(ds.budget)} everyday budget is used (${Math.round((ds.flexToDate / ds.budget) * 100)}%), with ${Math.round((ds.d / ds.dim) * 100)}% of the month gone. The ring drains as you spend; the dot marks an even pace, so a ring reaching past it means you're under.`),
-      p('At this rate you finish near ', b(`~${whole(ds.forecastFlex)}`), '. Bills are tracked separately.')
+      p(b(whole(ds.flexToDate)), ` of your ${whole(ds.budget)} everyday budget is used${used && ` (${used})`}, with ${pctText(ds.d, ds.dim)} of the month gone.${ds.flexLater ? ` Another ${whole(ds.flexLater)} is logged for later this month.` : ''} The dot marks an even pace: a ring that has passed it means you're spending faster than that.`),
+      p('At this rate you finish near ', b(`~${whole(ds.forecastFlex)}`), ". Bills aren't counted; the next ring adds them.")
     );
   } else {
     const { paid, due } = billsSoFar(ds);
     kids.push(
-      p(b(money(ds.flexToDate)), ' everyday and ', b(money(paid)), ` in bills, ${money(ds.flexToDate + paid)} so far this month.${ds.jointPaid ? ` The ${whole(ds.jointPaid)} to the joint account is on top.` : ''}`),
+      p(b(money(ds.flexToDate)), ' everyday and ', b(money(paid)), ` in bills${paid ? ` (${pctText(paid, ds.flexToDate + paid)})` : ''}, ${money(ds.flexToDate + paid)} so far this month.${ds.jointPaid ? ` The ${whole(ds.jointPaid)} to the joint account is on top.` : ''}`),
       due ? p('The open part of the ring is ', b(money(due)), ' in bills still to come.') : ds.billRows.length ? p('Every bill due this month is paid.') : null
     );
     if (!ds.income) kids.push(action('Add take-home pay to see your savings rate', () => openSettings('sIncome')));

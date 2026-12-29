@@ -50,7 +50,7 @@ Read this first. It records how the app is built, how to test it, and the design
   - touch emulation;
   - a fixed clock of Mon 21 Dec 2026, 10:00 Singapore time;
   - the built-in demo data.
-- `tests/today.test.mjs` covers the With bills ring, This month so far, the calendar's category switch, big one-offs, and the app's name and icon. It uses `plainSeed()`: no budget and no pay, on Tue 22 Dec 2026. The owner's own app was set up that way at first and has a S$2,500 budget since, on a screen about 402 px wide. Check new work in both states.
+- `tests/today.test.mjs` covers the rings, This month so far, the calendar's category switch, big one-offs, and the app's name and icon. It uses `plainSeed()`: no budget and no pay, on Tue 22 Dec 2026. The owner's own app was set up that way at first and has a S$2,500 budget since, on a screen about 402 px wide. Check new work in both states.
 - `tests/features.test.mjs` covers the calendar, the recap, repeating expenses and Face ID, with the same setup.
   - Face ID runs on Chromium's virtual authenticator. It needs `host: 'localhost'`, because an IP address can't hold a passkey.
   - `openApp` also takes `now` (another date) and `setup(page, ctx)` (runs before the page loads).
@@ -94,12 +94,12 @@ Keep these unless the owner says otherwise.
 - **No visible scrollbars anywhere.** Everything still scrolls by touch, wheel and keys (`scrollbar-width: none` plus `::-webkit-scrollbar`).
 - **Dark, Oura-style look.**
   - Palette tokens live in `:root`, and the font is Manrope.
-  - Today shows three rings: Today, This month and With bills.
+  - Today shows three rings: Today, Without bills and With bills, the last two for this month.
   - The status words are On track / Fair / Pay attention. That's Oura's ladder, chosen on purpose.
 - **The app is called PL on the home screen,** short for Pocket Ledger. The full name stays inside the app and in the manifest's `name`.
 - **No words for Face ID on the lock screen,** only the picture.
 - **No hint text under the log field.**
-- **Whole-unit amounts** in allowances, "left" figures and the donut centre, because false precision invites spending to the cent. Exact amounts are shown nearby.
+- **Whole-unit amounts** in the rings, allowances and the donut centre, because false precision invites spending to the cent. Exact amounts are shown nearby.
 
 ### Look (Dec 2026, "make the app nicer")
 - **Warm, not blue.** Neutrals come from the `oura` file of the design-md skill (cream ink on near-black with a little earth in it). That file describes a light website, so the dark version here is derived from it. Every grey keeps that warmth. Manrope stays, because Oura's own fonts are licensed.
@@ -107,7 +107,7 @@ Keep these unless the owner says otherwise.
 - **Large figures and the date are light (300).** Small text never is.
 - **The top of the page:** the date, under it the month as a scale (one mark a day, Mondays longer, today in gold), and behind it a light that stands where today does and has the colour of how the month is going.
 - **Cards** have 24 px corners, a hairline and a little light at the top edge. No shadows.
-- **Rings** run from a lighter to a darker shade and carry a bead at the end of the arc. A full ring has no bead. In With bills the two arcs are separate pieces with a gap (`setPiece`). Painting a gap over one long arc left slivers of colour at its edges.
+- **Rings** run from a lighter to a darker shade and carry a bead at the end of the arc. A full ring has no bead, and with nothing spent a dot stands where the arc is going to begin. In With bills the two arcs are separate pieces with a gap (`setPiece`). Painting a gap over one long arc left slivers of colour at its edges.
 - **Lines are smooth** (`curve` in `js/domain/chart-math.js`), go through every amount, and never pass one or fall on the way up. A test checks that. Don't swap it for an ordinary spline.
 - **The donut's slices** have rounded corners and a gap, with the share on the slice from 10%. The ring is just wide enough for "44%" to keep about 3 px on each side, so don't make it thinner.
 - **A bill's due day** is a leaf of a calendar with a tick once paid (no leaf under 380 px). When all of this month's bills are paid, one line says so.
@@ -135,12 +135,15 @@ Keep these unless the owner says otherwise.
 - **Status-bar strip:** a solid strip behind the iOS status bar appears once the page scrolls (`body.is-scrolled`), because the app uses `black-translucent`.
 
 ### Rings and This month so far (Today tab)
-- **The rings lead with a percentage** (Dec 2026, the owner picked this over the percentage under the amount and over a tag on the ring), with the amount under it: "12%, S$299 left", "17%, S$5 over", "22%, of S$2,806".
-  - Today and This month: the share of the allowance or budget, the same as the arc. The word (left, over) is never dropped, because a bare 12% could be read as used.
-  - With bills: the bills' share of everything spent, so amber against grey. "605 bills" under it is that share as an amount.
-  - No budget: all three lead with the amount and "spent". So does Today when its allowance is nothing or passed ten times over, and With bills before any bill is paid.
-  - 100% only when nothing is spent.
-  - The small line is 12 px in all three, so "S$2,500 left" stays inside its ring. Under 380 px it drops the S$ (a test measures the room).
+- **The rings lead with what was spent,** and the small print says what that leaves (29 Dec 2026, the owner's request, after a week of leading with a percentage): "S$14, S$16 left", "S$2,201, S$299 left", "S$2,806, S$140 due".
+  - Today: everyday spending today, against today's allowance. Without bills: everyday spending this month, against the budget. With bills: that plus the bills paid, and the bills still due.
+  - **They fill as money is spent,** so the arc and the figure tell the same story, and what goes into the ring comes off the small print. Over budget the ring is full and the small print reads "S$5 over".
+  - The dot outside the second ring is an even pace (the part of the month that is gone). An arc that has passed it is ahead of the month.
+  - A bracket saying "This month" spans the last two, because their names don't. VoiceOver has it in each label.
+  - The percentages are in the details that a tap opens. Past ten times over they are left out.
+  - No budget: the first two say "spent" and their rings stay empty, as there is nothing to fill up to. With no bill due, the third says "spent" too.
+  - One size for all three figures, smaller as soon as one of them has five characters (`has-long`), so their lines stand level.
+  - The small print is 12 px, so "S$2,500 left" stays inside its ring. Under 380 px it drops the S$ (a test measures the room).
 - **The With bills ring** is everyday spending (grey) plus bills paid (amber), the same colours as Last 6 months. The full ring is that plus the bills still due, so the open end is what is still to come (a bill logged with a later date counts as still to come). It needs no budget and no pay.
   - The savings rate moved into this ring's details, with the "Add take-home pay" link.
   - With no budget, the first two rings' details offer "Set a budget".
@@ -234,10 +237,10 @@ Keep these unless the owner says otherwise.
   - `leave(el)` leaves a copy behind that plays its way out, so the real one can go at once. The copy is inert and has no ids. Give it a `key` when the thing may be back (Undo) before the copy is gone.
   - `rise`, `slide`, `soften`, `pop`, `shake`, `draw`, `count`: coming in, coming from a side, words changing in place, a small spring, a wrong field, a line or tick, a figure.
   - `nudge`: a sign going a little the way it points and back (the arrows, the knobs of Settings).
-  - `drop(from, to)`: the gold drop from + or a chip into the ring that counts the entry (Today, This month, With bills). Not for the joint account, which no ring counts. It drags a tail as long as it is fast, and the ripple starts where it lands and passes on to the other rings (`landOn`).
+  - `drop(from, to)`: the gold drop from + or a chip into the ring that counts the entry (Today, Without bills, With bills). Not for the joint account, which no ring counts. It drags a tail as long as it is fast, and the ripple starts where it lands and passes on to the other rings (`landOn`).
   - `play` is what all of them use. Starting several at once: check first that they show, then start them with `sure: true`. Checking after each one has the page laid out every time.
   - `entrance` in `opening.js`: plays once per opening, when the card is first seen.
-- **What plays when the app opens** (or is unlocked, or comes back after five minutes): the PL mark writes itself, the date comes word by word, the days light up as far as today and the light rises with them, the chips slide in, the cards rise one after the other, the rings sweep, This month so far draws and the bills' leaves fall open, about 1.5 s together. On Month each card plays when it first comes on screen: the line draws, the calendar fills from its corner, the donut sweeps and shows each share as it passes, tiles pop in and bars grow. Changing tab doesn't play them again.
+- **What plays when the app opens** (or is unlocked, or comes back after five minutes): the PL mark writes itself, the date comes word by word, the days light up as far as today and the light rises with them, the chips slide in, the cards rise one after the other, the rings sweep while the bracket over the last two opens from its words, This month so far draws and the bills' leaves fall open, about 1.5 s together. On Month each card plays when it first comes on screen: the line draws, the calendar fills from its corner, the donut sweeps and shows each share as it passes, tiles pop in and bars grow. Changing tab doesn't play them again.
   - **A figure in sight never waits at S$0.00.** Whatever counts up belongs in the entrance's `watch`, so it starts as soon as the figure itself is on screen, also with the phone held sideways. A test tries every scroll position.
   - The cards stay hidden until the app is `ready`, or they would show empty for a moment, vanish and rise. If starting up fails, they show after two seconds.
 - **What a tap sets off:**

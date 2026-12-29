@@ -74,8 +74,8 @@ describe('nothing waits for it', () => {
       assert.equal(await page.locator('.drop').evaluate((el) => getComputedStyle(el).pointerEvents), 'none');
       await clean(page);
       assert.equal(await page.locator('#ringToday').getAttribute('aria-label'), now.ring, 'the label had the right figure from the start');
-      const shown = (await page.locator('#ringToday .gauge-value').innerText()).replace(/\D/g, '');
-      assert.match(now.ring, new RegExp(`\\b${shown}%`));
+      const shown = (await page.locator('#ringToday .gauge-value').textContent());
+      assert.ok(now.ring.startsWith(`Today: ${shown} spent, `), `${shown} in the ring, "${now.ring}" on its label`);
     });
   });
 
