@@ -167,8 +167,11 @@ async function bioUnlock(auto = false) {
 }
 
 // Unlocked: the page opens up from the ring outwards, and the ring goes along on the edge of it. A browser that can't cut
-// the hole lets the lock fade (CSS).
+// the hole lets the lock fade (CSS). One that can, but not move it from one size to the next, still gets there in small
+// steps: every step is a size of its own.
 const OPENS = 520;
+const STEPS = 26;
+const wider = (p) => (p < 0.5 ? 4 * p ** 3 : 1 - 4 * (1 - p) ** 3); // slowly off, slowly in
 const canCut = Boolean(window.CSS && CSS.supports && CSS.supports('clip-path', 'path(evenodd, "M0 0H1V1z")'));
 function openUp() {
   if (!canCut) return [];
@@ -178,10 +181,11 @@ function openUp() {
   const near = ring.width * 0.43; // its inner edge
   const far = Math.hypot(Math.max(x, w - x), Math.max(y, h - y));
   const hole = (r) => `path(evenodd, "M0 0H${w}V${h}H0ZM${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0Z")`;
-  const opts = { ms: OPENS, ease: 'ease-in-out', kind: 'open', fill: 'both' };
+  const sizes = Array.from({ length: STEPS + 1 }, (_, i) => near + (far - near) * wider(i / STEPS));
+  const opts = { ms: OPENS, ease: 'linear', kind: 'open', fill: 'both' };
   return [
-    play(els.lock, [{ clipPath: hole(near) }, { clipPath: hole(far) }], opts),
-    play(els.lockHero, [{ transform: 'none', opacity: 1 }, { opacity: 0, offset: 0.6 }, { transform: `scale(${(far / near).toFixed(2)})`, opacity: 0 }], opts),
+    play(els.lock, sizes.map((r) => ({ clipPath: hole(r.toFixed(1)) })), opts),
+    play(els.lockHero, sizes.map((r, i) => ({ transform: `scale(${(r / near).toFixed(3)})`, opacity: Math.max(0, 1 - i / (STEPS * 0.55)) })), opts),
   ].filter(Boolean);
 }
 // What is on its way out, and what takes it away once it has gone.

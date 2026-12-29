@@ -80,7 +80,7 @@ export function openSheet(form, title, focusEl, icon, from = null) {
   els.sheet.classList.add('is-open');
   if (already) slide(form, 1); // the next step of the same thing
   // What is in it follows, one part a little later than the other. It can all be used from the first moment.
-  else if (fresh) [...form.children].filter((el) => !el.hidden && !el.matches('.is-pinned')).slice(0, 9).forEach((el, i) => play(el, [{ opacity: 0, transform: 'translateY(20px)' }, { opacity: 1, transform: 'none' }], { ms: 420, delay: 60 + i * 32, kind: 'rise' }));
+  else if (fresh) [...form.children].filter((el) => !el.hidden && !el.matches('.is-pinned')).slice(0, 9).forEach((el, i) => play(el, [{ opacity: 0, transform: 'translateY(20px)' }, { opacity: 1, transform: 'none' }], { ms: 420, delay: 60 + i * 32, kind: 'rise', sure: true }));
   els.sheetPanel.scrollTop = 0;
   document.body.classList.add('sheet-open');
   fitKeyboard();

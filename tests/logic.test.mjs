@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { repeatingBills } from '../js/domain/bills.js';
 import { learnCategories } from '../js/domain/categorize.js';
 import { backwards, curve, heatLevels, pathOf } from '../js/domain/chart-math.js';
+import { dayWords } from '../js/domain/dates.js';
 import { makeExamples } from '../js/domain/examples.js';
 import { bigOneOffs, dashboard, dayTotals, monthRecap, monthReview, monthTrend, paceStatus, todayStatus } from '../js/domain/insights.js';
 import { amountProblem, compactWhole, formatMoney, formatPct, formatWhole, parseAmount, readAmount } from '../js/domain/money.js';
@@ -28,6 +29,32 @@ test('money formats', () => {
   assert.equal(formatWhole(-7800, 'SGD'), 'S$78');
   assert.equal(compactWhole(20200000), '202k');
   assert.equal(formatPct(0.029), '2.9%');
+});
+
+test('the formatters that are kept say what the browser would, also after a flight to another time zone', () => {
+  const home = process.env.TZ;
+  const looks = [{ month: 'long', year: 'numeric' }, { day: 'numeric', month: 'short' }, { weekday: 'short', day: 'numeric', month: 'short' }];
+  process.env.TZ = 'Asia/Singapore';
+  const words = looks.map(dayWords);
+  try {
+    for (const zone of ['Asia/Singapore', 'Asia/Tokyo', 'Pacific/Auckland', 'America/Los_Angeles']) {
+      process.env.TZ = zone;
+      for (let i = 0; i < 400; i += 1) {
+        const day = new Date(2026, 0, 1 + i);
+        looks.forEach((look, k) => assert.equal(words[k](day.getFullYear(), day.getMonth() + 1, day.getDate()), day.toLocaleDateString('en-GB', look), zone));
+      }
+    }
+  } finally {
+    if (home === undefined) delete process.env.TZ;
+    else process.env.TZ = home;
+  }
+  assert.equal(words[1](NaN, NaN, NaN), '', 'no day: no words, and no error');
+  for (const cents of [0, 5, 99, 100, 12345, 99999, 100000, 123456789, -4210]) {
+    const n = (dec) => (cents / 100).toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+    assert.equal(formatMoney(cents, 'SGD'), `S$${n(2)}`);
+    assert.equal(formatMoney(cents, 'IDR', false), n(0));
+    assert.equal(formatWhole(cents, 'SGD'), `S$${Math.round(Math.abs(cents) / 100).toLocaleString('en-US')}`);
+  }
 });
 
 test('quick add reads amount, words, category and date', () => {

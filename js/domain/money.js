@@ -85,23 +85,29 @@ export function amountProblem(raw, decimals = 2, code = 'SGD') {
   return 'Enter an amount above 0, like 12.50.';
 }
 
+// Making a formatter costs far more than using it, and a screen has hundreds of amounts: one for each number of decimals.
+const formatters = new Map();
+function inDigits(n, dec = 0) {
+  if (!formatters.has(dec)) formatters.set(dec, new Intl.NumberFormat('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec }));
+  return formatters.get(dec).format(n);
+}
 export function formatMoney(cents, code, withSymbol = true) {
   const [sym, dec] = CURRENCIES[code] || CURRENCIES.SGD;
-  const n = (cents / 100).toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+  const n = inDigits(cents / 100, dec);
   return withSymbol ? sym + n : n;
 }
 // Whole units: used for allowances and "left" figures, where false precision invites spending to the cent.
 export function formatWhole(cents, code) {
   const [sym] = CURRENCIES[code] || CURRENCIES.SGD;
-  return sym + Math.round(Math.abs(cents) / 100).toLocaleString('en-US');
+  return sym + inDigits(Math.round(Math.abs(cents) / 100));
 }
 export function compactWhole(cents) {
   const v = Math.round(Math.abs(cents) / 100);
   if (v >= 1e6) return (v / 1e6).toFixed(v >= 1e7 ? 0 : 1).replace(/\.0$/, '') + 'M';
   if (v >= 1e4) return (v / 1e3).toFixed(v >= 1e5 ? 0 : 1).replace(/\.0$/, '') + 'k';
-  return v.toLocaleString('en-US');
+  return inDigits(v);
 }
 export function formatPct(ratio) {
   const a = Math.abs(ratio) * 100;
-  return (a >= 100 ? Math.round(a).toLocaleString('en-US') : a.toFixed(1)) + '%';
+  return (a >= 100 ? inDigits(Math.round(a)) : a.toFixed(1)) + '%';
 }

@@ -17,6 +17,15 @@ export const shiftMonth = ({ y, m }, delta) => {
 export const monthKey = ({ y, m }) => `${y}-${pad(m)}`;
 
 export const dayOf = (e) => Number(e.date.slice(8, 10));
+// A day in words. Its formatter is made once, which costs far more than using it, and goes by UTC: the phone may be in
+// another time zone the next time.
+export function dayWords(options) {
+  const formatter = new Intl.DateTimeFormat('en-GB', { ...options, timeZone: 'UTC' });
+  return (y, m, d) => {
+    const at = Date.UTC(y, m - 1, d);
+    return Number.isNaN(at) ? '' : formatter.format(at);
+  };
+}
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 const valid = (y, m, d) => {

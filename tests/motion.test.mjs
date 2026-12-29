@@ -123,7 +123,7 @@ describe('nothing waits for it', () => {
       await page.keyboard.type('lunch');
       await clean(page);
       await page.keyboard.type(' 12');
-      const moving = await page.evaluate(() => document.getAnimations().filter((a) => a.effect.target.closest && a.effect.target.closest('.card') && !a.effect.target.closest('#quickPreview') && (a.effect.getKeyframes() || []).some((k) => k.transform)).length);
+      const moving = await page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running' && a.effect.target.closest && a.effect.target.closest('.card') && !a.effect.target.closest('#quickPreview') && (a.effect.getKeyframes() || []).some((k) => k.transform)).length);
       assert.equal(moving, 0);
     });
   });

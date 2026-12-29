@@ -12,6 +12,7 @@ Read this first. It records how the app is built, how to test it, and the design
   - `js/sync/`: `engine.js` decides what to send and when, `sheets-client.js` makes the request.
   - `js/security/`: PIN, passkey and the lock screen. `js/charts/` and `js/ui/`: what's on screen, one file per card or sheet.
   - `js/ui/motion.js` holds everything that moves by script (see Motion), `opening.js` what plays once per opening, `turn.js` going to another month.
+  - `js/ui/icons.js` holds the line drawings and the tiles they stand on, `day-scale.js` the top of the page, `js/charts/morph.js` a chart on its way from one shape to the next.
   - `styles/`: `tokens.css` names colours, type sizes, spacing, corners and motion. `base.css` holds the shared parts, including the hidden scrollbars.
   - `sw.js` is the offline copy, `js/offline.js` the page's side of it. `scripts/stamp.mjs` writes the version and file list.
   - `manifest.webmanifest`.
@@ -99,6 +100,20 @@ Keep these unless the owner says otherwise.
 - **No words for Face ID on the lock screen,** only the picture.
 - **No hint text under the log field.**
 - **Whole-unit amounts** in allowances, "left" figures and the donut centre, because false precision invites spending to the cent. Exact amounts are shown nearby.
+
+### Look (Dec 2026, "make the app nicer")
+- **Warm, not blue.** Neutrals come from the `oura` file of the design-md skill (cream ink on near-black with a little earth in it). That file describes a light website, so the dark version here is derived from it. Every grey keeps that warmth. Manrope stays, because Oura's own fonts are licensed.
+- **Every category has a line drawing on a round tile** (`coin()`): the tile in the category's colour at a fifth of its strength, the drawing in a lighter shade of it (`LIT`, at least 6.6:1). The same tile stands in the chips, the rows, the limits, the recap and next to a sheet's title. A new category needs a drawing in `LINES` and a shade in `LIT`.
+- **Large figures and the date are light (300).** Small text never is.
+- **The top of the page:** the date, under it the month as a scale (one mark a day, Mondays longer, today in gold), and behind it a light that stands where today does and has the colour of how the month is going.
+- **Cards** have 24 px corners, a hairline and a little light at the top edge. No shadows.
+- **Rings** run from a lighter to a darker shade and carry a bead at the end of the arc.
+- **Lines are smooth** (`curve` in `js/domain/chart-math.js`), go through every amount, and never pass one or fall on the way up. A test checks that. Don't swap it for an ordinary spline.
+- **The donut's slices** have rounded corners and a gap, with the share on the slice from 10%.
+- **A bill's due day** is a leaf of a calendar with a tick once paid (no leaf under 380 px). When all of this month's bills are paid, one line says so.
+- **Settings** is grouped in boxes, with the data actions as tiles.
+- **Under 430 px a category with a limit** gives the limit a line of its own, because the tile takes the room.
+- **The icons on the home screen weren't touched,** so nothing has to be added again.
 
 ### Layout and navigation (Dec 2026 review)
 - **Below 900 px:** a bottom tab bar with Today | + | Month (`#tabbar`, `body[data-tab]`).
@@ -207,7 +222,7 @@ Keep these unless the owner says otherwise.
 - **Tap targets are at least 44 px.** Where a control looks smaller, an `::after` extends its hit area.
   - Examples: the Everyday / With bills / Everything switch, filter chips and Mark paid.
   - Known exceptions: the category-limit inputs are 42 px inside a 44 px box, and the 6-month columns are about 39 px wide at 320 px.
-- **Text contrast is at least 4.5:1, and non-text contrast at least 3:1.** Field outlines use `--field-line` (#5a6165, 3:1 against the card).
+- **Text contrast is at least 4.5:1, and non-text contrast at least 3:1.** Field outlines use `--field-line` (#6b6760, 3:1 against the card).
 - **Every `:hover` rule sits inside `@media (hover: hover)`.** Otherwise iPhones keep the hover colour after a tap.
 - **The "press / to log" tip only shows with a mouse or trackpad** (pointer: fine).
 - **Ring VoiceOver labels give the figures only.** `aria-expanded` already says the ring opens details.
@@ -218,20 +233,31 @@ Keep these unless the owner says otherwise.
   - `glide(change)` runs a change to the page and slides whatever it moved to its new place. Cards open and close by clipping. Every redraw goes through it (`setPainters` in `app.js`). For rows inside a card pass `of`, `key` and `base`.
   - `leave(el)` leaves a copy behind that plays its way out, so the real one can go at once. The copy is inert and has no ids. Give it a `key` when the thing may be back (Undo) before the copy is gone.
   - `rise`, `slide`, `soften`, `pop`, `shake`, `draw`, `count`: coming in, coming from a side, words changing in place, a small spring, a wrong field, a line or tick, a figure.
-  - `drop(from, to)`: the gold drop from + or a chip into the ring that counts the entry (Today, This month, With bills). Not for the joint account, which no ring counts.
+  - `nudge`: a sign going a little the way it points and back (the arrows, the knobs of Settings).
+  - `drop(from, to)`: the gold drop from + or a chip into the ring that counts the entry (Today, This month, With bills). Not for the joint account, which no ring counts. It drags a tail as long as it is fast, and the ripple starts where it lands and passes on to the other rings (`landOn`).
+  - `play` is what all of them use. Starting several at once: check first that they show, then start them with `sure: true`. Checking after each one has the page laid out every time.
   - `entrance` in `opening.js`: plays once per opening, when the card is first seen.
-- **What plays when the app opens** (or is unlocked, or comes back after five minutes): the PL mark writes itself, the cards rise one after the other, the rings sweep and This month so far draws, about 1.5 s together. On Month each card plays when it first comes on screen: the line draws, the calendar fills from its corner, the donut sweeps, bars grow. Changing tab doesn't play them again.
+- **What plays when the app opens** (or is unlocked, or comes back after five minutes): the PL mark writes itself, the date comes word by word, the days light up as far as today and the light rises with them, the chips slide in, the cards rise one after the other, the rings sweep, This month so far draws and the bills' leaves fall open, about 1.5 s together. On Month each card plays when it first comes on screen: the line draws, the calendar fills from its corner, the donut sweeps and shows each share as it passes, tiles pop in and bars grow. Changing tab doesn't play them again.
   - **A figure in sight never waits at S$0.00.** Whatever counts up belongs in the entrance's `watch`, so it starts as soon as the figure itself is on screen, also with the phone held sideways. A test tries every scroll position.
   - The cards stay hidden until the app is `ready`, or they would show empty for a moment, vanish and rise. If starting up fails, they show after two seconds.
+- **What a tap sets off:**
+  - Logging: the + turns into a tick for a moment, but only when the entry was saved. Typing makes it a + again.
+  - Opening an entry: its tile flies up to the sheet's title, and the rest of the sheet rises in turn. On phones only, where the sheet comes from below.
+  - Paying a bill: its leaf turns over to a tick.
+  - The category switch: the calendar changes colour in a wave. Another month: the charts bend over to it.
+  - Unlocking: the page opens up from the ring outwards (`openUp` in `app-lock.js`). It goes in many small steps, because a browser may not know how to move from one cut to the next. Locked again halfway, all of it is covered at once.
 - **Directions mean something.** Month lies to the right of Today, later months to the right of earlier ones. What goes leaves to the left. Messages and sheets come from the bottom and go back there.
 - **It can be interrupted at any moment** and goes on from where it is: sheets and messages move by transitions, the rest by the Web Animations API with one animation of a kind per element. A sheet can be caught while it rises. A message can be pushed down with a finger.
 - **Typing sets off nothing** except the preview's first appearance and a category that was just recognised. The + button in the tab bar doesn't slide the page: the field is there at once.
 - **Only transform, opacity, clip-path, stroke dashes and a short blur move.** Never a width, a height or a place (a test checks the stylesheets). The page is never pushed further sideways than its 16 px margin, or a phone could move it sideways.
 - **Curves and times** are in `tokens.css`. In: `--ease-out`. On screen from A to B: `--ease-in-out`. Sheets: `--ease-sheet`. A spring only for what pops where it stands, never for a marker, which would go past its place. Everyday things take under 300 ms, a sheet 0.42 s in and 0.24 s out.
 - **Every button gives a little when pressed** (scale 0.97, 0.16 s). iPhones only show that because `app.js` listens for `touchstart`; don't remove that line.
+- **A line that draws itself** (`pathLength="1"`) needs `stroke-dasharray: 1 2`. With `1` alone its round end shows as a dot before it has begun.
+- **To look at something that moves,** put a clock moved by hand in place of `requestAnimationFrame`, `setTimeout` and `performance.now`, set every animation's `currentTime` along with it, and take a picture at each step.
 - **Nothing plays behind the lock, in the background, or before the first drawing** (`asleep` in `motion.js`).
 - **Reduced motion means gentler, not none.** Nothing moves, draws or counts. Sheets, messages and feedback fade in over 0.12 s.
 - More than 400 entries on screen: the list changes without sliding, to stay quick.
+- **Formatters are made once** (`inDigits` in `money.js`, `dayWords` in `dates.js`). Making one for each amount took a third of the time a tap needs. The ones for dates go by UTC, or they would be a day off after a flight.
 
 ### Considered and turned down (Dec 2026 review)
 - **Making Today one big number.** The three rings are the point, and fixing the over-budget state gave that state its emphasis.
@@ -239,6 +265,7 @@ Keep these unless the owner says otherwise.
 - **Recolouring categories away from red and green.** The palette is colour-blind checked, matches the Google Sheets script, and every swatch has its name next to it. Only the 6-month bar colours were fixed.
 - **Shortening the 1.6 s highlight on an edited row.** It's how you find the row after the list moves.
 - **Showing cents in the donut centre.** Whole units are deliberate (see above).
+- **More motion that was tried on paper and left out (Dec 2026):** confetti, rolling digits, loops that never end, a light that moves as you scroll, the page shrinking behind a sheet, and cards that grow as they scroll in. They tire, cost battery, or get in the way of reading.
 
 ### Ideas not built yet (from the Dec 2026 review, most valuable first)
 The recap, the calendar, repeating expenses and Face ID were built in Dec 2026.

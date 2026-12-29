@@ -4,8 +4,9 @@
 import { els, mqReduce } from './dom.js';
 
 const root = document.documentElement;
-const curves = getComputedStyle(root);
-const curve = (name) => curves.getPropertyValue(`--${name}`).trim() || name;
+// A curve from tokens.css, asked for once.
+const curves = {};
+const curve = (name) => curves[name] || (curves[name] = getComputedStyle(root).getPropertyValue(`--${name}`).trim()) || name;
 const canPlay = typeof Element.prototype.animate === 'function';
 const shown = (el) => Boolean(el) && el.isConnected && el.getClientRects().length > 0;
 // Nobody would see it: no support, the first drawing, the app in the background, or behind the lock.
@@ -19,8 +20,9 @@ export function stop(el, kind = 'move') {
   const mine = running.get(el);
   if (mine && mine[kind]) mine[kind].cancel();
 }
-export function play(el, frames, { ms = 220, ease = 'ease-out', delay = 0, kind = 'move', fill = 'backwards', after = null } = {}) {
-  if (asleep() || !shown(el)) return null;
+//   sure: it is known to show. For one of many: asking after each has started has the page laid out every time.
+export function play(el, frames, { ms = 220, ease = 'ease-out', delay = 0, kind = 'move', fill = 'backwards', after = null, sure = false } = {}) {
+  if (asleep() || !(sure || shown(el))) return null;
   let steps = frames;
   if (mqReduce.matches) {
     // Only what fades is left of it.
@@ -55,11 +57,13 @@ export const nudge = (el, to, ms = 420) => play(el, [{ transform: 'none' }, { tr
 export const shake = (el) => play(el, ['none', 'translateX(-5px)', 'translateX(4px)', 'translateX(-3px)', 'translateX(1px)', 'none'].map((transform) => ({ transform })), { ms: 320, kind: 'shake' });
 // The strokes of a drawing (a tick, a line), one after the other.
 export function draw(el, { ms = 260, delay = 0, gap = 0, ease = 'ease-out' } = {}) {
-  if (!el) return;
-  (el.localName === 'path' ? [el] : [...el.querySelectorAll('path')]).forEach((path, i) => {
-    // A path that says its own length counts its dashes by that.
-    const long = path.hasAttribute('pathLength') ? path.getAttribute('pathLength') : String(Math.ceil(path.getTotalLength()) + 1);
-    play(path, [{ strokeDasharray: `${long} ${long}`, strokeDashoffset: long }, { strokeDasharray: `${long} ${long}`, strokeDashoffset: '0' }], { ms, ease, delay: delay + i * gap, kind: 'draw' });
+  if (asleep() || !shown(el)) return;
+  const paths = el.localName === 'path' ? [el] : [...el.querySelectorAll('path')];
+  // A path that says its own length counts its dashes by that.
+  const longs = paths.map((path) => path.getAttribute('pathLength') || String(Math.ceil(path.getTotalLength()) + 1));
+  paths.forEach((path, i) => {
+    const strokeDasharray = `${longs[i]} ${longs[i]}`;
+    play(path, [{ strokeDasharray, strokeDashoffset: longs[i] }, { strokeDasharray, strokeDashoffset: '0' }], { ms, ease, delay: delay + i * gap, kind: 'draw', sure: true });
   });
 }
 
@@ -209,7 +213,7 @@ export function drop(from, to) {
       const gap = long + 40;
       return { strokeDasharray: `${f(shows + 0.1)} ${f(gap)}`, strokeDashoffset: f(shows + 0.1 + gap - tail), opacity: t > FALL && !late ? 0 : 1 };
     });
-    return play(line, frames, { ms: all, ease: 'linear', after: i ? null : () => box.remove() });
+    return play(line, frames, { ms: all, ease: 'linear', sure: true, after: i ? null : () => box.remove() });
   });
   if (!runs[0]) box.remove();
   return runs[0] ? FALL : null;
