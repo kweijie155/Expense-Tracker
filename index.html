@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="PL">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="pocket-ledger-version" content="pocket-ledger-rings-spent-2026-12-29">
+<meta name="pocket-ledger-version" content="pocket-ledger-sums-ask-why-2026-12-29">
 <script>
   // App lock: hide the ledger before anything paints when a PIN is set. The main script shows the keypad.
   try { if (localStorage.getItem('pocket-ledger:lock')) document.documentElement.classList.add('is-locked'); } catch (err) {}
@@ -54,6 +54,7 @@
 <link rel="modulepreload" href="js/domain/sums.js">
 <link rel="modulepreload" href="js/domain/text.js">
 <link rel="modulepreload" href="js/domain/vocabulary.js">
+<link rel="modulepreload" href="js/domain/why.js">
 <link rel="modulepreload" href="js/offline.js">
 <link rel="modulepreload" href="js/security/app-lock.js">
 <link rel="modulepreload" href="js/security/passkey.js">
@@ -102,6 +103,7 @@
 <link rel="modulepreload" href="js/ui/trend.js">
 <link rel="modulepreload" href="js/ui/turn.js">
 <link rel="modulepreload" href="js/ui/waiting.js">
+<link rel="modulepreload" href="js/ui/why.js">
 <!-- modules:end -->
 <script type="module" src="js/app.js" blocking="render" onerror="document.documentElement.classList.add('not-loaded')"></script>
 <style>.not-loaded .shell, .not-loaded .tabbar { display: none } html:not(.not-loaded) #notLoaded { display: none }</style>
@@ -189,7 +191,7 @@
           </div>
           <div id="qpFroms" class="qp-options" role="group" aria-label="Which purchase" hidden></div>
           <div id="qpAsk" class="ask" hidden>
-            <p id="qpAnswer" class="ask-text" aria-live="polite"></p>
+            <p id="qpAnswer" class="explain" aria-live="polite"></p>
             <div id="qpBar" class="ask-bar" aria-hidden="true"></div>
             <div class="ask-actions">
               <button id="qpLog" type="button" class="btn btn-ghost btn-sm">Log it</button>
@@ -248,7 +250,7 @@
       <section id="waitCard" class="card wait-card" aria-labelledby="waitTitle" hidden>
         <h2 id="waitTitle" class="eyebrow">Still want it?</h2>
         <p class="wait-what"><span id="waitCoin" class="qp-coin"></span><b id="waitNote"></b><span id="waitAmount"></span></p>
-        <p id="waitAnswer" class="ask-text"></p>
+        <p id="waitAnswer" class="explain"></p>
         <div id="waitBar" class="ask-bar" aria-hidden="true"></div>
         <div class="ask-actions">
           <button id="waitLog" type="button" class="btn btn-ghost btn-sm">Log it</button>
@@ -290,6 +292,7 @@
             <span id="sofarBars" class="sofar-plot sofar-bars" aria-hidden="true"></span>
           </button>
         </div>
+        <p id="sofarWhy" class="sofar-why explain" hidden></p>
       </section>
 
       <section class="card" aria-labelledby="billsTitle">

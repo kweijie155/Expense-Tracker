@@ -1,4 +1,4 @@
-// This month so far: the line against last month, and the biggest move beside it.
+// This month so far: the line against last month, the biggest move beside it, and why under both.
 import { catName } from '../domain/categories.js';
 import { backwards, curve, pathOf } from '../domain/chart-math.js';
 import { compactWhole } from '../domain/money.js';
@@ -7,6 +7,7 @@ import { els, h, sv, svgNode } from '../ui/dom.js';
 import { monthLong, monthShort, range, shareText } from '../ui/format.js';
 import { coin, shades } from '../ui/icons.js';
 import { eased, entrance } from '../ui/opening.js';
+import { whyLine } from '../ui/why.js';
 import { forget, morph } from './morph.js';
 
 // This month so far (Today): everyday spending day by day against the same days last month, and the category
@@ -42,6 +43,9 @@ export function renderSofar() {
   renderSofarChart(compare);
 
   const mv = sofarMove(ds);
+  const why = mv && whyLine(mv.cat, ds);
+  els.sofarWhy.replaceChildren(...(why || []));
+  els.sofarWhy.hidden = !why;
   els.sofarRise.disabled = !mv;
   if (!mv) {
     els.sofarRiseLabel.textContent = 'Biggest rise';

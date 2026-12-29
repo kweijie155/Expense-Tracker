@@ -78,6 +78,8 @@ h1, h2, h3 { text-wrap: balance; }
 .card-title { font-size: var(--type-title); font-weight: 500; letter-spacing: -0.01em; color: var(--ink); }
 .card-meta { font-size: var(--type-label); font-weight: 500; color: var(--muted); }
 .card-sub { margin-top: var(--space-1); font-size: var(--type-body); color: var(--muted); }
+.explain { font-size: var(--type-body); line-height: 1.5; color: var(--ink-2); overflow-wrap: anywhere; text-wrap: pretty; } /* a figure put in a sentence */
+.explain strong { font-weight: 600; color: var(--ink); }
 .eyebrow { font-size: var(--type-tiny); font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
 
 /* Status: a coloured dot plus a word, never colour alone */

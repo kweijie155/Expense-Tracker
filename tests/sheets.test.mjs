@@ -6,8 +6,9 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { makeBackup } from '../js/domain/backup.js';
+import { makeBackup, parseBackup } from '../js/domain/backup.js';
 import { CAT_COLOR, CAT_LABEL } from '../js/domain/categories.js';
+import { takeBack } from '../js/domain/refunds.js';
 import { createSync, OLD_SYNC_KEY, SYNC_KEY } from '../js/sync/engine.js';
 import { fakeGoogle } from './fake-google.mjs';
 import { ROOT } from './helpers.mjs';
@@ -115,6 +116,16 @@ test('a formula in a description stays text', () => {
   const evil = ['=IMPORTXML("http://x")', '+1', '-1', '@x'];
   assert.equal(pushTo(g, backupOf(evil.map((note, i) => entry(`e${i}`, { note })), { bills: [{ id: 'b', name: '=1+1', cents: 5, day: 1, freq: 'monthly', month: null }] }), 0).ok, true);
   for (const s of g.sheets) assert.deepEqual(s.formulas || [], [], s.name);
+});
+
+test('a purchase that was partly refunded comes back from the sheet as it was', () => {
+  const g = linked();
+  const bought = entry('a', { note: 'Uniqlo', cat: 'shopping', cents: 5990 });
+  const expenses = takeBack([bought, entry('b')], [], 'a', 3990, '2026-12-22');
+  const backup = makeBackup({ expenses, bills: [], settings: { budget: null, income: null, joint: null, limits: {} }, currency: 'SGD', today: new Date(2026, 11, 22) });
+  assert.equal(pushTo(g, backup, 0).ok, true);
+  const back = parseBackup(g.post({ v: 2, action: 'pull', code: CODE }).data, () => 'new');
+  assert.deepEqual(back.backup.expenses.map((e) => [e.id, e.cents, e.back]), [['a', 2000, 3990], ['b', 500, undefined]]);
 });
 
 test('a push built on an old copy is refused, and the answer says what is there', () => {

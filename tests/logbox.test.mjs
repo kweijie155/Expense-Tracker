@@ -225,6 +225,21 @@ const add = (page) => page.locator('#quickAdd').tap();
 const saved = async (page) => (await ledger(page)).expenses.map((e) => [e.note, e.cents, e.cat, e.back || 0]);
 
 describe('the log field on screen', { concurrency: 3 }, () => {
+test('every example fits in the empty field, on every phone', async () => {
+  // 380 is the narrowest that gets the long ones.
+  for (const width of [320, 380, 402]) {
+    await withApp({ width }, async (page) => {
+      const { room, wide } = await page.locator('#quickInput').evaluate((el, list) => {
+        const c = document.createElement('canvas').getContext('2d');
+        const [box, ph] = [getComputedStyle(el), getComputedStyle(el, '::placeholder')];
+        c.font = `${ph.fontWeight} ${ph.fontSize} ${ph.fontFamily}`;
+        const sides = ['paddingLeft', 'paddingRight', 'borderLeftWidth', 'borderRightWidth'].reduce((s, k) => s + parseFloat(box[k]), 0);
+        return { room: el.getBoundingClientRect().width - sides, wide: list.map((t) => [t, c.measureText(t).width]) };
+      }, Array.from({ length: 9 }, (_, i) => hintFor(i, width < 380)));
+      for (const [t, w] of wide) assert.ok(w > 0 && w <= room - 1, `${width}: "${t}" is ${w} wide, there is ${room}`);
+    });
+  }
+});
 test('a sum shows what it comes to and how, and is logged as one amount', async () => {
   await withApp({}, async (page) => {
     await type(page, 'dinner 120/4');

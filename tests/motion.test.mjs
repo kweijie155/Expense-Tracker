@@ -530,9 +530,26 @@ describe('calm where it should be', () => {
     };
     requestAnimationFrame(look);
   };
+  // With something asked about last week, so its card is there.
+  const asked = () => ({ ...seed(), 'pocket-ledger:prefs': JSON.stringify({ waiting: [{ note: 'Lamp', cents: 4000, cat: 'shopping', code: 'SGD', asked: '2026-12-14', again: '2026-12-21' }] }) });
   const walk = async (page) => {
     await page.fill('#quickInput', 'kopi 1.80');
     await page.press('#quickInput', 'Enter');
+    // A question: its answer, put off and undone, and the one from last week.
+    await page.fill('#quickInput', 'jacket 9000?');
+    await pause(page, 150);
+    await page.locator('#qpLater').tap();
+    await pause(page, 150);
+    await page.locator('#quickUndo').tap();
+    await pause(page, 150);
+    await page.locator('#qpDrop').tap();
+    await page.locator('#waitDrop').tap();
+    await pause(page, 150);
+    // Money back: which purchase, and off it.
+    await page.fill('#quickInput', 'refund uniqlo 20');
+    await pause(page, 150);
+    await page.press('#quickInput', 'Enter');
+    await pause(page, 150);
     await page.locator('#ringMonth').tap();
     await pause(page, 150);
     await page.locator('.bill-pay').first().tap();
@@ -554,7 +571,7 @@ describe('calm where it should be', () => {
     await pause(page, 300);
   };
   test('with reduced motion nothing moves, and what appears still fades', async () => {
-    await withApp({ reduced: true, setup: (p) => p.addInitScript(WATCH) }, async (page) => {
+    await withApp({ seed: asked(), reduced: true, setup: (p) => p.addInitScript(WATCH) }, async (page) => {
       await walk(page);
       assert.deepEqual(await page.evaluate(() => [...window.moved]), []);
       assert.equal(await page.locator('.is-cued, .is-playing, .drop').count(), 0);
@@ -564,7 +581,7 @@ describe('calm where it should be', () => {
     });
   });
   test('without it, the same walk does move', async () => {
-    await withApp({ setup: (p) => p.addInitScript(WATCH) }, async (page) => {
+    await withApp({ seed: asked(), setup: (p) => p.addInitScript(WATCH) }, async (page) => {
       await walk(page);
       const moved = await page.evaluate(() => [...window.moved]);
       assert.ok(moved.length > 12, `${moved}`);
@@ -573,7 +590,7 @@ describe('calm where it should be', () => {
   });
 
   test('nothing that moves makes the page wider than the phone', async () => {
-    await withApp({ width: 320, height: 568, setup: (p) => p.addInitScript(() => {
+    await withApp({ width: 320, height: 568, seed: asked(), setup: (p) => p.addInitScript(() => {
       window.wide = [];
       const look = () => {
         const d = document.documentElement;

@@ -8,6 +8,8 @@ Read this first. It records how the app is built, how to test it, and the design
 - Files:
   - `index.html` holds the page's markup. `js/app.js` starts the app.
   - `js/domain/`: the rules (amounts, dates, bills, statistics, imports, backups). No page, no storage, no network.
+    - The log field: `quick-entry.js` reads the line, `sums.js` works out sums in it, `refunds.js` finds the purchase, `afford.js` answers "can I afford it?". `why.js` says why a category moved.
+    - The same names in `js/ui/` put them on screen. `quick-add.js` is the log field itself, `waiting.js` the "Still want it?" card.
   - `js/storage/`: `store.js` keeps the ledger record, `ledger.js` ties it to what's on screen, `prefs.js` holds small choices.
   - `js/sync/`: `engine.js` decides what to send and when, `sheets-client.js` makes the request.
   - `js/security/`: PIN, passkey and the lock screen. `js/charts/` and `js/ui/`: what's on screen, one file per card or sheet.
@@ -40,12 +42,13 @@ Read this first. It records how the app is built, how to test it, and the design
 - Run `npm test` (`node --test tests/*.test.mjs`). Plain `node --test tests/` doesn't find the files.
 - `tests/logic.test.mjs`, `bills.test.mjs`, `import.test.mjs` and `storage.test.mjs` cover the rules, bills, bank files and saving, partly in the browser.
 - `tests/sheets.test.mjs` runs the real Apps Script against a stand-in for Google (`fake-google.mjs`) and the sync engine against that. `sync-ui.test.mjs` does it on screen. **Neither says anything about Google itself:** only a real sheet does. `google-sheets-script-v1.txt` is the earlier script, kept to test that it still works with the app.
+- `tests/logbox.test.mjs` covers sums, refunds and questions in the log field, `why.test.mjs` why a category moved: the rules first, then on screen.
 - `tests/a11y.test.mjs` covers keyboard use, focus, form errors, and that everything scrolls with no scrollbar showing.
 - `tests/offline.test.mjs` covers the service worker: offline opening, updates, and other apps on the same site. It is the only suite that lets the worker run (`workers: true`).
 - `tests/modules.test.mjs` covers how the files fit together.
 - `tests/motion.test.mjs` covers what moves: nothing waits for it, it can be interrupted, nothing is left behind (copies, held heights), the page never gets wider than the phone, and nothing moves with reduced motion. Extend its `walk` when a new thing moves.
   - Measuring something? Wait with `still(page)` from the helpers first. A chip that is popping in is smaller for a moment.
-  - Reading a figure on the rings, the month's total or the donut? Wait until its card is neither `is-cued` nor `is-playing`.
+  - Reading a figure on the rings, the month's total or the donut? Wait until its card is neither `is-cued` nor `is-playing`. For the arcs of the rings, wait until nothing in `#gauges` is animating either (`ringsStill` in `today.test.mjs`).
 - `tests/ui.test.mjs` runs phone-sized Chromium through Playwright:
   - touch emulation;
   - a fixed clock of Mon 21 Dec 2026, 10:00 Singapore time;
@@ -155,6 +158,28 @@ Keep these unless the owner says otherwise.
   - **The entrance plays once per opening,** when the card is on screen and the lock is off (`ui/opening.js`): lines draw, bars grow, figures count up, about 1.5 s in all. Unlocking, or coming back after five minutes, counts as opening. Changing tab doesn't. The rings use the same moment: they sweep round one after the other, everyday before bills, while their figures count up.
 - Overdue bills and category limits lost their line in Today's focus. The Bills card and By category still show them.
 
+- **Under both sides it says why** in one sentence (see Why a category moved).
+
+### The log field (29 Dec 2026)
+- **It reads sums:** `dinner 120/4`, `kopi 1.80 x3`, `lunch 14 + 3`, `dinner 50++`, `120 split 4`. The preview shows how it got there ("120 ÷ 4").
+  - A sum counts only when it can be read one way. "1/2 chicken", "24/7 gym", "2 x 4 timber 50" and dates stay words. Two amounts in one line are asked about.
+  - `++` is 10% service, then 9% GST on both, each to the cent, and only in S$. **When GST changes, change `GST` at the top of `js/domain/sums.js`.**
+- **`refund uniqlo 39.90` comes off the purchase.** The Google Sheet refuses amounts that aren't above 0, so there are no negative entries: the purchase gets smaller and keeps what came back in `back`. One that came back whole is removed.
+  - The preview names the purchase and what becomes of it, and a tap picks another. With no fitting purchase it says so and logs nothing. A minus sign isn't guessed at: it says how to write a refund.
+  - Known limit: after a whole refund, a bank file that has the purchase offers it again.
+- **A question is never logged by itself** ("jacket 120?", "can I afford a jacket for 120"). The + becomes a ?, and the answer says what it leaves and what that is a day, then and now. A day is what is left over the days left, today included.
+  - The bar is what is left this month and how much of that this takes. When it takes more, the bar is the price, with a line where the money ends. There is no bar without a budget.
+  - Log it, Ask in a week and Drop it look the same on purpose, because the app shouldn't push anyone to buy.
+  - What is put off is kept in `prefs.waiting`, on this phone only (not in backups or sync). A week later the "Still want it?" card asks, one thing at a time. Logging something of that name ends it.
+- **The example in the empty field is all that teaches this,** because there is no hint text. It is another one each day and after each entry, and on small phones only the short ones. Whoever is new sees "kopi 1.80".
+
+### Why a category moved (29 Dec 2026)
+- One sentence, for the biggest move in This month so far and, on Month, under a tapped category: "Food is up S$76: S$48 from 4 more entries, S$28 because each cost S$2 more on average." The causes are in bold, and the whole amounts always add up.
+- The first part is the extra entries at what one cost before, the second is the rest.
+- **A purchase that stands out is named instead** ("all for Winter jacket on 12 Dec"), because it would bend every average. A fixed amount once a month, such as an allowance, is left out of the averages for the same reason.
+- When averages say nothing it only gives the counts, and when the ledger itself began after the 7th of the month before, it says that.
+- Not for Bills and the joint account.
+
 ### Day by day (calendar heatmap)
 - **It follows the Everyday / With bills / Everything switch.** The switch is on this card and on By category, and both always show the same choice (`state.catScope`).
 - **A picked category wins:** the calendar shows only that category, and its "Only {Category}" chip takes the switch's place.
@@ -251,7 +276,7 @@ Keep these unless the owner says otherwise.
   - Unlocking: the page opens up from the ring outwards (`openUp` in `app-lock.js`). It goes in many small steps, because a browser may not know how to move from one cut to the next. Locked again halfway, all of it is covered at once.
 - **Directions mean something.** Month lies to the right of Today, later months to the right of earlier ones. What goes leaves to the left. Messages and sheets come from the bottom and go back there.
 - **It can be interrupted at any moment** and goes on from where it is: sheets and messages move by transitions, the rest by the Web Animations API with one animation of a kind per element. A sheet can be caught while it rises. A message can be pushed down with a finger.
-- **Typing sets off nothing** except the preview's first appearance and a category that was just recognised. The + button in the tab bar doesn't slide the page: the field is there at once.
+- **Typing sets off nothing** except the first appearance of the preview and of an answer, a category that was just recognised, and the + turning into what the button does with the line (− for a refund, ? for a question). The + button in the tab bar doesn't slide the page: the field is there at once.
 - **Only transform, opacity, clip-path, stroke dashes and a short blur move.** Never a width, a height or a place (a test checks the stylesheets). The page is never pushed further sideways than its 16 px margin, or a phone could move it sideways.
 - **Curves and times** are in `tokens.css`. In: `--ease-out`. On screen from A to B: `--ease-in-out`. Sheets: `--ease-sheet`. A spring only for what pops where it stands, never for a marker, which would go past its place. Everyday things take under 300 ms, a sheet 0.42 s in and 0.24 s out.
 - **Every button gives a little when pressed** (scale 0.97, 0.16 s). iPhones only show that because `app.js` listens for `touchstart`; don't remove that line.
@@ -270,16 +295,22 @@ Keep these unless the owner says otherwise.
 - **Showing cents in the donut centre.** Whole units are deliberate (see above).
 - **More motion that was tried on paper and left out (Dec 2026):** confetti, rolling digits, loops that never end, a light that moves as you scroll, the page shrinking behind a sheet, and cards that grow as they scroll in. They tire, cost battery, or get in the way of reading.
 
-### Ideas not built yet (from the Dec 2026 review, most valuable first)
-The recap, the calendar, repeating expenses and Face ID were built in Dec 2026.
-1. Logging from the Lock Screen or the Action button. Feasible only through the Google Sheet:
-   - An iOS Shortcut asks for the text and posts it to the owner's Apps Script, which keeps it in an inbox tab. The app collects it the next time it opens.
-   - It needs Google Sheets sync, a new "inbox" action with its own code in `google-sheets-script.txt`, and a redeploy by the owner.
-   - A Shortcut that opens the app's link doesn't work: it opens Safari, which doesn't share storage with the home-screen app.
-2. Bill reminders.
-   - Push notifications: not feasible offline and without a server.
-   - Through the Google Sheets Apps Script (an email or a calendar event): feasible.
-3. A badge on the app icon for overdue bills. Needs iOS 16.4+ and notification permission, and only updates while the app is open.
-4. A 12-month trend for each category. Feasible.
-5. Receipt photos. Only feasible with IndexedDB, because localStorage is too small.
-6. A Lock Screen widget, bank feeds and haptics. Not feasible for a web app.
+### Ideas not built yet
+The list the owner was sent on 29 Dec 2026, with its numbers, because they may ask for one by number. 1, 2 and 4 are built (sums and refunds, "can I afford it?", why a category moved).
+- **3. Bills that end or go up:** instalments ("5 of 12 paid"), trials, the cost a year, a note when a price rises.
+- **5. Big costs ahead:** what to set aside each month for insurance or a holiday. The best evidence of them all.
+- **6. A monthly check against a bank file.** Match by date and amount, because the names differ.
+- **7. Trips in another currency,** with the owner's own rate.
+- **8. A PayNow code for shared bills,** and who hasn't paid yet.
+- **9. Card minimums and caps.**
+- **10. Bill reminders through the iPhone's calendar.** Whether a home-screen app can hand over a calendar file has to be tried on the phone first.
+- **11. The year in review.** Best on 1 January.
+- **12. The bank's alert emails into a "To review" list,** through the Google Sheet. It needs a new script with permission to read Gmail. DBS alerts from S$0.01, but not for recurring charges. Open question to the owner: which bank, and do the alerts go to Gmail?
+- **13. Logging from the Action button or the Lock Screen.** An iOS Shortcut asks for the text and posts it to the owner's Apps Script, which keeps it in an inbox tab until the app opens. It needs sync, a new "inbox" action with its own code in `google-sheets-script.txt`, and a redeploy by the owner.
+  - A Shortcut that opens the app's link doesn't work: it opens Safari, which doesn't share storage with the home-screen app.
+
+Also looked into:
+- **Logging Apple Pay taps by an automation:** parked by the owner.
+- **Notifications:** home-screen apps can get them since iOS 16.4, and the signature they need works in plain script. Sending one from Apps Script is untested, and some never arrive (bugs.webkit.org 319865).
+- A badge on the app icon for overdue bills needs permission for notifications, and only changes while the app is open. A 12-month trend for each category is feasible. Receipt photos need IndexedDB, because localStorage is too small.
+- Left out: bank links, an AI chat, a Lock Screen widget, haptics.

@@ -14,6 +14,7 @@ import { entrance } from './opening.js';
 import { renderReview } from './redraw.js';
 import { paintScope } from './rows.js';
 import { showEntries } from './tabs.js';
+import { whyLine } from './why.js';
 import { renderDonut, setCenter } from '../charts/donut.js';
 
 // The bars grow one after the other on opening (CSS). After that a bar goes from its last length to the new one, and
@@ -91,12 +92,13 @@ export function renderBreakdown() {
   const limits = rv.isFuture ? [] : limitRows(state.expenses, effLimits(), state.view, t);
   const limOf = new Map(limits.map((r) => [r.cat, r]));
   const items = [];
-  // Right under the row you picked: the way to its entries, further down the Month tab.
+  // Right under the row you picked: why it moved, and the way to its entries, further down the Month tab.
   const showLink = (c) => {
     if (state.filter !== c.cat || !c.count) return;
     const what = c.cat === 'bills' ? ['bill payment', 'bill payments'] : [`${catName(c.cat)} entry`, `${catName(c.cat)} entries`];
     const text = c.count === 1 ? `See the ${what[0]}` : `See ${c.count} ${what[1]}`;
-    items.push(h('li', { class: 'cat-show' }, h('button', { type: 'button', id: 'catShow', class: 'link-btn' }, text, h('span', { 'aria-hidden': 'true' }, ' ↓'))));
+    const why = rv.isFuture ? null : whyLine(c.cat, { ...rv, ...state.view }, false);
+    items.push(h('li', { class: 'cat-show' }, why && h('p', { class: 'cat-why explain' }, ...why), h('button', { type: 'button', id: 'catShow', class: 'link-btn' }, text, h('span', { 'aria-hidden': 'true' }, ' ↓'))));
   };
   for (const c of sum.rows) {
     items.push(h('li', null, catRow(c, false, limOf.get(c.cat))));
