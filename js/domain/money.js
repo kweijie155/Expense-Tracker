@@ -18,7 +18,7 @@ export const currencyName = (code) => `${(CURRENCIES[code] || [code])[0]} (${cod
 // Other currencies, by the ways people write them. An amount marked with one of these is never read as this ledger's.
 const FOREIGN = {
   SGD: ['sgd', 's$'], USD: ['usd', 'us$'], MYR: ['myr', 'rm'], IDR: ['idr', 'rp'], THB: ['thb', '฿'], PHP: ['php', '₱'], VND: ['vnd', '₫'], EUR: ['eur', '€'],
-  JPY: ['jpy', '¥'], GBP: ['gbp', '£'], AUD: ['aud', 'a$'], HKD: ['hkd', 'hk$'], NZD: ['nzd', 'nz$'], CAD: ['cad', 'c$'], CNY: ['cny', 'rmb'], KRW: ['krw', '₩'], TWD: ['twd', 'ntd', 'nt$'], INR: ['inr', '₹'], CHF: ['chf'],
+  JPY: ['jpy', '¥', 'yen'], GBP: ['gbp', '£'], AUD: ['aud', 'a$'], HKD: ['hkd', 'hk$'], NZD: ['nzd', 'nz$'], CAD: ['cad', 'c$'], CNY: ['cny', 'rmb'], KRW: ['krw', '₩', 'won'], TWD: ['twd', 'ntd', 'nt$'], INR: ['inr', '₹'], CHF: ['chf'],
 };
 const MARKS = Object.entries(FOREIGN).flatMap(([code, marks]) => marks.map((m) => [m, code])).sort((a, b) => b[0].length - a[0].length);
 // Which currency a mark such as "S$", "usd" or "¥" stands for. A bare "$" is this ledger's own when it uses dollars.
@@ -27,6 +27,13 @@ export function currencyOf(mark, code = 'SGD') {
   if (m === '$') return (CURRENCIES[code] || CURRENCIES.SGD)[0].includes('$') ? code : 'USD';
   const hit = MARKS.find(([x]) => x === m);
   return hit ? hit[1] : null;
+}
+// The same for a word in a typed line: "1200 yen", "80 ringgit". Won ton and pound cake are food.
+const SPOKEN = { ringgit: 'MYR', baht: 'THB', rupiah: 'IDR', euro: 'EUR', euros: 'EUR', pound: 'GBP', pounds: 'GBP', dong: 'VND', peso: 'PHP', pesos: 'PHP', rupee: 'INR', rupees: 'INR', yuan: 'CNY' };
+export function currencyAt(words, i, code = 'SGD') {
+  const [w, next] = [words[i], words[i + 1]].map((x) => String(x || '').toLowerCase());
+  if (/^(won ton|pound cake)/.test(`${w} ${next}`)) return null;
+  return currencyOf(/^dollars?$/.test(w) ? '$' : w, code) || SPOKEN[w] || null;
 }
 const MARK_BEFORE = /^(s\$|us\$|a\$|hk\$|nz\$|nt\$|c\$|\$|[€£¥₩₹₱₫฿]|rm|rp|[a-z]{3})(?=[\d.,])/i;
 const MARK_AFTER = /(?<=[\d.,])(s\$|\$|[€£¥₩₹₱₫฿]|[a-z]{3})$/i;

@@ -181,6 +181,19 @@ test('two windows: both keep what the other did', () => {
   assert.equal(r.rev, 3);
 });
 
+test('two windows: what counts is what an entry says, not the order its fields are in', () => {
+  const box = fakeArea();
+  const one = open(box);
+  const two = open(box);
+  one.load();
+  // As the log field makes them: with their fields in another order than a saved entry is read back in.
+  const made = (id) => ({ id, created: 1, date: '2026-12-20', note: 'Lunch', cat: 'food', cents: 500 });
+  one.save(ledgerOf([made('a'), made('b')]));
+  const saved = two.load().ledger.expenses;
+  two.save(ledgerOf([{ ...saved[1], cents: 999 }]), 1); // the other window deletes a and changes b
+  const r = one.save(ledgerOf([made('a'), made('b'), made('c')]), 1); // this one only adds c
+  assert.deepEqual(r.merged.expenses.map((e) => [e.id, e.cents]), [['b', 999], ['c', 500]]);
+});
 test('two windows: a change beats a delete, and settings merge one by one', () => {
   const base = ledgerOf([entry('a'), entry('b')]);
   const mine = { ...ledgerOf([entry('b')]), settings: { ...base.settings, budget: 1000 } };

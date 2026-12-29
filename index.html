@@ -35,6 +35,7 @@
 <link rel="modulepreload" href="js/charts/month-chart.js">
 <link rel="modulepreload" href="js/charts/morph.js">
 <link rel="modulepreload" href="js/charts/so-far.js">
+<link rel="modulepreload" href="js/domain/afford.js">
 <link rel="modulepreload" href="js/domain/backup.js">
 <link rel="modulepreload" href="js/domain/bills.js">
 <link rel="modulepreload" href="js/domain/categories.js">
@@ -48,7 +49,9 @@
 <link rel="modulepreload" href="js/domain/money.js">
 <link rel="modulepreload" href="js/domain/quick-entry.js">
 <link rel="modulepreload" href="js/domain/records.js">
+<link rel="modulepreload" href="js/domain/refunds.js">
 <link rel="modulepreload" href="js/domain/statement.js">
+<link rel="modulepreload" href="js/domain/sums.js">
 <link rel="modulepreload" href="js/domain/text.js">
 <link rel="modulepreload" href="js/domain/vocabulary.js">
 <link rel="modulepreload" href="js/offline.js">
@@ -62,6 +65,7 @@
 <link rel="modulepreload" href="js/storage/store.js">
 <link rel="modulepreload" href="js/sync/engine.js">
 <link rel="modulepreload" href="js/sync/sheets-client.js">
+<link rel="modulepreload" href="js/ui/afford.js">
 <link rel="modulepreload" href="js/ui/bill-form.js">
 <link rel="modulepreload" href="js/ui/bills-card.js">
 <link rel="modulepreload" href="js/ui/calendar.js">
@@ -85,6 +89,7 @@
 <link rel="modulepreload" href="js/ui/recap.js">
 <link rel="modulepreload" href="js/ui/recovery.js">
 <link rel="modulepreload" href="js/ui/redraw.js">
+<link rel="modulepreload" href="js/ui/refund.js">
 <link rel="modulepreload" href="js/ui/review-sheet.js">
 <link rel="modulepreload" href="js/ui/rings.js">
 <link rel="modulepreload" href="js/ui/rows.js">
@@ -96,6 +101,7 @@
 <link rel="modulepreload" href="js/ui/toast.js">
 <link rel="modulepreload" href="js/ui/trend.js">
 <link rel="modulepreload" href="js/ui/turn.js">
+<link rel="modulepreload" href="js/ui/waiting.js">
 <!-- modules:end -->
 <script type="module" src="js/app.js" blocking="render" onerror="document.documentElement.classList.add('not-loaded')"></script>
 <style>.not-loaded .shell, .not-loaded .tabbar { display: none } html:not(.not-loaded) #notLoaded { display: none }</style>
@@ -160,15 +166,17 @@
           <div class="quick-row">
             <input id="quickInput" class="quick-input" type="text" placeholder="e.g. kopi 1.80" enterkeyhint="done" autocomplete="off" autocorrect="off" spellcheck="false" aria-describedby="quickError">
             <button id="quickAdd" type="submit" class="quick-add" aria-label="Add expense">
-              <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3.5v11M3.5 9h11"/><path class="qa-tick" pathLength="1" d="M4 9.5l3.4 3.4L14 5.7"/></svg>
+              <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="qa-plus" d="M9 3.5v11M3.5 9h11"/><path class="qa-tick" pathLength="1" d="M4 9.5l3.4 3.4L14 5.7"/><path class="qa-minus" d="M3.5 9h11"/><path class="qa-ask" d="M6.1 6.6a2.9 2.9 0 1 1 4.5 2.4c-1 .7-1.6 1.2-1.6 2.2M9 14.4h.01"/></svg>
             </button>
           </div>
           <div id="quickPreview" class="quick-preview" hidden>
             <span id="qpAmount" class="qp-amount"></span>
             <span id="qpNote" class="qp-note"></span>
+            <span id="qpSum" class="qp-sum" hidden></span>
             <span class="qp-chips">
               <button id="qpCat" type="button" class="chip-btn" aria-expanded="false" aria-controls="qpCats"><span id="qpCatCoin" class="qp-coin"></span><span id="qpCatLabel"></span><svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M2.5 4l2.5 2.5L7.5 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
               <button id="qpDate" type="button" class="chip-btn" aria-expanded="false" aria-controls="qpDates"><span id="qpDateLabel"></span><svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M2.5 4l2.5 2.5L7.5 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+              <button id="qpFrom" type="button" class="chip-btn" aria-expanded="false" aria-controls="qpFroms" hidden><span id="qpFromCoin" class="qp-coin"></span><span id="qpFromLabel"></span><svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M2.5 4l2.5 2.5L7.5 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
             </span>
             <p id="qpGuess" class="qp-guess" hidden>No match yet, so it goes in Other. Pick a category once and it's remembered.</p>
           </div>
@@ -178,6 +186,16 @@
             <button type="button" class="chip-btn" data-when="yesterday" aria-pressed="false">Yesterday</button>
             <label class="qp-other-label" for="qpOtherDate">Other day</label>
             <input id="qpOtherDate" class="qp-date-input" type="date">
+          </div>
+          <div id="qpFroms" class="qp-options" role="group" aria-label="Which purchase" hidden></div>
+          <div id="qpAsk" class="ask" hidden>
+            <p id="qpAnswer" class="ask-text" aria-live="polite"></p>
+            <div id="qpBar" class="ask-bar" aria-hidden="true"></div>
+            <div class="ask-actions">
+              <button id="qpLog" type="button" class="btn btn-ghost btn-sm">Log it</button>
+              <button id="qpLater" type="button" class="btn btn-ghost btn-sm">Ask in a week</button>
+              <button id="qpDrop" type="button" class="btn btn-ghost btn-sm">Drop it</button>
+            </div>
           </div>
           <p id="quickError" class="quick-error" aria-live="polite"></p>
         </form>
@@ -224,6 +242,19 @@
           </button>
         </div>
         <div id="ringDetail" class="gauge-detail" aria-live="polite" hidden></div>
+      </section>
+
+      <!-- "jacket 120?", a week after it was put off. -->
+      <section id="waitCard" class="card wait-card" aria-labelledby="waitTitle" hidden>
+        <h2 id="waitTitle" class="eyebrow">Still want it?</h2>
+        <p class="wait-what"><span id="waitCoin" class="qp-coin"></span><b id="waitNote"></b><span id="waitAmount"></span></p>
+        <p id="waitAnswer" class="ask-text"></p>
+        <div id="waitBar" class="ask-bar" aria-hidden="true"></div>
+        <div class="ask-actions">
+          <button id="waitLog" type="button" class="btn btn-ghost btn-sm">Log it</button>
+          <button id="waitLater" type="button" class="btn btn-ghost btn-sm">Ask in a week</button>
+          <button id="waitDrop" type="button" class="btn btn-ghost btn-sm">Drop it</button>
+        </div>
       </section>
 
       <section id="recapToday" class="card recap-today" aria-labelledby="recapTodayTitle" hidden>
@@ -447,6 +478,7 @@
           <input id="eAmount" type="text" inputmode="decimal" placeholder="0.00" aria-describedby="eAmountError">
         </div>
         <p id="eAmountError" class="field-error" aria-live="polite"></p>
+        <p id="eBackNote" class="field-hint" hidden></p>
       </div>
       <div>
         <label for="eNote" class="field-label">Description</label>

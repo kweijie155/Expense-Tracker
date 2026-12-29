@@ -13,13 +13,14 @@ import { monthLong, monthYear } from './format.js';
 import { nudge } from './motion.js';
 import { renderOneOffs } from './one-offs.js';
 import { entrance } from './opening.js';
-import { renderRepeats } from './quick-add.js';
+import { drawQuick } from './quick-add.js';
 import { renderRecap, renderRecapToday } from './recap.js';
 import { drawRecovery } from './recovery.js';
 import { render } from './redraw.js';
 import { renderRings } from './rings.js';
 import { renderTrend } from './trend.js';
 import { turnTo } from './turn.js';
+import { renderWaiting } from './waiting.js';
 import { drawTotal, renderChart } from '../charts/month-chart.js';
 import { renderSofar } from '../charts/so-far.js';
 
@@ -35,8 +36,9 @@ export function drawScreen() {
   const date = today.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: mqNarrow.matches ? 'short' : 'long' });
   if (els.todayTitle.textContent !== date) els.todayTitle.textContent = date;
   renderDayScale(today);
-  renderRepeats();
+  drawQuick();
   renderRings();
+  renderWaiting();
   renderSofar();
   renderBills();
   renderRecapToday();

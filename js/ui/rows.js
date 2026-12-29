@@ -34,9 +34,9 @@ export function paintFilterChip(chip) {
 export function entryButton(e, dated = false) {
   return h(
     'button',
-    { type: 'button', class: 'entry', data: { id: e.id }, 'aria-label': `${e.note}, ${CAT_LABEL[e.cat]}, ${dated ? `${weekdayDate(e.date)}, ` : ''}${money(e.cents)}. Edit` },
+    { type: 'button', class: 'entry', data: { id: e.id }, 'aria-label': `${e.note}, ${CAT_LABEL[e.cat]}, ${dated ? `${weekdayDate(e.date)}, ` : ''}${money(e.cents)}${e.back ? `, ${money(e.back)} came back` : ''}. Edit` },
     coin(e.cat),
-    h('span', { class: 'entry-main' }, h('span', { class: 'entry-desc' }, e.note), h('span', { class: 'entry-cat' }, dated ? `${CAT_LABEL[e.cat]} · ${weekdayDate(e.date)}` : CAT_LABEL[e.cat], e.billId ? h('span', { class: 'tag' }, 'Recurring') : null)),
+    h('span', { class: 'entry-main' }, h('span', { class: 'entry-desc' }, e.note), h('span', { class: 'entry-cat' }, dated ? `${CAT_LABEL[e.cat]} · ${weekdayDate(e.date)}` : CAT_LABEL[e.cat], e.back ? h('span', null, `· ${money(e.back)} back`) : null, e.billId ? h('span', { class: 'tag' }, 'Recurring') : null)),
     h('span', { class: 'entry-amt' }, plain(e.cents))
   );
 }

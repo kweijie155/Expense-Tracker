@@ -37,7 +37,11 @@ const VOCAB = {
     lovebonito charles&keith m&s pedro bata nike adidas puma clothes clothing shirt shirts tshirt pants jeans
     dress shoes sneakers bag wallet jewellery jewelry toys toy lego electronics gadget
     laptop charger cable headphones earphones powerbank furniture homeware decor chair sofa table mattress
-    pillow bedsheet stationery books book magazine`,
+    pillow bedsheet stationery books book magazine
+    jacket coat suit sweater blouse sandal swimsuit underwear belt handbag backpack sunglasses umbrella perfume
+    watch necklace earring bracelet lamp desk bed wardrobe shelf shelves bookshelf blanket curtain rug
+    fridge refrigerator microwave oven airfryer kettle toaster blender vacuum dryer tv television monitor
+    keyboard speaker camera drone kindle tablet iphone ipad macbook airpods earbuds`,
   health: `health clinic gp polyclinic hospital specialist a&e medical dental dentist orthodontist braces physio
     physiotherapy chiro chiropractor tcm acupuncture pharmacy guardian watsons unity medicine meds medication
     panadol vitamins supplements optician optometrist glasses spectacles lenses gym fitness activesg yoga
@@ -46,7 +50,7 @@ const VOCAB = {
     dermatologist vaccine vaccination checkup screening xray doctor`,
   leisure: `leisure movie movies cinema film gv shaw cathay concert gig show theatre theater musical museum
     gallery exhibition zoo aquarium sentosa uss bowling karaoke ktv teoheng bar pub club clubbing beer beers
-    heineken carlsberg guinness wine cocktail cocktails whisky soju games game gaming steam playstation psn
+    heineken carlsberg guinness wine cocktail cocktails whisky soju games game gaming steam playstation ps5 psn
     nintendo xbox staycation klook tickets ticket golf climbing bouldering arcade
     timezone hobby hobbies camping diving ski festival party`,
   travel: `travel trip trips hotel hotels hostel airbnb resort holiday holidays vacation flight flights airline
@@ -82,7 +86,8 @@ const PHRASE_TEXT = {
   joint: `joint account|joint acct|joint a/c|joint savings|transfer to joint|top up joint`,
   shopping: `charles & keith|love bonito|cotton on|harvey norman|best denki|gain city|apple store|
     tiktok shop|new balance|h & m|marks & spencer|phone case|new phone|phone repair|power bank|
-    water bottle|school supplies`,
+    water bottle|school supplies|air fryer|air purifier|rice cooker|coffee machine|coffee maker|washing machine|
+    hair dryer`,
   health: `a & e|eye check|eye test|contact lenses|contact lens|hair cut|gym membership|health screening|
     thai massage|foot massage|dental cleaning|medical check`,
   leisure: `golden village|universal studios|bird park|river wonders|night safari|escape room|
@@ -95,7 +100,7 @@ const PHRASE_TEXT = {
 // Shops that sell everything, and words that only hint. A more specific word in the same description wins.
 export const WEAK = new Set(
   `grab gojek shopee lazada amazon taobao qoo10 temu aliexpress mustafa shop shops market markets mobile phone
-   phones premium fee fees membership trip trips ticket tickets book books
+   phones iphone ipad macbook watch desk bed premium fee fees membership trip trips ticket tickets book books
    thai japanese korean western italian mexican vietnamese`.trim().split(/\s+/)
 );
 // "Grab to the clinic" is a ride, wherever it went.

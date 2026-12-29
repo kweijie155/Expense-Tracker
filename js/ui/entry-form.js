@@ -91,6 +91,8 @@ export function openEntrySheet(id, tile = null) {
   state.editOrig = { cat: e.cat, note: e.note, user: e.catSource === 'user' };
   clearErrors(els.entryForm);
   els.eAmount.value = amountForInput(e.cents);
+  els.eBackNote.hidden = !e.back;
+  if (e.back) els.eBackNote.textContent = `${money(e.back)} of it came back. It was ${money(e.cents + e.back)}.`;
   els.eNote.value = e.note;
   setRadio('eCat', e.cat);
   els.eDate.value = e.date;

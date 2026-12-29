@@ -30,15 +30,21 @@
 @media (hover: hover) { .quick-add:hover { background: var(--gold-hover); } }
 .quick-add path { transform-origin: 9px 9px; }
 .qa-tick { stroke-dasharray: 1 2; opacity: 0; } /* drawn over the + when something was logged */
+/* What it does with the line: + adds it, − takes money back off a purchase, ? answers it. */
+.qa-plus, .qa-minus, .qa-ask { transition: opacity var(--quick) ease, transform var(--settle) var(--ease-out); }
+.quick-add:not([data-does="back"]) .qa-minus, .quick-add:not([data-does="ask"]) .qa-ask { opacity: 0; transform: rotate(-90deg); }
+.quick-add:is([data-does="back"], [data-does="ask"]) .qa-plus { opacity: 0; transform: rotate(90deg); }
 .quick-preview { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: var(--space-3); padding-inline: 4px; }
 .qp-amount { font-size: var(--type-title); font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
 .qp-amount.is-missing { font-size: var(--type-body); font-weight: 500; color: var(--watch); }
 .qp-note { min-width: 0; overflow-wrap: anywhere; font-size: var(--type-lead); color: var(--ink-2); }
+.qp-sum { flex-basis: 100%; margin-top: -4px; font-size: var(--type-label); color: var(--muted); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .qp-chips { display: flex; flex-basis: 100%; flex-wrap: wrap; gap: var(--space-2); }
 .chip-btn {
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  max-width: 100%;
   height: 44px;
   padding: 0 14px;
   border-radius: var(--r-pill);
@@ -53,15 +59,33 @@
 @media (hover: hover) { .chip-btn:hover { border-color: var(--muted); } }
 .chip-btn[aria-expanded="true"], .chip-btn[aria-pressed="true"] { border-color: var(--gold); background: var(--gold-soft); }
 .chip-btn > svg { color: var(--muted); }
+.chip-btn:disabled > svg { display: none; } /* there is nothing else to pick */
 .chip-btn:has(.coin), .repeat { padding-left: 8px; }
 .qp-coin { display: contents; }
 :is(.chip-btn, .repeat, .chip) .coin { width: 28px; height: 28px; }
 .chip-btn .coin { margin-right: 3px; }
+.qp-long { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .chip-btn.is-guess { border-style: dashed; color: var(--ink-2); }
-.qp-options { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: 10px; padding-inline: 2px; }
+.qp-options { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: 10px; padding-inline: 4px; }
 .qp-other-label { margin-left: 4px; font-size: var(--type-body); color: var(--muted); }
 .qp-guess { flex-basis: 100%; font-size: var(--type-label); color: var(--muted); }
 .qp-date-input { height: 44px; padding: 0 10px; border-radius: var(--r-pill); border: 1px solid var(--field-line); background: var(--card-2); color: var(--ink); font-size: 16px; }
+/* "jacket 120?": the answer, how much of what is left it takes, and what to do. */
+.ask { margin-top: var(--space-3); padding: 14px; border-radius: var(--r-box); border: 1px solid var(--rule); background: var(--card-2); }
+.ask-text { font-size: var(--type-body); line-height: 1.5; color: var(--ink-2); overflow-wrap: anywhere; }
+.ask-text strong { font-weight: 600; color: var(--ink); }
+.ask-bar { position: relative; display: flex; height: 8px; margin-top: 12px; border-radius: var(--r-pill); background: var(--track); }
+.ask-bar:empty { display: none; }
+.ask-bar i { width: var(--w); min-width: 8px; border-radius: var(--r-pill); }
+.ask-bar .is-this { background: var(--gold); }
+.ask-bar .is-this:not(:only-child) { border-radius: var(--r-pill) 0 0 var(--r-pill); }
+.ask-bar .is-past { border-radius: 0 var(--r-pill) var(--r-pill) 0; background: var(--alert); }
+.ask-bar b { position: absolute; top: -3px; bottom: -3px; left: var(--at); width: 2px; margin-left: -1px; border-radius: 1px; background: var(--ink); }
+.ask-actions { display: grid; grid-template-columns: 1fr 1.6fr 1fr; gap: 6px; margin-top: 14px; }
+.ask-actions .btn { padding: 0 4px; }
+.wait-what { display: flex; align-items: center; gap: 10px; margin: 10px 0 var(--space-2); }
+.wait-what b { min-width: 0; font-size: var(--type-title); font-weight: 500; color: var(--ink); overflow-wrap: anywhere; }
+.wait-what > span:last-child { margin-left: auto; font-size: var(--type-lead); color: var(--ink); font-variant-numeric: tabular-nums; }
 .quick-error { margin-top: 10px; padding-inline: 6px; font-size: var(--type-body); color: var(--watch); }
 .quick-error:empty { display: none; }
 .quick-done {

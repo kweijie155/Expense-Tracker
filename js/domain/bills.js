@@ -87,6 +87,15 @@ export function openBillFor(bills, entries, note, iso, today) {
   }
   return null;
 }
+// The bill this entry pays and for when, once that is settled.
+export function settledBy(bills, entries, e, today) {
+  const ids = new Set(bills.map((b) => b.id));
+  for (const bill of bills) {
+    const s = periodState(bill, e.billId === bill.id ? paymentPeriod(bill, e) : periodAt(bill, e.date), entries, ids, today);
+    if ((s.paid || s.scheduled) && s.list.includes(e)) return { bill, period: s.period };
+  }
+  return null;
+}
 export function linkPayment(e, billId, period, settles) {
   e.billId = billId;
   e.billFor = period;

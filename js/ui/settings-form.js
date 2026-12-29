@@ -147,9 +147,9 @@ function onClear() {
   const before = snapshot();
   // A fresh start must never overwrite the sheet's copy, so sync is switched off with it (Undo brings it back).
   const sheetBefore = sync.disconnect();
-  // Names you said aren't bills are your data too.
-  const { recapSeen, notBills } = prefs;
-  Object.assign(prefs, { recapSeen: '', notBills: [] });
+  // Names you said aren't bills are your data too, and so is what you wanted to be asked about again.
+  const { recapSeen, notBills, waiting } = prefs;
+  Object.assign(prefs, { recapSeen: '', notBills: [], waiting: [] });
   savePrefs();
   eraseAll();
   state.filter = null;
@@ -162,7 +162,7 @@ function onClear() {
     label: 'Undo',
     run: () => {
       sync.reconnect(sheetBefore);
-      Object.assign(prefs, { recapSeen, notBills });
+      Object.assign(prefs, { recapSeen, notBills, waiting });
       savePrefs();
       const saved = putSnapshot(before);
       syncSymbols();

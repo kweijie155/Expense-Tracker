@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { repeatingBills } from '../js/domain/bills.js';
-import { learnCategories } from '../js/domain/categorize.js';
+import { categorize, learnCategories } from '../js/domain/categorize.js';
 import { backwards, curve, heatLevels, pathOf } from '../js/domain/chart-math.js';
 import { dayWords } from '../js/domain/dates.js';
 import { makeExamples } from '../js/domain/examples.js';
@@ -72,6 +72,14 @@ test('quick add reads amount, words, category and date', () => {
   }
 });
 
+test('things people buy go to Shopping, and words that look like them stay where they were', () => {
+  const cat = (note) => (categorize(note, learnCategories([])) || { cat: null }).cat;
+  for (const note of ['jacket', 'winter jacket', 'coat', 'suit', 'sandals', 'handbag', 'apple watch', 'necklace', 'umbrella', 'desk lamp', 'shelf', 'fridge', 'air fryer', 'rice cooker', 'coffee machine', 'washing machine', 'hair dryer', 'vacuum cleaner', 'tv', 'monitor', 'airpods', 'iphone', 'ipad', 'macbook', 'camera lens', 'perfume']) assert.equal(cat(note), 'shopping', note);
+  for (const [note, want] of [
+    ['iphone instalment', 'bills'], ['phone bill', 'bills'], ['apple tv', 'bills'], ['cleaner', 'bills'], ['watch movie', 'leisure'], ['ps5', 'leisure'],
+    ['chicken rice', 'food'], ['iced coffee', 'food'], ['rice', 'food'], ['red packet', 'gifts'], ['packet rice', 'food'], ['haircut', 'health'], ['shell', 'transport'], ['stocks', null],
+  ]) assert.equal(cat(note), want, note);
+});
 test('a picked quick-add category or date stays with the entry it was picked for', () => {
   // Typing more of the same description keeps the pick.
   assert.equal(quickPickApplies('Chicken', 'Chicken rice'), true);
@@ -295,6 +303,91 @@ test('quick add never joins or guesses digits', () => {
   assert.deepEqual([q('kopi 1.80 yesterday #transport').cat, q('kopi 1.80 yesterday #transport').when], ['transport', 'yesterday']);
   const own = learnCategories([{ date: '2026-12-01', created: 1, cents: 1, note: 'Gate 88', cat: 'leisure' }]);
   assert.deepEqual([parseQuick('12 gate 88', own).cents, parseQuick('12 gate 88', own).note], [1200, 'Gate 88'], 'a name from your own entries');
+});
+
+test('quick add works out a sum, and says how', () => {
+  const reads = [
+    // A share of a bill.
+    ['dinner 120/4', 3000, 'Dinner', '120 ÷ 4'], ['dinner 120 / 4', 3000, 'Dinner', '120 ÷ 4'], ['dinner 120 /4', 3000, 'Dinner', '120 ÷ 4'], ['120/4 dinner', 3000, 'Dinner', '120 ÷ 4'],
+    ['dinner S$120/4', 3000, 'Dinner', 'S$120 ÷ 4'], ['dinner 120 sgd / 4', 3000, 'Dinner', '120 ÷ 4'], ['dinner 1,200÷4', 30000, 'Dinner', '1,200 ÷ 4'], ['dinner 100/3', 3333, 'Dinner', '100 ÷ 3'],
+    ['dinner 120 split 4', 3000, 'Dinner', '120 ÷ 4'], ['dinner 120 split by 4', 3000, 'Dinner', '120 ÷ 4'], ['dinner 120 split 4 ways', 3000, 'Dinner', '120 ÷ 4'], ['dinner 120 / 4 pax', 3000, 'Dinner', '120 ÷ 4'], ['dinner 120/4pax', 3000, 'Dinner', '120 ÷ 4'],
+    ['dinner 120/4 for 2', 3000, 'Dinner for 2', '120 ÷ 4'], ['lunch 20/4', 500, 'Lunch', '20 ÷ 4'],
+    // Several of the same.
+    ['kopi 1.80 x3', 540, 'Kopi', '1.80 × 3'], ['kopi 1.80x3', 540, 'Kopi', '1.80 × 3'], ['kopi 1.80 x 3', 540, 'Kopi', '1.80 × 3'], ['kopi 3 x 1.80', 540, 'Kopi', '3 × 1.80'], ['kopi 3x1.80', 540, 'Kopi', '3 × 1.80'],
+    ['kopi 1.80 * 3', 540, 'Kopi', '1.80 × 3'], ['kopi 2 X 3', 600, 'Kopi', '2 × 3'], ['durian 1.2 x 25', 3000, 'Durian', '1.2 × 25'],
+    // Added up, or something off.
+    ['lunch 14 + 3', 1700, 'Lunch', '14 + 3'], ['lunch 14+3.50+2', 1950, 'Lunch', '14 + 3.50 + 2'], ['2 pizza 14 + 3', 1700, '2 pizza', '14 + 3'], ['kopi 1.80 x3 + 4.50', 990, 'Kopi', '1.80 × 3 + 4.50'], ['lunch 14 + 3 x 2', 2000, 'Lunch', '14 + 3 × 2'],
+    ['shoes 120 - 20', 10000, 'Shoes', '120 − 20'], ['shoes 120 -20', 10000, 'Shoes', '120 − 20'], ['dinner 120/4 + 5', 3500, 'Dinner', '120 ÷ 4 + 5'],
+    ['lunch 20 + 15 split 2', 1750, 'Lunch', '(20 + 15) ÷ 2'],
+  ];
+  for (const [t, cents, note, sum] of reads) {
+    const p = parseQuick(t, engine);
+    assert.deepEqual([p.cents, p.note, p.sum, p.problem], [cents, note, sum, ''], t);
+  }
+  assert.equal(parseQuick('kopi 1.80', engine).sum, '', 'nothing was worked out');
+  assert.deepEqual([parseQuick('kopi 1.80 x3 yesterday #transport', engine).cents, parseQuick('kopi 1.80 x3 yesterday #transport', engine).when], [540, 'yesterday']);
+  // Rupiah has no cents to share.
+  assert.equal(parseQuick('bakso 100.000/3', engine, 0, 'IDR').cents, 3333300);
+});
+test('quick add: ++ is 10% service, then 9% GST on both, each to the cent', () => {
+  const said = ' (10% service, 9% GST)';
+  const reads = [
+    ['dinner 50++', 5995, '50++'], ['dinner 100 ++', 11990, '100++'], ['dinner S$88.80++', 10647, 'S$88.80++'], ['dinner 120++/4', 3597, '120++ ÷ 4'], ['dinner 120/4++', 3597, '120 ÷ 4++'],
+    ['dinner 120++ split 4', 3597, '120++ ÷ 4'], ['dinner 20 + 15 ++', 4197, '(20 + 15)++'], ['dinner 14++ + 3', 1979, '14++ + 3'],
+  ];
+  for (const [t, cents, sum] of reads) {
+    const p = parseQuick(t, engine);
+    assert.deepEqual([p.cents, p.note, p.sum, p.problem], [cents, 'Dinner', sum + said, ''], t);
+  }
+  const rm = parseQuick('dinner 50++', engine, 2, 'MYR');
+  assert.deepEqual([rm.cents, rm.sum], [null, ''], 'only Singapore\'s are known');
+  assert.match(rm.problem, /\+\+.*S\$.*full amount/);
+});
+test('quick add: numbers with a sign between them that are not a sum stay words', () => {
+  const same = [
+    ['1/2 chicken 14.50', 1450, '1/2 chicken'], ['1/2 chicken 14', 1400, '1/2 chicken'], ['chicken 14 1/2', 1400, 'Chicken 1/2'], ['24/7 gym 50', 5000, '24/7 gym'], ['gym 50 24/7', 5000, 'Gym 24/7'], ['50/50 dinner 30', 3000, '50/50 dinner'],
+    ['12/5 lunch 20', 2000, '12/5 lunch'], ['lunch 20.50 12/5', 2050, 'Lunch 12/5'], ['lunch 12/12/26 9', 900, 'Lunch 12/12/26'], ['2 x 4 timber 50', 5000, '2 x 4 timber'], ['1+1 burger 8.90', 890, '1+1 burger'], ['pizza 25.90 1+1', 2590, 'Pizza 1+1'],
+    ['kopi x2 3.60', 360, 'Kopi x2'], ['kopi 3x 1.80', 180, 'Kopi 3x'], ['3x kopi 5.40', 540, '3x kopi'], ['kopi + toast 4.20', 420, 'Kopi + toast'], ['kopi + 2 eggs 4.20', 420, 'Kopi + 2 eggs'], ['fish/chips 12', 1200, 'Fish/chips'], ['kopi / teh 3', 300, 'Kopi / teh'],
+    ['banana split 8', 800, 'Banana split'], ['7-11 5.60', 560, '7-11'], ['5* hotel 200', 20000, '5* hotel'], ['parking 2 - 5 6.50', 650, 'Parking 2 - 5'], ['xbox 400', 40000, 'Xbox'],
+  ];
+  for (const [t, cents, note] of same) {
+    const p = parseQuick(t, engine);
+    assert.deepEqual([p.cents, p.note, p.sum, p.problem], [cents, note, '', ''], t);
+  }
+  for (const t of ['1/2 chicken', '24/7 gym', 'lunch 12/12/26', 'kopi x3']) assert.equal(parseQuick(t, engine).cents, null, t);
+});
+test('quick add asks about a sum that can be read two ways, and never picks a number out of it', () => {
+  const asks = {
+    'dinner 120/4 45.50': /Two amounts here, 120\/4 and 45\.50\./, 'kopi 1.80 x3 2.40 x2': /Two amounts here, 1\.80 x3 and 2\.40 x2\./, 'lunch 20 12/5': /Two amounts here, 20 and 12\/5\./, 'timber 50 2 x 4': /Two amounts here, 50 and 2 x 4\./,
+    'lunch 14 + kopi 2': /Two amounts here, 14 and 2\./, 'lunch 14 + kopi 1.80': /Two amounts here, 14 and 1\.80\./,
+    'dinner 20 + 15 / 2': /two ways.*20 \+ 15 split 2/, 'dinner 120 / four': /120\/4/, 'dinner / 4 120': /120\/4/, 'dinner 120/': /120\/4/, 'dinner 120 / 4 / 2': /120\/4/, 'dinner 120 / 4.50': /120\/4/,
+    'shoes 20 - 50': /doesn't leave an amount/, 'dinner 12.345/2': /two decimals/,
+    'dinner ¥1200/4': /S\$ \(SGD\)/, 'dinner 120/4 usd': /S\$ \(SGD\)/, 'dinner 1200 jpy / 4': /S\$ \(SGD\)/, 'usd 120 / 4 dinner': /S\$ \(SGD\)/, 'dinner rm80++': /S\$ \(SGD\)/,
+  };
+  for (const [t, why] of Object.entries(asks)) {
+    const p = parseQuick(t, engine);
+    assert.deepEqual([p.cents, p.sum], [null, ''], t);
+    assert.match(p.problem, why, t);
+  }
+});
+
+test('quick add: how many it was for is not the amount', () => {
+  for (const [t, cents, note] of [['dinner 120 for 4', 12000, 'Dinner for 4'], ['dinner for 4 120', 12000, 'Dinner for 4'], ['kopi for 2 3.60', 360, 'Kopi for 2'], ['kopi for 2', 200, 'Kopi for'], ['dinner 120 for 4 pax', 12000, 'Dinner for 4 pax']]) {
+    const p = parseQuick(t, engine);
+    assert.deepEqual([p.cents, p.note, p.problem], [cents, note, ''], t);
+  }
+});
+test('quick add: another currency in words is refused too', () => {
+  for (const t of ['ramen 1200 yen', 'hotel 80 ringgit', 'taxi 300 baht', 'dinner 20 euros', 'fish 9 pounds', 'ramen 1200 yen / 4', 'bbq 20000 won', '1200yen ramen']) {
+    const p = parseQuick(t, engine);
+    assert.equal(p.cents, null, t);
+    assert.match(p.problem, /S\$ \(SGD\)/, t);
+  }
+  for (const [t, cents, note] of [['5 won ton noodles', 500, 'Won ton noodles'], ['6 pound cake', 600, 'Pound cake'], ['won ton mee 5', 500, 'Won ton mee'], ['lunch 12 dollars', 1200, 'Lunch'], ['yen sushi 24', 2400, 'Yen sushi']]) {
+    const p = parseQuick(t, engine);
+    assert.deepEqual([p.cents, p.note, p.problem], [cents, note, ''], t);
+  }
+  assert.match(parseQuick('lunch 12 dollars', engine, 2, 'MYR').problem, /RM \(MYR\)/, 'dollars are not ringgit');
 });
 
 test('a smooth line goes through every amount and never past one', () => {

@@ -18,6 +18,7 @@ function readEntry(e, newId) {
     if (e.settles === true) item.settles = true;
   } else if (e.billFor === 'none') item.billFor = 'none'; // kept apart from a bill of the same name on purpose
   if (e.catSource === 'user') item.catSource = 'user';
+  if (Number.isSafeInteger(e.back) && e.back > 0) item.back = e.back; // came back since: it cost this much more
   return item;
 }
 function readBill(b, newId) {

@@ -31,7 +31,11 @@ const pause = (page, ms = 400) => page.waitForTimeout(ms);
 // innerText keeps line breaks and the no-break spaces; one plain line is easier to match.
 const text = async (page, sel) => (await page.locator(sel).innerText()).replace(/\s+/g, ' ').trim();
 const settled = (page) => page.waitForFunction(() => !document.querySelector('#sofarCard.is-cued, #sofarCard.is-playing'), null, { timeout: 4000 });
-const ringsStill = (page) => page.waitForFunction(() => document.querySelector('.gauge-unit').textContent && !document.querySelector('#gauges.is-cued, #gauges.is-playing'), null, { timeout: 4000 });
+// The arcs glide their last few pixels after the card has stopped playing: on a busy machine that can take a moment.
+const ringsStill = (page) => page.waitForFunction(() => {
+  const rings = document.querySelector('#gauges');
+  return rings.querySelector('.gauge-unit').textContent && !rings.matches('.is-cued, .is-playing') && rings.getAnimations({ subtree: true }).every((a) => a.playState !== 'running');
+}, null, { timeout: 4000 });
 // Where the third ring's arcs begin and end, in hundredths of the ring.
 const arcs = (page) => page.evaluate(() => {
   const [day, bills] = ['is-everyday', 'is-bills'].map((c) => getComputedStyle(document.querySelector(`#ringBills .${c}`)));

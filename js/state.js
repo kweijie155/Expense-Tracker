@@ -27,7 +27,7 @@ export const state = {
   editCatTouched: false,
   editOrig: null,
   // A pick remembers the description it was made for (catNote, whenNote): see quickPickApplies.
-  quick: { cat: null, catNote: '', when: 'today', whenNote: '', other: '', picked: false },
+  quick: { cat: null, catNote: '', when: 'today', whenNote: '', other: '', picked: false, from: null },
   tab: 'today',
   lastAdd: null,
   today: isoDate(now),

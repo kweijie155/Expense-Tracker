@@ -1,18 +1,22 @@
-// Logging: the typed line, its chips, Log again, and undo.
+// Logging: the typed line, its chips, Log again, and undo. A line can also take money back (refund.js) or ask (afford.js).
+import { askLater, notAsked } from '../domain/afford.js';
 import { linkPayment, openBillFor } from '../domain/bills.js';
 import { CAT_LABEL, CATEGORIES, OUTSIDE_CATS } from '../domain/categories.js';
 import { addDays, isoDate, isValidISO } from '../domain/dates.js';
 import { uid } from '../domain/ids.js';
-import { frequentItems, parseQuick, quickPickApplies } from '../domain/quick-entry.js';
+import { frequentItems, hintFor, parseQuick, quickPickApplies } from '../domain/quick-entry.js';
 import { normalize, plural } from '../domain/text.js';
 import { applySortOther, backToExamples, leaveExamples, persist, restoreCats } from '../storage/ledger.js';
+import { prefs, savePrefs } from '../storage/prefs.js';
 import { decimals, forgetLearned, learnedNow, money, plain, state } from '../state.js';
-import { els, h, ICON, mqFine, mqReduce, svgNode } from './dom.js';
+import { barIn, showAnswer } from './afford.js';
+import { els, h, ICON, mqFine, mqNarrow, mqReduce, svgNode } from './dom.js';
 import { notSaved, weekdayDate } from './format.js';
 import { coin } from './icons.js';
 import { draw, drop, glide, leave, play, pop, rise, shake, soften, stop } from './motion.js';
 import { entrance } from './opening.js';
 import { render } from './redraw.js';
+import { paintRefund, refundProblem, takeOff } from './refund.js';
 import { landOn } from './rings.js';
 import { toast } from './toast.js';
 
@@ -40,10 +44,20 @@ export function renderRepeats() {
       );
     })
   ), { of: () => [...els.repeats.children], key: (b) => `${b.dataset.note}|${b.dataset.cents}|${b.dataset.cat}`, base: els.repeats });
-  const typing = els.quickInput.value.trim() !== '';
-  els.repeatsWrap.hidden = typing || !items.length;
+  els.repeatsWrap.hidden = isTyping() || !items.length;
+  // Another example each day and after each entry. Whoever is new starts with the plain one.
+  els.quickInput.placeholder = hintFor(state.examples || !state.expenses.length ? 0 : new Date().getDate() + logs, mqNarrow.matches);
 }
+const isTyping = () => els.quickInput.value.trim() !== '';
+// With the rest of the page: what is typed may read differently now (another budget, another purchase).
+export const drawQuick = () => (isTyping() ? paintQuick(true) : renderRepeats());
 
+// The choices under the preview: what opens each, and the list itself.
+const choices = [[els.qpCat, els.qpCats], [els.qpDate, els.qpDates], [els.qpFrom, els.qpFroms]];
+function shut([btn, list]) {
+  list.hidden = true;
+  btn.setAttribute('aria-expanded', 'false');
+}
 // A tapped date chip beats a date word typed in the field.
 function whenOf(parsed) {
   return state.quick.picked ? state.quick.when : parsed.when || state.quick.when;
@@ -62,7 +76,7 @@ function whenLabel(when) {
 // The preview comes in with the first letter and goes with the last. In between, only a category that was just
 // recognised draws the eye: typing itself never waits for or sets off anything else.
 function updateQuick() {
-  const has = els.quickInput.value.trim() !== '';
+  const has = isTyping();
   if (has === !els.quickPreview.hidden) return paintQuick(has);
   if (has) for (const path of plusAndTick) stop(path, 'took'); // on to the next one: it is a + again
   glide(() => paintQuick(has));
@@ -73,26 +87,41 @@ function paintQuick(has) {
   const text = els.quickInput.value;
   els.quickPreview.hidden = !has;
   if (!has) {
-    state.quick = { cat: null, catNote: '', when: 'today', whenNote: '', other: '', picked: false };
-    els.qpCats.hidden = true;
-    els.qpDates.hidden = true;
-    els.qpCat.setAttribute('aria-expanded', 'false');
-    els.qpDate.setAttribute('aria-expanded', 'false');
+    state.quick = { cat: null, catNote: '', when: 'today', whenNote: '', other: '', picked: false, from: null };
+    for (const choice of choices) shut(choice);
+    els.qpAsk.hidden = true;
+    does('add');
     renderRepeats();
     return;
   }
   if (!els.quickDone.hidden) hideQuickDone();
-  const p = parseQuick(text, learnedNow(), decimals(), state.currency);
+  const p = readQuick(text);
   // A different description is a different entry: picks made for the last one don't carry over.
   if (state.quick.cat && !quickPickApplies(state.quick.catNote, p.note)) state.quick.cat = null;
   if (state.quick.picked && !quickPickApplies(state.quick.whenNote, p.note)) Object.assign(state.quick, { when: 'today', other: '', picked: false });
   const cat = state.quick.cat || p.cat;
   const when = whenOf(p);
   const wasMissing = els.qpAmount.classList.contains('is-missing');
-  els.qpAmount.textContent = p.cents != null ? money(p.cents) : p.problem ? 'Check the amount' : 'Add an amount';
+  els.qpAmount.textContent = p.cents != null ? `${money(p.cents)}${p.refund ? ' back' : ''}` : p.problem ? 'Check the amount' : 'Add an amount';
   if (els.qpAmount.classList.toggle('is-missing', p.cents == null) !== wasMissing) soften(els.qpAmount);
   els.qpNote.textContent = p.note || CAT_LABEL[cat];
-  const unmatched = !state.quick.cat && p.source === 'default' && Boolean(p.note);
+  els.qpSum.textContent = p.sum;
+  does(p.refund ? 'back' : p.ask ? 'ask' : 'add');
+  // Money back belongs to a purchase, which has its own category and day. A question is about today.
+  els.qpCat.hidden = p.refund;
+  els.qpDate.hidden = p.refund || p.ask;
+  if (p.refund) paintRefund(p);
+  else els.qpFrom.hidden = true;
+  els.qpSum.hidden = !els.qpSum.textContent;
+  for (const choice of choices) if (choice[0].hidden) shut(choice);
+  const asked = !els.qpAsk.hidden;
+  els.qpAsk.hidden = !p.ask || p.cents == null;
+  if (!els.qpAsk.hidden) showAnswer(els.qpAnswer, els.qpBar, itemOf(p));
+  if (!els.qpAsk.hidden && !asked) {
+    rise(els.qpAsk);
+    barIn(els.qpBar);
+  }
+  const unmatched = !p.refund && !state.quick.cat && p.source === 'default' && Boolean(p.note);
   const newCat = els.qpCatLabel.textContent !== CAT_LABEL[cat];
   els.qpCatLabel.textContent = CAT_LABEL[cat];
   if (newCat) {
@@ -101,7 +130,7 @@ function paintQuick(has) {
     pop(els.qpCat, 0.94);
   }
   els.qpCat.classList.toggle('is-guess', unmatched);
-  els.qpGuess.hidden = !unmatched;
+  els.qpGuess.hidden = !unmatched || p.ask;
   els.qpCat.setAttribute('aria-label', `Category: ${CAT_LABEL[cat]}${unmatched ? ', no match yet' : ''}. Change`);
   els.qpDateLabel.textContent = whenLabel(when);
   els.qpDate.setAttribute('aria-label', `Date: ${whenLabel(when)}. Change`);
@@ -110,15 +139,36 @@ function paintQuick(has) {
   renderRepeats();
 }
 
-const quickNote = () => parseQuick(els.quickInput.value, learnedNow(), decimals(), state.currency).note;
+const readQuick = (text) => parseQuick(text, learnedNow(), decimals(), state.currency);
+const quickNote = () => readQuick(els.quickInput.value).note;
+const itemOf = (p) => {
+  const cat = state.quick.cat || p.cat;
+  return { note: p.note || CAT_LABEL[cat], cat, cents: p.cents };
+};
+// What the round button does with the line: adds it (+), takes money back off a purchase (−), or answers it (?).
+function does(what) {
+  els.quickAdd.dataset.does = what;
+  if (what !== 'back') els.quickAdd.setAttribute('aria-label', what === 'ask' ? 'Show the answer' : 'Add expense');
+}
+// Done with the field: a phone's keyboard makes room for what there is to see.
+function letGo() {
+  if (mqFine.matches) els.quickInput.focus();
+  else els.quickInput.blur();
+}
+function emptyField() {
+  els.quickInput.value = '';
+  updateQuick();
+}
 
-function onQuickSubmit(ev) {
-  ev.preventDefault();
-  const text = els.quickInput.value;
-  const p = parseQuick(text, learnedNow(), decimals(), state.currency);
-  if (p.cents == null) {
-    glide(() => { els.quickError.textContent = p.problem || (text.trim() ? 'Add an amount, like "kopi 1.80".' : 'Type what you spent, like "kopi 1.80".'); });
-    rise(els.quickError);
+function complain(text) {
+  glide(() => { els.quickError.textContent = text; });
+  rise(els.quickError);
+}
+// The line as it was read: logged, taken off a purchase, or, when it is a question, left standing with its answer.
+function send(p) {
+  const wrong = p.refund ? refundProblem(p) : p.cents != null ? '' : p.problem || (p.ask ? 'Add a price, like "jacket 120?".' : isTyping() ? 'Add an amount, like "kopi 1.80".' : 'Type what you spent, like "kopi 1.80".');
+  if (wrong) {
+    complain(wrong);
     shake(els.quickAdd.parentElement);
     els.quickInput.setAttribute('aria-invalid', 'true');
     els.quickInput.focus();
@@ -126,20 +176,65 @@ function onQuickSubmit(ev) {
   }
   els.quickError.textContent = '';
   els.quickInput.removeAttribute('aria-invalid');
-  const cat = state.quick.cat || p.cat;
+  if (p.ask) {
+    soften(els.qpAnswer);
+    letGo();
+    return;
+  }
   // A category you picked or tagged is yours, and it outranks the automatic one from then on.
   const chosen = Boolean(state.quick.cat) || p.source === 'tag';
-  const item = { note: p.note || CAT_LABEL[cat], cat, cents: p.cents, date: dateFor(whenOf(p)), catSource: chosen ? 'user' : null };
+  const item = { ...itemOf(p), date: dateFor(whenOf(p)), catSource: chosen ? 'user' : null };
+  glide(() => {
+    if (p.refund) refunded(p);
+    else logEntries([item]);
+    emptyField();
+    if (!p.refund) falls(item, els.quickAdd);
+  });
+  logged();
+  took();
+  letGo();
+}
+// Logged from another card. Where everything logged is said, and undone, is still here.
+export function logFrom(item) {
   glide(() => {
     logEntries([item]);
-    els.quickInput.value = '';
-    updateQuick();
     falls(item, els.quickAdd);
   });
   logged();
   took();
-  if (mqFine.matches) els.quickInput.focus();
-  else els.quickInput.blur();
+}
+
+// ---- "jacket 120?": not now ----
+function putOff() {
+  const item = itemOf(readQuick(els.quickInput.value));
+  const typed = els.quickInput.value;
+  const { waiting } = prefs;
+  prefs.waiting = askLater(waiting, item, state.currency, isoDate(new Date()));
+  if (!savePrefs()) {
+    prefs.waiting = waiting;
+    complain("PL can't remember this: nothing can be saved on this phone right now.");
+    return;
+  }
+  const { again } = prefs.waiting[prefs.waiting.length - 1];
+  glide(() => {
+    emptyField();
+    render();
+    showQuickDone(`PL asks about ${item.note} again on ${weekdayDate(again)}.`, { ids: [], cleared: false, sorted: [], typed, waited: waiting.filter((w) => !notAsked([w], item.note).length), note: item.note });
+  });
+  logged();
+  took();
+  letGo();
+}
+function dropIt() {
+  const { note } = itemOf(readQuick(els.quickInput.value));
+  const { waiting } = prefs;
+  prefs.waiting = notAsked(waiting, note);
+  if (prefs.waiting.length < waiting.length) savePrefs();
+  glide(() => {
+    emptyField();
+    render();
+  });
+  letGo();
 }
 
 // The money falls into the ring that counts it, which answers with a ripple.
@@ -155,7 +250,7 @@ function logged() {
   draw(els.quickDone.querySelector(warned() ? '.qd-warn' : '.qd-ok'), { delay: 90, ms: 280 });
 }
 // It took it: the + turns into a tick for a moment. Never when it couldn't be saved.
-const plusAndTick = [...els.quickAdd.querySelectorAll('path')];
+const plusAndTick = [...els.quickAdd.querySelectorAll('.qa-plus, .qa-tick')];
 function took() {
   if (warned() || mqReduce.matches) return;
   const [plus, tick] = plusAndTick;
@@ -191,24 +286,35 @@ function logEntries(items, fromChip = null) {
     return e;
   });
   state.expenses.push(...added);
+  // Bought after all: PL doesn't ask about it again.
+  const waited = prefs.waiting.filter((w) => added.some((e) => !notAsked([w], e.note).length));
+  if (waited.length) {
+    prefs.waiting = prefs.waiting.filter((w) => !waited.includes(w));
+    savePrefs();
+  }
   forgetLearned();
   const sorted = applySortOther();
   const saved = persist();
   render();
   const e = added[0];
   const when = e.date === isoDate(new Date()) ? '' : ` for ${weekdayDate(e.date)}`;
-  hintIndex = (hintIndex + 1) % HINTS.length;
-  els.quickInput.placeholder = HINTS[hintIndex];
+  logs += 1;
   const also = sorted.length ? ` Also sorted ${plural(sorted.length, 'earlier entry', 'earlier entries')} out of Other.` : '';
   const where = e.note === CAT_LABEL[e.cat] ? '' : ` in ${CAT_LABEL[e.cat]}`;
   const head = saved ? `Logged ${e.note}, ${money(e.cents)}${where}${when}.` : `Logged ${e.note}, ${money(e.cents)}${where}${when}. ${notSaved()}`;
   const left = billLeft > 0 ? ` ${money(billLeft)} of the bill is left.` : '';
-  showQuickDone(`${head}${left}${also}${cleared ? ' Examples cleared.' : ''}`, { ids: added.map((a) => a.id), cleared, sorted }, !saved);
+  showQuickDone(`${head}${left}${also}${cleared ? ' Examples cleared.' : ''}`, { ids: added.map((a) => a.id), cleared, sorted, waited }, !saved);
 }
 
-// Rotate the example in the field so the shortcuts get taught over time.
-const HINTS = ['e.g. kopi 1.80', 'e.g. grab 14.20 yesterday', 'e.g. taxi 18 #transport', 'e.g. 12.50 lunch'];
-let hintIndex = 0;
+function refunded(p) {
+  repeatFrozen = null;
+  repeatDone = null;
+  const { text, saved, was } = takeOff(p);
+  render();
+  showQuickDone(text, { ids: [], cleared: false, sorted: [], was }, !saved);
+}
+
+let logs = 0; // since the app was opened
 let doneTimer = 0;
 function showQuickDone(text, undo, warn = false) {
   state.lastAdd = undo;
@@ -233,11 +339,31 @@ function hideQuickDone() {
 function undoLast() {
   const u = state.lastAdd;
   if (!u) return;
+  if (u.waited && (u.waited.length || u.typed)) {
+    prefs.waiting = [...(u.typed ? notAsked(prefs.waiting, u.note) : prefs.waiting), ...u.waited];
+    savePrefs();
+  }
+  if (u.typed) {
+    // A question put off: it is back in the field.
+    leave(els.quickDone);
+    glide(() => {
+      hideQuickDone();
+      els.quickInput.value = u.typed;
+      updateQuick();
+      render();
+    });
+    return;
+  }
   if (u.cleared) {
     // The add replaced the examples: bring them back exactly as they were.
     backToExamples();
   } else {
     state.expenses = state.expenses.filter((e) => !u.ids.includes(e.id));
+    if (u.was) {
+      // A refund: the purchase as it was, in its old place when some of it had stayed.
+      const at = state.expenses.findIndex((e) => e.id === u.was.id);
+      state.expenses.splice(at < 0 ? state.expenses.length : at, at < 0 ? 0 : 1, u.was);
+    }
     restoreCats(u.sorted);
     forgetLearned();
     persist();
@@ -247,12 +373,18 @@ function undoLast() {
     hideQuickDone();
     render();
   });
-  toast('Removed.');
+  toast(u.was ? 'The refund is undone.' : 'Removed.');
 }
 
 els.qpCats.replaceChildren(...CATEGORIES.map(([id, label]) => h('button', { type: 'button', class: 'chip-btn', data: { cat: id }, 'aria-pressed': 'false' }, coin(id), label)));
 
-els.quickForm.addEventListener('submit', onQuickSubmit);
+els.quickForm.addEventListener('submit', (ev) => {
+  ev.preventDefault();
+  send(readQuick(els.quickInput.value));
+});
+els.qpLog.addEventListener('click', () => send({ ...readQuick(els.quickInput.value), ask: false }));
+els.qpLater.addEventListener('click', putOff);
+els.qpDrop.addEventListener('click', dropIt);
 els.quickInput.addEventListener('input', () => {
   const clear = () => {
     els.quickError.textContent = '';
@@ -263,15 +395,15 @@ els.quickInput.addEventListener('input', () => {
   else clear();
 });
 // Tapping a preview chip keeps focus in the field, so the phone keyboard stays up.
-for (const el of [els.quickPreview, els.qpCats, els.qpDates]) {
+for (const el of [els.quickPreview, els.qpCats, els.qpDates, els.qpFroms, els.qpAsk]) {
   el.addEventListener('mousedown', (ev) => {
     if (ev.target.closest('button')) ev.preventDefault();
   });
 }
-// One of the two lists of choices is open at a time, or none (null).
+// One of the lists of choices is open at a time, or none (null).
 function showOptions(box) {
   glide(() => {
-    for (const [btn, list] of [[els.qpCat, els.qpCats], [els.qpDate, els.qpDates]]) {
+    for (const [btn, list] of choices) {
       list.hidden = list !== box;
       btn.setAttribute('aria-expanded', String(list === box));
     }
@@ -280,6 +412,16 @@ function showOptions(box) {
 }
 els.qpCat.addEventListener('click', () => showOptions(els.qpCats.hidden ? els.qpCats : null));
 els.qpDate.addEventListener('click', () => showOptions(els.qpDates.hidden ? els.qpDates : null));
+els.qpFrom.addEventListener('click', () => showOptions(els.qpFroms.hidden ? els.qpFroms : null));
+els.qpFroms.addEventListener('click', (ev) => {
+  const b = ev.target.closest('[data-from]');
+  if (!b) return;
+  state.quick.from = b.dataset.from;
+  showOptions(null);
+  updateQuick();
+  pop(els.qpFrom, 0.94);
+  els.quickInput.focus({ preventScroll: true });
+});
 els.qpCats.addEventListener('click', (ev) => {
   const b = ev.target.closest('[data-cat]');
   if (!b) return;

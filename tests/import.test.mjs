@@ -37,6 +37,14 @@ test('salary only, with or without a plus: never an expense', () => {
   }
 });
 
+test('a purchase that was partly refunded is still recognised, by what it cost and by what is left', () => {
+  const existing = [{ id: 'a', created: 1, date: '2026-12-01', note: 'Uniqlo', cat: 'shopping', cents: 2000, back: 3990 }];
+  const kinds = (p) => [p.groups.add.length, p.groups.dup.length];
+  assert.deepEqual(kinds(plan('Date,Description,Amount\n2026-12-01,Uniqlo,-59.90', { existing }, { sign: 'minus' })), [0, 1], 'the bank has the full price');
+  assert.deepEqual(kinds(plan('Date,Description,Amount\n2026-12-01,Uniqlo,-20.00', { existing }, { sign: 'minus' })), [0, 1], 'an export of this app has the rest');
+  assert.deepEqual(kinds(plan('Date,Description,Amount\n2026-12-01,Uniqlo,-59.90\n2026-12-01,Uniqlo,-20.00', { existing }, { sign: 'minus' })), [1, 1], 'one entry answers for one row');
+});
+
 test('bank account: minus is spending; the unknown company paying in is not', () => {
   const p = plan('Date,Description,Amount\n1/12/2026,Fairprice,-20\n2/12/2026,Grab,-14.20\n3/12/2026,Kopi,-1.80\n4/12/2026,Netflix,-19.98\n5/12/2026,ACME PTE LTD,4200');
   assert.equal(p.sign, 'minus');

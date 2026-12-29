@@ -115,7 +115,10 @@ function readOld(raws, newId) {
   }, newId);
 }
 
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+// Whether two records say the same, in whatever order their fields are: a new entry has them in another order than one
+// that was read back in.
+const say = (x) => JSON.stringify(x, x && typeof x === 'object' ? Object.keys(x).sort() : null);
+const same = (a, b) => say(a) === say(b);
 function mergeList(base, mine, theirs) {
   const at = (list) => new Map(list.map((x) => [x.id, x]));
   const b = at(base);

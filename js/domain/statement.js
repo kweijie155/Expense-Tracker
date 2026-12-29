@@ -236,8 +236,10 @@ export function planImport(t, map, ctx) {
   plan.examples = { minus: signed.find((r) => r.negative) || null, plus: signed.find((r) => !r.negative) || null };
 
   // Rows already here are matched one for one, so two identical coffees on the same day both come in.
+  // One that was partly refunded answers to what it cost, as the bank has it, and to what is left of it.
   const have = new Map();
-  for (const e of ctx.existing) have.set(dupKey(e), (have.get(dupKey(e)) || 0) + 1);
+  for (const e of ctx.existing) for (const key of new Set([dupKey(e), dupKey({ ...e, cents: e.cents + (e.back || 0) })])) have.set(key, [...(have.get(key) || []), e]);
+  const seen = new Set();
   rows.forEach((r, k) => {
     const way = r.way || (r.negative === (plan.sign === 'minus') ? 'out' : 'in');
     if (way === 'in') return groups.in.push(r);
@@ -253,9 +255,9 @@ export function planImport(t, map, ctx) {
     cat = cat || 'other';
     const e = { id: newId(), date: r.date, cents: r.cents, note: r.note.slice(0, 80) || CAT_LABEL[cat], cat, created: (ctx.stamp || 0) + k };
     if (t.own && cat === 'other') e.catSource = 'user';
-    const left = have.get(dupKey(e)) || 0;
-    if (left) {
-      have.set(dupKey(e), left - 1);
+    const here = (have.get(dupKey(e)) || []).find((x) => !seen.has(x));
+    if (here) {
+      seen.add(here);
       return groups.dup.push(e);
     }
     plan.entries.push(e);
